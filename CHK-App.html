@@ -11,7 +11,7 @@ h1{font-size:22px;margin:0}small{opacity:.85}
 .wrap{display:flex;max-width:1400px;margin:auto}nav{width:220px;padding:14px;background:#061a3a;min-height:100vh}
 nav button,.btn{display:block;width:100%;margin:7px 0;padding:12px;border:0;border-radius:12px;background:#0d2f66;color:#fff;font-weight:700;cursor:pointer;text-align:left}
 .btn{text-align:center;background:linear-gradient(90deg,#1e6bff,#00b7ff)} .gold{background:linear-gradient(90deg,#b8860b,#ffd34d);color:#111}
-main{flex:1;padding:16px;min-width:0}.page{display:none}.page.on{display:block}
+html{scroll-padding-bottom:180px}main{flex:1;padding:16px 16px 112px;min-width:0}.page{display:none}.page.on{display:block}
 .card{background:#0a2450;border:1px solid #1e4f9e;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 8px 24px #0006}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .tile{background:#0d2f66;border-radius:16px;padding:16px;text-align:center;cursor:pointer;font-weight:700}.tile span{font-size:30px;display:block}
@@ -20,7 +20,7 @@ input,select,textarea{width:100%;padding:12px;margin:6px 0;border-radius:12px;bo
 #device{position:fixed;inset:0;background:#04122bf5;z-index:99;display:flex;align-items:center;justify-content:center;padding:18px}
 .devbox{max-width:560px;width:100%;text-align:center}.devbox img{width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid #ffd34d}
 body.mobile nav{position:fixed;bottom:0;left:0;right:0;width:auto;min-height:0;display:flex;overflow-x:auto;padding:6px;z-index:9}
-body.mobile nav button{white-space:nowrap;width:auto}body.mobile main{padding-bottom:90px}
+body.mobile nav button{white-space:nowrap;width:auto}body.mobile main{padding-bottom:176px}
 body.tablet nav{width:150px}canvas,video,img.preview{max-width:100%;border-radius:14px}
 .chat{height:300px;overflow:auto;background:#061a3a;border-radius:14px;padding:12px}.msg{margin:8px 0;padding:10px;border-radius:12px;background:#0d2f66}.me{background:#1e6bff;text-align:right}
 .badge{background:#ffd34d;color:#111;padding:3px 9px;border-radius:20px;font-weight:800}
@@ -53,10 +53,10 @@ header>div{flex:1;min-width:0}
 .refreshbtn.spinning .refreshIcon{display:inline-block;animation:chkSpin .7s linear infinite}
 @keyframes chkSpin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
 @media(max-width:560px){.refreshbtn .refreshLabel{display:none}.refreshbtn{padding:9px 11px}}
-.wachat{position:fixed;right:16px;bottom:22px;z-index:50;display:inline-flex;align-items:center;gap:7px;background:#25d366;color:#06351a;font-weight:900;text-decoration:none;padding:13px 18px;border-radius:30px;box-shadow:0 8px 24px #0008;border:2px solid #fff}
+.wachat{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:50;display:inline-flex;align-items:center;gap:7px;background:#25d366;color:#06351a;font-weight:900;text-decoration:none;padding:12px 16px;border-radius:30px;box-shadow:0 8px 24px #0008;border:2px solid #fff;white-space:nowrap;line-height:1}
 .wachat:active{transform:scale(.97)}
-body.mobile .wachat{bottom:92px}
-@media(max-width:560px){.wachat{padding:11px 14px;font-size:14px;right:12px}}
+body.mobile .wachat{bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+@media(max-width:560px){.wachat{padding:10px 13px;font-size:13.5px;right:12px}main{padding-left:12px;padding-right:12px}}
 
 /* ===== CHK Video Downloader — VideoPaw-style download page (CHK branding) ===== */
 .vpaw{background:#23272e;border:1px solid #3a4048;border-radius:14px;overflow:hidden;margin:12px 0;box-shadow:0 10px 28px #0008;color:#e8ecf1}
