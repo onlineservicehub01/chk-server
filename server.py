@@ -317,11 +317,11 @@ def google_doc_links(url):
     the server never sees the user's Google password or token."""
     m = re.search(r"docs\.google\.com/document/d/([A-Za-z0-9_-]+)", url or "")
     if not m:
-        return None, "Ye Google Doc ka link nahi hai."
+        return None, "This is not a Google Doc link."
     doc_id = m.group(1)
     export = f"https://docs.google.com/document/d/{doc_id}/export?format=txt"
     if not valid_url(export):
-        return None, "Doc load nahi hua."
+        return None, "The Doc could not be loaded."
     req = urllib.request.Request(export, headers={"User-Agent": "Mozilla/5.0"})
     try:
         with safe_urlopen(req, timeout=25) as r:
@@ -329,17 +329,17 @@ def google_doc_links(url):
             raw = r.read(5 * 1024 * 1024 + 1)
     except urllib.error.HTTPError as e:
         if e.code in (401, 403, 404):
-            return None, ("Ye Doc private hai. CHK ke andar Google login karke "
-                          "Doc select karein, ya Doc ko Anyone with the link karein.")
-        return None, "Doc load nahi hua, dobara try karein."
+            return None, ("This Doc is private. Log in with Google inside CHK and "
+                          "select the Doc, or share it as Anyone with the link.")
+        return None, "The Doc could not be loaded. Please try again."
     except Exception:
-        return None, "Doc load nahi hua, dobara try karein."
+        return None, "The Doc could not be loaded. Please try again."
     if len(raw) > 5 * 1024 * 1024:
-        return None, "Doc bohat bara hai."
+        return None, "This Doc is too large."
     text = raw.decode("utf-8", "ignore")
     if "text/html" in ctype or text.lstrip().lower().startswith(("<!doctype", "<html")):
-        return None, ("Ye Doc private hai. CHK ke andar Google login karke "
-                      "Doc select karein, ya Doc ko Anyone with the link karein.")
+        return None, ("This Doc is private. Log in with Google inside CHK and "
+                      "select the Doc, or share it as Anyone with the link.")
     links, seen = [], set()
     for u in re.findall(r"https?://[^\s<>\"']+", text):
         u = u.rstrip(".,;!?")
@@ -463,18 +463,18 @@ def verify_admin(body):
     if token:
         email, _name = google_userinfo(token)
         if not email:
-            return False, "", "Google login verify nahi hua.", False
+            return False, "", "Google login could not be verified.", False
         if is_admin_email(email):
             return True, "google", "", is_main_admin_email(email)
-        return False, "", "Ye admin Gmail nahi hai.", False
+        return False, "", "This is not an Admin Gmail.", False
     password = body.get("password")
     if password:
         digest = hashlib.sha256(
             (CHK_ADMIN_SALT + str(password)[:200]).encode()).hexdigest()
         if hmac.compare_digest(digest, CHK_ADMIN_HASH):
             return True, "password", "", True
-        return False, "", "Admin password ghalat hai.", False
-    return False, "", "Admin Gmail login ya admin password chahiye.", False
+        return False, "", "The admin password is incorrect.", False
+    return False, "", "Admin Gmail login or the admin password is required.", False
 
 def records_summary(records):
     accounts = {}
@@ -645,17 +645,17 @@ def list_admins():
 def add_admin(body):
     email = _clean_text(body.get("email"), 120).lower()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        return None, "Sahi Gmail likhein."
+        return None, "Please enter a valid Gmail."
     if is_main_admin_email(email):
-        return None, "Ye main Admin Gmail hai — pehle se Full Admin hai."
+        return None, "This is a main Admin Gmail and already has Full Adminship."
     with _subscriptions_lock:
         store = _load_subscriptions()
         if any((r.get("email") or "").lower() == email for r in store["admins"]):
-            return None, "Ye Gmail pehle se Admin hai."
+            return None, "This Gmail is already an Admin."
         limit, count = admin_limit_and_count(store)
         if count >= limit:
-            return None, ("Admin limit poori ho gayi hai (%d/%d). "
-                          "Main admin limit barhaye to mazeed admin add ho sakenge."
+            return None, ("The admin limit is full (%d/%d). "
+                          "More admins can be added after the main admin increases the limit."
                           % (count, limit))
         store["admins"].append({"email": email, "email_hash": _email_hash(email),
                                  "added_ts": int(time.time())})
@@ -666,7 +666,7 @@ def remove_admin(body):
     email = _clean_text(body.get("email"), 120).lower()
     email_hash = _clean_text(body.get("email_hash"), 64).lower()
     if is_main_admin_email(email) or _is_main_admin_hash(email_hash):
-        return None, "Main Admin Gmail remove nahi ho sakti."
+        return None, "A main Admin Gmail cannot be removed."
     digest = _email_hash(email) if email else email_hash
     with _subscriptions_lock:
         store = _load_subscriptions()
@@ -677,7 +677,7 @@ def remove_admin(body):
         _save_subscriptions(store)
         removed = len(store["admins"]) != before
     if not removed:
-        return None, "Ye Gmail added admins mein nahi mili."
+        return None, "This Gmail was not found in the added admins list."
     return list_admins(), ""
 
 def set_admin_limit(body):
@@ -686,9 +686,9 @@ def set_admin_limit(body):
     try:
         limit = int(float(body.get("limit")))
     except Exception:
-        return None, "Admin limit number likhein, maslan 200 ya 500."
+        return None, "Enter an admin limit number, for example 200 or 500."
     if limit < 2 or limit > 100000:
-        return None, "Admin limit 2 se 100000 ke darmiyan rakhein."
+        return None, "Set the admin limit from 2 to 100,000."
     with _subscriptions_lock:
         store = _load_subscriptions()
         store["admin_limit"] = limit
@@ -740,7 +740,7 @@ def list_subscriptions():
         store = _load_subscriptions()
     rows = [{"active": True, "email": "",
              "email_hash": h, "plan": "Unlimited",
-             "price_rs": 0, "note": "Full Admin Gmail — Lifetime, remove nahi ho sakti",
+             "price_rs": 0, "note": "Full Admin Gmail — Lifetime, cannot be removed",
              "start_ts": 0, "added_ts": 0, "expires_ts": None,
              "lifetime": True, "days_left": None, "status": "lifetime",
              "protected": True, "source": "admin"}
@@ -770,12 +770,12 @@ def add_subscription(body):
     email = _clean_text(body.get("email"), 120).lower()
     email_hash = _clean_text(body.get("email_hash"), 64).lower()
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        return None, "Sahi Gmail likhein."
+        return None, "Please enter a valid Gmail."
     if not email and not re.fullmatch(r"[0-9a-f]{64}", email_hash):
-        return None, "Sahi Gmail likhein."
+        return None, "Please enter a valid Gmail."
     digest = _email_hash(email) if email else email_hash
     if is_admin_email(email) or _is_admin_hash(digest):
-        return None, "Admin Gmail hamesha Full Admin hai — isay add/remove nahi karna parta."
+        return None, "An Admin Gmail always has Full Adminship and does not need to be added or removed here."
     lifetime = body.get("lifetime") in (True, "true", "1", 1) or str(body.get("duration") or "").lower() == "lifetime"
     days = None
     if not lifetime:
@@ -785,7 +785,7 @@ def add_subscription(body):
         except Exception:
             days = 30
         if days < 1 or days > 36500:
-            return None, "Din 1 se 36500 ke darmiyan likhein, ya Lifetime select karein."
+            return None, "Enter 1 to 36,500 days, or select Lifetime."
     plan = body.get("plan") if body.get("plan") in ("Premium", "Unlimited") else "Premium"
     try:
         price = max(0, int(body.get("price_rs") or 0))
@@ -844,12 +844,12 @@ def remove_subscription(body):
     email = _clean_text(body.get("email"), 120).lower()
     email_hash = _clean_text(body.get("email_hash"), 64).lower()
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        return False, "Sahi Gmail likhein."
+        return False, "Please enter a valid Gmail."
     if not email and not re.fullmatch(r"[0-9a-f]{64}", email_hash):
-        return False, "Remove karne ke liye Gmail select karein."
+        return False, "Select a Gmail to remove."
     digest = _email_hash(email) if email else email_hash
     if is_admin_email(email) or _is_admin_hash(digest):
-        return False, "Admin Gmail remove nahi ho sakti — woh hamesha Full Admin hai."
+        return False, "An Admin Gmail cannot be removed because it always has Full Adminship."
     with _subscriptions_lock:
         store = _load_subscriptions()
         before = len(store["subs"])
@@ -875,7 +875,7 @@ def _b64d(text):
 def issue_session(role, email, plan, method, jti="", expires_cap=None):
     now = int(time.time())
     exp = now + SESSION_TTL
-    if expires_cap:  # custom member: session never outlives the muddat
+    if expires_cap:  # custom member: session never outlives the access duration
         exp = min(exp, int(expires_cap))
     payload = {"v": 1, "role": role, "method": method,
                "email": (email or "").strip().lower(),
@@ -972,19 +972,19 @@ def renew_session(session):
 
 def access_error(state, email=""):
     if state == "expired":
-        msg = "Is Gmail ki muddat khatam ho gayi hai — website band hai. Admin WhatsApp 03704984676 par rabta karein, ya doosri added Gmail se login karein."
+        msg = "Access for this Gmail has expired, so the website is closed. Contact the Admin on WhatsApp at 03704984676, or log in with another added Gmail."
     elif state == "removed":
-        msg = "Admin ne is Gmail ka access remove kar diya hai — website band hai. Admin WhatsApp 03704984676 par rabta karein, ya doosri added Gmail se login karein."
+        msg = "The Admin removed access for this Gmail, so the website is closed. Contact the Admin on WhatsApp at 03704984676, or log in with another added Gmail."
     elif state == "other_device":
-        msg = "Ye Gmail doosri device par login ho gayi hai, is liye is device se logout ho gaya hai. Member sirf aik device par website chala sakta hai."
+        msg = "This Gmail was logged in on another device, so this device has been logged out. A member can use the website on only one device."
     elif state == "reopen_locked":
-        msg = "Website lock hai — sirf reopen password lagayein, Gmail dobara nahi lagegi."
+        msg = "The website is locked. Enter the reopen password only; you do not need to log in with Gmail again."
     elif state == "logged_out":
-        msg = "Logout ho gaya hai — website band hai. Apni added Gmail se dobara login karein."
+        msg = "You have logged out, so access is closed. Please log in again with your added Gmail."
     elif state == "session_expired":
-        msg = "Login session khatam ho gaya hai — dobara apni added Gmail se login karein."
+        msg = "Your login session has ended. Please log in again with your added Gmail."
     else:
-        msg = "Ye Gmail Admin ne add nahi ki — website sirf Admin ki added Gmail se chalti hai. Admin WhatsApp 03704984676 par rabta karein, ya doosri added Gmail se login karein."
+        msg = "This Gmail has not been added by the Admin. The website works only with a Gmail added by the Admin. Contact the Admin on WhatsApp at 03704984676, or log in with another added Gmail."
     return {"ok": False, "active": False, "code": state or "not_added",
             "email": email, "error": msg,
             "whatsapp": "03704984676"}
@@ -1385,7 +1385,7 @@ class H(BaseHTTPRequestHandler):
                 if not hmac.compare_digest(pw_hash, CHK_REOPEN_HASH):
                     self.send_json({"ok": False, "active": False,
                                     "code": "wrong_reopen_password",
-                                    "error": "Wrong password. Website lock rahegi — sahi reopen password lagayein."}, 401); return
+                                    "error": "Wrong password. The website will stay locked. Please enter the correct reopen password."}, 401); return
                 session, state = validate_session(
                     body.get("session") or "", allow_locked=True)
                 if not session:
@@ -1421,7 +1421,7 @@ class H(BaseHTTPRequestHandler):
             if p.path == "/api/auth/admin":
                 ok, method, message, _is_main = verify_admin({"password": body.get("password")})
                 if not ok:
-                    self.send_json({"ok": False, "error": "Admin password ghalat hai."}, 401); return
+                    self.send_json({"ok": False, "error": "The admin password is incorrect."}, 401); return
                 token, _payload = issue_session("admin", "", "Unlimited", "password")
                 lock_session_jti(_payload.get("jti"))  # then common password
                 add_login_record({"event": "gate", "role": "admin",
@@ -1436,7 +1436,7 @@ class H(BaseHTTPRequestHandler):
                 email, name = google_userinfo(body.get("google_token"))
                 if not email:
                     self.send_json({"ok": False, "active": False,
-                                    "error": "Google login verify nahi hua. Dobara Login with Gmail karein."}, 401); return
+                                    "error": "Google login could not be verified. Please click Login with Gmail again."}, 401); return
                 # Admin already signed in (password/Admin Gmail) may open
                 # Google Docs with another Gmail without losing adminship;
                 # the login is still recorded for the Admin Board.
@@ -1500,7 +1500,7 @@ class H(BaseHTTPRequestHandler):
                 email, name = google_userinfo(body.get("google_token"))
                 if not email:
                     self.send_json({"ok": False, "active": False,
-                                    "error": "Google login verify nahi hua."}, 401); return
+                                    "error": "Google login could not be verified."}, 401); return
                 if is_admin_email(email):
                     self.send_json({"ok": True, "active": True, "role": "admin",
                                     "email": email, "name": name,
@@ -1537,7 +1537,7 @@ class H(BaseHTTPRequestHandler):
             if p.path == "/api/admin/admins/limit":
                 if not is_main:
                     self.send_json({"ok": False,
-                                    "error": "Admin limit sirf main admin barha sakta hai. Added admin limit change nahi kar sakta.",
+                                    "error": "Only the main admin can increase the admin limit. An added admin cannot change the limit.",
                                     **list_admins()}, 403); return
                 out, err = set_admin_limit(body)
                 if err:
@@ -1572,7 +1572,7 @@ class H(BaseHTTPRequestHandler):
                 removed, records = remove_account_records(body)
                 if removed < 0:
                     self.send_json({"ok": False,
-                                    "error": "Remove karne ke liye account select karein."}, 400); return
+                                    "error": "Select an account to remove."}, 400); return
                 self.send_json({"ok": True, "removed": removed,
                                 "method": method,
                                 "summary": records_summary(records),
