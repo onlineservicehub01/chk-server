@@ -11,7 +11,7 @@ Speed design (free hosting):
 - Split video+audio (720p/1080p) downloads 16 fragments in parallel.
 - App HTML is gzipped + cached in memory; HTTP/1.1 keep-alive.
 """
-import gzip, hashlib, ipaddress, json, os, re, socket, subprocess, threading, time
+import collections, gzip, hashlib, ipaddress, json, os, re, socket, subprocess, threading, time
 import urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
@@ -30,22 +30,86 @@ _cache_lock = threading.Lock()
 _inflight = {}         # url -> threading.Event (singleflight)
 _app_cache = {}        # path -> (mtime, raw, gzipped)
 
+# --- Security hardening (2026-12-25) ---
+MAX_URL_LEN = 2048
+MAX_PATH_LEN = 4096
+# Per-IP sliding-window rate limits: (max requests, window seconds)
+RATE_LIMITS = {"api": (120, 60), "download": (30, 60), "collect": (20, 60)}
+_rate = collections.defaultdict(list)
+_rate_lock = threading.Lock()
+_download_sem = threading.BoundedSemaphore(4)   # max concurrent heavy downloads
+_collect_sem = threading.BoundedSemaphore(2)
+_BLOCKED_HOSTS = {"localhost", "metadata.google.internal", "instance-data"}
+
+def _ip_is_public(ip_str):
+    try:
+        ip = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    return not (ip.is_private or ip.is_loopback or ip.is_link_local
+                or ip.is_multicast or ip.is_reserved or ip.is_unspecified)
+
+def host_resolves_public(host):
+    """SSRF guard: every DNS answer for host must be a public IP."""
+    try:
+        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except Exception:
+        return False
+    ips = {i[4][0] for i in infos}
+    return bool(ips) and all(_ip_is_public(i) for i in ips)
+
+def rate_ok(key, bucket):
+    limit, window = RATE_LIMITS[bucket]
+    now = time.time()
+    with _rate_lock:
+        hits = [t for t in _rate[key] if now - t < window]
+        if len(hits) >= limit:
+            _rate[key] = hits
+            return False
+        hits.append(now)
+        _rate[key] = hits
+        if len(_rate) > 5000:      # bound memory
+            _rate.clear()
+        return True
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """Block redirects to private/local addresses (SSRF via redirect)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not valid_url(newurl):
+            raise urllib.error.HTTPError(newurl, 403, "Blocked redirect", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+_SAFE_OPENER = urllib.request.build_opener(_SafeRedirect)
+def safe_urlopen(req, timeout=30):
+    url = req.full_url if hasattr(req, "full_url") else req
+    if not valid_url(url):
+        raise ValueError("Blocked URL")
+    return _SAFE_OPENER.open(req, timeout=timeout)
+
 
 def valid_url(u):
+    """Only public http(s) URLs on standard ports, no embedded
+    credentials, no private/loopback/link-local/metadata targets.
+    Hostnames are DNS-checked so a public name cannot point inside."""
     try:
+        if not u or len(u) > MAX_URL_LEN:
+            return False
         p = urlparse(u)
         if p.scheme not in ("http", "https") or not p.hostname:
             return False
-        host = p.hostname.lower()
-        if host == "localhost" or host.endswith(".local"):
+        if p.username or p.password:
+            return False
+        if p.port not in (None, 80, 443):
+            return False
+        host = p.hostname.lower().rstrip(".")
+        if host in _BLOCKED_HOSTS or host.endswith((".local", ".internal", ".lan", ".home")):
             return False
         try:
-            ip = ipaddress.ip_address(host)
-            if ip.is_private or ip.is_loopback or ip.is_link_local:
-                return False
+            ipaddress.ip_address(host)
+            return _ip_is_public(host)
         except ValueError:
             pass
-        return True
+        return host_resolves_public(host)
     except Exception:
         return False
 
@@ -92,7 +156,7 @@ def get_full(url):
             except Exception as e:  # retry next client only on failure
                 last = e
         else:
-            raise RuntimeError(str(last)[-500:] if last else "Could not read this link")
+            raise RuntimeError("Could not read this link")
         with _cache_lock:
             if len(_cache) > 200:
                 _cache.clear()
@@ -197,13 +261,20 @@ def collect_account(url, limit=500):
     """Any social account/page link -> separate videos/photos/posts lists.
     yt-dlp flat extraction first (YouTube/TikTok/etc playlists & channels);
     HTML href scrape fallback for pages yt-dlp cannot list."""
-    limit=max(1,min(int(limit or 500),2000))
+    limit=max(1,min(int(limit or 500),1000))
     items={"videos":[],"photos":[],"posts":[]}; seen=set(); title=""
     def add(link, entry=None):
         if not link: return
         link=str(link).strip()
         if link.startswith("//"): link="https:"+link
         if not link.startswith("http"): return
+        _lp=urlparse(link)
+        if _lp.scheme not in ("http","https") or _lp.username or _lp.password: return
+        _lh=(_lp.hostname or "").lower()
+        if not _lh or _lh in _BLOCKED_HOSTS or _lh.endswith((".local",".internal")): return
+        try:
+            if not _ip_is_public(_lh): return
+        except Exception: pass
         # skip assets/nav noise in scrape mode
         if re.search(r"\.(css|js|ico|svg|woff2?)(\?|$)",link.lower()): return
         if re.search(r"(favicon|/icons?/|logo)",link.lower()): return
@@ -239,7 +310,7 @@ def collect_account(url, limit=500):
         # Fallback: fetch page HTML and classify its links
         try:
             req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0"})
-            with urllib.request.urlopen(req,timeout=25) as r:
+            with safe_urlopen(req,timeout=25) as r:
                 html=r.read(3000000).decode("utf-8","ignore")
             m=re.search(r"<title[^>]*>(.*?)</title>",html,re.I|re.S)
             if m: title=re.sub(r"\s+"," ",m.group(1)).strip()[:120]
@@ -252,7 +323,7 @@ def collect_account(url, limit=500):
                 if classify_link(href)!="posts" or re.search(r"/(posts?|status|p)/",href):
                     add(href)
         except Exception as e:
-            raise RuntimeError(str(e)[-300:])
+            raise RuntimeError("Could not read this account link")
     return {"ok":True,"account":title,"source":url,
             "counts":{k:len(v) for k,v in items.items()},
             "videos":items["videos"],"photos":items["photos"],"posts":items["posts"]}
@@ -260,7 +331,9 @@ def collect_account(url, limit=500):
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "CHK/5.1"
+    server_version = "CHK"
+    sys_version = ""
+    timeout = 60
 
     def log_message(self, *a):
         pass
@@ -271,6 +344,27 @@ class H(BaseHTTPRequestHandler):
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         except Exception:
             pass
+
+    def client_key(self):
+        # Render sits behind a proxy: use first X-Forwarded-For hop,
+        # combined with socket peer so spoofing alone cannot rotate keys.
+        xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        return (xff or self.client_address[0])[:64]
+
+    def security_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Permissions-Policy",
+                         "camera=(), microphone=(), geolocation=(), payment=()")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+        if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https":
+            self.send_header("Strict-Transport-Security",
+                             "max-age=31536000; includeSubDomains")
+
+    def end_headers(self):
+        self.security_headers()
+        super().end_headers()
 
     def cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -309,6 +403,14 @@ class H(BaseHTTPRequestHandler):
         use_gz = "gzip" in (self.headers.get("Accept-Encoding") or "")
         data = gz if use_gz else raw
         self.send_response(200); self.cors()
+        self.send_header("Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline' "
+            "https://translate.googleapis.com https://translate.google.com; "
+            "style-src 'self' 'unsafe-inline' https://www.gstatic.com; "
+            "img-src 'self' data: blob: https:; media-src 'self' blob: https:; "
+            "connect-src 'self' https:; font-src 'self' data: https://fonts.gstatic.com; "
+            "frame-src https://translate.google.com; object-src 'none'; "
+            "base-uri 'self'; form-action 'self' https://wa.me; frame-ancestors 'none'")
         self.send_header("Content-Type", "text/html; charset=utf-8")
         if use_gz:
             self.send_header("Content-Encoding", "gzip")
@@ -320,11 +422,13 @@ class H(BaseHTTPRequestHandler):
 
     def stream_url(self, src, headers, title, ext, kind):
         """Proxy-stream a direct file URL immediately (no full wait)."""
+        if not valid_url(src):
+            raise ValueError("Blocked file URL")
         req = urllib.request.Request(src, headers={
             "User-Agent": headers.get("User-Agent", "Mozilla/5.0"),
             **({"Range": self.headers["Range"]} if self.headers.get("Range") else {}),
         })
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with safe_urlopen(req, timeout=30) as r:
             length = r.headers.get("Content-Length")
             self.send_response(r.status); self.cors()
             self.send_header("Content-Type",
@@ -369,6 +473,8 @@ class H(BaseHTTPRequestHandler):
                 f.get("tbr") or 0))
         a = max(auds, key=lambda f: (1 if f.get("ext") == "m4a" else 0,
                                      f.get("abr") or f.get("tbr") or 0))
+        if not (valid_url(v["url"]) and valid_url(a["url"])):
+            return False
         ff = ffmpeg_location() or "ffmpeg"
         cmd = [ff, "-v", "error", "-reconnect", "1", "-reconnect_streamed", "1",
                "-reconnect_delay_max", "5", "-i", v["url"],
@@ -448,7 +554,7 @@ class H(BaseHTTPRequestHandler):
             files = [f for f in glob.glob(os.path.join(td, "file.*"))
                      if not f.endswith((".part", ".ytdl"))]
             if last is not None or not files:
-                self.send_json({"error": str(last)[-500:] if last else "Download failed"}, 502)
+                self.send_json({"error": "Download failed, please try again"}, 502)
                 return
             fp = max(files, key=os.path.getsize)
             size = os.path.getsize(fp)
@@ -470,12 +576,54 @@ class H(BaseHTTPRequestHandler):
                         break
                     self.wfile.write(chunk)
 
+    def _download(self, qs):
+            url = (qs.get("url") or [""])[0]
+            q = (qs.get("q") or [""])[0]
+            kind = (qs.get("kind") or ["video"])[0]
+            if kind not in ("video","audio"): kind="video"
+            if q and not (q.isdigit() and int(q)<=4320): q=""
+            if not valid_url(url):
+                self.send_json({"error": "Invalid link"}, 400); return
+            d = get_full(url)  # one extraction, reused from /api/info cache
+            title = re.sub(r'[\\/:*?"<>|]+', " ",
+                           d.get("title") or "CHK-Video").strip()[:80] or "CHK-Video"
+            ext = "m4a" if kind == "audio" else "mp4"
+            prog = pick_progressive(d, q, kind)
+            if prog and prog.get("url"):
+                try:
+                    self.stream_url(prog["url"], prog.get("http_headers") or {},
+                                    title, ext, kind)
+                    return
+                except Exception:
+                    if getattr(self, "_sent", False) or self.headers.get("Range"):
+                        raise
+                    # stream failed before headers: fall through to merge
+            if not self.headers.get("Range") and self.stream_dash(d, q, kind, title, ext):
+                return
+            self.merged_download(url, q, kind, title, ext)
+            return
+
+    def _method_not_allowed(self):
+        self.send_json({"error": "Method not allowed"}, 405)
+    do_POST = _method_not_allowed
+    do_PUT = _method_not_allowed
+    do_DELETE = _method_not_allowed
+    do_PATCH = _method_not_allowed
+
     def do_HEAD(self):
         self.do_GET()
 
     def do_GET(self):
+        if len(self.path) > MAX_PATH_LEN:
+            self.send_json({"error": "Link too long"}, 414); return
         p = urlparse(self.path)
         qs = parse_qs(p.query)
+        if p.path.startswith("/api/") and p.path not in ("/api/health", "/api/version"):
+            bucket = ("download" if p.path == "/api/download"
+                      else "collect" if p.path == "/api/collect" else "api")
+            if not rate_ok(self.client_key() + ":" + bucket, bucket):
+                self.send_json({"error": "Too many requests, please wait a little"}, 429)
+                return
         try:
             if p.path in ("/", "/index.html", "/CHK-App.html", "/CHK-Biggest-Version.html"):
                 self.serve_app(); return
@@ -520,37 +668,27 @@ class H(BaseHTTPRequestHandler):
                 url = (qs.get("url") or [""])[0]
                 if not valid_url(url):
                     self.send_json({"error": "Invalid link"}, 400); return
-                self.send_json(collect_account(url,(qs.get("limit") or ["500"])[0])); return
+                if not _collect_sem.acquire(timeout=5):
+                    self.send_json({"error": "Server busy, please try again"}, 503); return
+                try:
+                    self.send_json(collect_account(url,(qs.get("limit") or ["500"])[0]))
+                finally:
+                    _collect_sem.release()
+                return
             if p.path == "/api/download":
-                url = (qs.get("url") or [""])[0]
-                q = (qs.get("q") or [""])[0]
-                kind = (qs.get("kind") or ["video"])[0]
-                if not valid_url(url):
-                    self.send_json({"error": "Invalid link"}, 400); return
-                d = get_full(url)  # one extraction, reused from /api/info cache
-                title = re.sub(r'[\\/:*?"<>|]+', " ",
-                               d.get("title") or "CHK-Video").strip()[:80] or "CHK-Video"
-                ext = "m4a" if kind == "audio" else "mp4"
-                prog = pick_progressive(d, q, kind)
-                if prog and prog.get("url"):
-                    try:
-                        self.stream_url(prog["url"], prog.get("http_headers") or {},
-                                        title, ext, kind)
-                        return
-                    except Exception:
-                        if getattr(self, "_sent", False) or self.headers.get("Range"):
-                            raise
-                        # stream failed before headers: fall through to merge
-                if not self.headers.get("Range") and self.stream_dash(d, q, kind, title, ext):
-                    return
-                self.merged_download(url, q, kind, title, ext)
+                if not _download_sem.acquire(timeout=10):
+                    self.send_json({"error": "Server busy, please try again"}, 503); return
+                try:
+                    self._download(qs)
+                finally:
+                    _download_sem.release()
                 return
             self.send_json({"error": "Not found"}, 404)
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as e:
             try:
-                self.send_json({"error": str(e)[-500:]}, 502)
+                self.send_json({"error": "Something went wrong, please try again"}, 502)
             except Exception:
                 pass
 
