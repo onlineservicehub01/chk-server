@@ -593,7 +593,7 @@ document.body.classList.add('chk-locked');
 <button type="button" class="btn" onclick="location.reload()">🔒 Lock CHK</button>
 </div>
 <h3>🗄️ Server Records — Kis Kis Account Par Login Hua</h3>
-<p><small>Tamam login record CHK <b>server</b> par save hota hai: password gate unlock (Admin/User) aur Google login (account naam + Gmail, time, device). Password, token, Docs aur downloads record nahi hote. Record sirf <b>Admin Gmail</b> se Google login karke, ya <b>admin password</b> server par verify karke khulta hai.</small></p>
+<p><small>Tamam login record CHK <b>server</b> par save hota hai: password gate unlock (Admin/User) aur Google login (account naam + Gmail, time, device). Password, token, Docs aur downloads record nahi hote. Record sirf <b>Admin Gmail</b> se Google login karke, ya <b>admin password</b> server par verify karke khulta hai. <b>Admin jis account ko chahe, us ka record Remove kar sakta hai</b> — ye sirf server record remove karta hai, Google account delete/block nahi hota; dobara login par naya record ban jayega.</small></p>
 <div class="adminBtnRow">
 <button type="button" class="btn" onclick="chkAdminLoadRecords()">📋 Load Server Records</button>
 <button type="button" class="btn" onclick="chkAdminClearRecords()">🗑️ Clear Server Records</button>
@@ -688,9 +688,9 @@ function chkAdminSetPlan(plan){if(!chkIsAdmin())return;try{localStorage.setItem(
 function chkAdminGoogleSetup(){if(!chkIsAdmin())return;go('googledocs');let d=$('gdSetup');if(d){d.style.display='';d.open=true;setTimeout(()=>{try{d.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}},80)}}
 function chkAdminClearHistory(){if(!chkIsAdmin())return;if(!confirm('Clear all download history on this device?'))return;try{clearHistory()}catch(e){userSet('history',[])}chkAdminRefreshStats();chkAdminOut('✅ Download history cleared on this device.')}
 function chkAdminBackup(){if(!chkIsAdmin())return;let data={app:'CHK',exportedAt:new Date().toISOString(),role:'admin',plan:localStorage.getItem('chk_plan')||'Free',data:{}};try{Object.keys(localStorage).filter(k=>k.indexOf('chk_')===0||k==='chk_plan'||k==='chk_google_client_id').forEach(k=>{data.data[k]=localStorage.getItem(k)})}catch(e){}let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='CHK-Admin-Backup.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);chkAdminOut('✅ Backup downloaded: <b>CHK-Admin-Backup.json</b>')}
-async function chkAdminRecordsFetch(path){
+async function chkAdminRecordsFetch(path,extra){
  if(!chkIsAdmin())throw new Error('Admin mode ON nahi hai.');
- let body={};
+ let body=Object.assign({},extra||{});
  try{if(typeof gdToken!=='undefined'&&gdToken&&Date.now()<gdTokenExp)body.google_token=gdToken}catch(e){}
  let send=async b=>{
   let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
@@ -702,27 +702,49 @@ async function chkAdminRecordsFetch(path){
     par verify karke record kholo. Password save nahi hota. */
  let pw=prompt('Server record ke liye admin password likhein (ya pehle Google Docs mein Admin Gmail se login karein):');
  if(!pw)throw new Error(first.j.error||'Record load nahi hua.');
- let second=await send({password:pw});
+ let second=await send(Object.assign({},extra||{},{password:pw}));
  if(second.r.ok&&second.j.ok)return second.j;
  throw new Error(second.j.error||'Record load nahi hua.')}
 function chkRecordTime(ts){try{return new Date(ts*1000).toLocaleString()}catch(e){return ''}}
+function chkRenderRecords(j,msg){
+ let out=$('chkRecordsOut');if(!out)return;
+ let sm=j.summary||{},recs=j.records||[];
+ let accounts=(sm.accounts||[]).map(x=>
+  '<div class="gdDoc"><span><b>'+(x.account?'📧 '+escDl(x.account):'🔑 Password gate — '+escDl(x.role))+'</b>'+
+  (x.name?' <small>('+escDl(x.name)+')</small>':'')+
+  '<br><small>'+x.logins+' login • last: '+escDl(chkRecordTime(x.last_ts))+'</small></span>'+
+  '<button type="button" class="btn" data-remove-key="'+escDl(x.key||x.account||('gate:'+x.role))+'" data-remove-label="'+escDl(x.account||('Password gate — '+x.role))+'" onclick="chkAdminRemoveAccount(this)">🗑️ Remove Account</button></div>').join('');
+ let rows=recs.map(r=>
+  '<div class="gdDoc"><span><b>'+(r.event==='google'?'📧 Google':'🔑 Gate')+' • '+escDl(r.role)+'</b>'+
+  '<br><small>'+escDl(r.account||r.name||'—')+' • '+escDl(chkRecordTime(r.ts))+' • '+escDl(r.device||'')+' • '+escDl(r.agent||'')+'</small></span>'+
+  (r.id?'<button type="button" class="btn" data-record-id="'+escDl(r.id)+'" onclick="chkAdminRemoveRecord(this)">🗑️ Remove</button>':'')+'</div>').join('');
+ out.innerHTML=(msg?'<p>'+msg+'</p>':'')+
+  '<p>✅ <b>Server record</b> ('+escDl(j.method==='google'?'Admin Gmail verify':'Admin password verify')+') — kul <b>'+(sm.total||0)+' login</b>: Google '+(sm.google_logins||0)+', Gate '+(sm.gate_logins||0)+', Admin '+(sm.admin_logins||0)+'.</p>'+
+  '<h4>👥 Accounts — Admin jis account ko chahe Remove kar sakta hai</h4>'+(accounts||'<p>Abhi koi record nahi hai.</p>')+
+  '<h4>🕒 Recent Logins</h4>'+(rows||'<p>Abhi koi record nahi hai.</p>')}
 async function chkAdminLoadRecords(){
  let out=$('chkRecordsOut');if(out)out.innerHTML='<p>⏳ Server record load ho raha hai…</p>';
+ try{chkRenderRecords(await chkAdminRecordsFetch('/api/admin/records'))}
+ catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'Record load nahi hua.')+'</p>'}}
+async function chkAdminRemoveAccount(btn){
+ if(!chkIsAdmin()||!btn)return;
+ let key=btn.getAttribute('data-remove-key')||'',label=btn.getAttribute('data-remove-label')||key;
+ if(!key)return;
+ if(!confirm('Is account ka tamam server record remove kar dein?\n\n'+label+'\n\nYe sirf login record remove karega — Google account delete/block nahi hoga.'))return;
+ btn.disabled=true;btn.textContent='⏳ Removing…';
  try{
-  let j=await chkAdminRecordsFetch('/api/admin/records');
-  let sm=j.summary||{},recs=j.records||[];
-  let accounts=(sm.accounts||[]).map(x=>
-   '<div class="gdDoc"><b>'+(x.account?'📧 '+escDl(x.account):'🔑 Password gate — '+escDl(x.role))+'</b>'+
-   (x.name?' <small>('+escDl(x.name)+')</small>':'')+
-   '<small>'+x.logins+' login • last: '+escDl(chkRecordTime(x.last_ts))+'</small></div>').join('');
-  let rows=recs.map(r=>
-   '<div class="gdDoc"><b>'+(r.event==='google'?'📧 Google':'🔑 Gate')+' • '+escDl(r.role)+'</b>'+
-   '<small>'+escDl(r.account||r.name||'—')+' • '+escDl(chkRecordTime(r.ts))+' • '+escDl(r.device||'')+' • '+escDl(r.agent||'')+'</small></div>').join('');
-  if(out)out.innerHTML=
-   '<p>✅ <b>Server record</b> ('+escDl(j.method==='google'?'Admin Gmail verify':'Admin password verify')+') — kul <b>'+(sm.total||0)+' login</b>: Google '+(sm.google_logins||0)+', Gate '+(sm.gate_logins||0)+', Admin '+(sm.admin_logins||0)+'.</p>'+
-   '<h4>👥 Accounts</h4>'+(accounts||'<p>Abhi koi record nahi hai.</p>')+
-   '<h4>🕒 Recent Logins</h4>'+(rows||'<p>Abhi koi record nahi hai.</p>');
- }catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'Record load nahi hua.')+'</p>'}}
+  let j=await chkAdminRecordsFetch('/api/admin/records/remove',{remove_key:key});
+  chkRenderRecords(j,'✅ <b>'+escDl(label)+'</b> ka record remove ho gaya — '+(j.removed||0)+' login record delete huay.')}
+ catch(e){btn.disabled=false;btn.textContent='🗑️ Remove Account';alert(e.message||'Record remove nahi hua.')}}
+async function chkAdminRemoveRecord(btn){
+ if(!chkIsAdmin()||!btn)return;
+ let id=btn.getAttribute('data-record-id')||'';if(!id)return;
+ if(!confirm('Ye aik login record remove kar dein?'))return;
+ btn.disabled=true;btn.textContent='⏳ Removing…';
+ try{
+  let j=await chkAdminRecordsFetch('/api/admin/records/remove',{record_id:id});
+  chkRenderRecords(j,'✅ Login record remove ho gaya — '+(j.removed||0)+' record delete hua.')}
+ catch(e){btn.disabled=false;btn.textContent='🗑️ Remove';alert(e.message||'Record remove nahi hua.')}}
 async function chkAdminClearRecords(){
  if(!chkIsAdmin())return;
  if(!confirm('Server ke tamam login records clear kar dein?'))return;

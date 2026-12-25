@@ -11,7 +11,7 @@ Speed design (free hosting):
 - Split video+audio (720p/1080p) downloads 16 fragments in parallel.
 - App HTML is gzipped + cached in memory; HTTP/1.1 keep-alive.
 """
-import collections, gzip, hashlib, hmac, ipaddress, json, os, re, socket, subprocess, tempfile, threading, time
+import collections, gzip, hashlib, hmac, ipaddress, json, os, re, socket, subprocess, tempfile, threading, time, uuid
 import urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
@@ -322,6 +322,14 @@ def _load_records():
     except Exception:
         return []
 
+def _ensure_record_ids(records):
+    """Give every record a stable id so the admin can remove one
+    single login record (older records were saved without an id)."""
+    for r in records:
+        if not r.get("id"):
+            r["id"] = uuid.uuid4().hex[:16]
+    return records
+
 def _save_records(records):
     cutoff = time.time() - RECORDS_KEEP_DAYS * 86400
     records = [r for r in records if (r.get("ts") or 0) >= cutoff]
@@ -357,6 +365,7 @@ def add_login_record(body, client_ip, user_agent):
             account = ""
         name = _clean_text(body.get("name"), 80)
     record = {
+        "id": uuid.uuid4().hex[:16],
         "ts": int(time.time()),
         "event": event,          # gate = password unlock, google = Google login
         "role": role,
@@ -414,6 +423,7 @@ def records_summary(records):
     for r in records:
         key = r.get("account") or ("gate:" + (r.get("role") or "user"))
         row = accounts.setdefault(key, {
+            "key": key,
             "account": r.get("account") or "",
             "name": r.get("name") or "",
             "role": r.get("role") or "user",
@@ -430,6 +440,34 @@ def records_summary(records):
         "accounts": sorted(accounts.values(),
                            key=lambda x: -x["last_ts"]),
     }
+
+def remove_account_records(body):
+    """Admin-only removal (caller must verify_admin first).
+    Removes either one single login record (record_id) or every
+    record of one account (remove_key = Google email, or
+    "gate:admin" / "gate:user" for password-gate unlocks).
+    This only deletes the server login record; it does not delete
+    or block the Google account, and a fresh login records again.
+    Returns (removed_count, remaining_records)."""
+    record_id = _clean_text(body.get("record_id"), 64)
+    remove_key = _clean_text(body.get("remove_key"), 160).lower()
+    with _records_lock:
+        records = _ensure_record_ids(_load_records())
+        if record_id:
+            kept = [r for r in records if r.get("id") != record_id]
+        elif remove_key in ("gate:admin", "gate:user"):
+            role = remove_key.split(":", 1)[1]
+            kept = [r for r in records if not (
+                r.get("event") == "gate" and not r.get("account")
+                and (r.get("role") or "user") == role)]
+        elif re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", remove_key):
+            kept = [r for r in records
+                    if (r.get("account") or "").lower() != remove_key]
+        else:
+            return -1, records
+        removed = len(records) - len(kept)
+        kept = _save_records(kept)
+        return removed, kept
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -711,7 +749,8 @@ class H(BaseHTTPRequestHandler):
             self.send_json({"error": "Link too long"}, 414); return
         p = urlparse(self.path)
         if p.path not in ("/api/record/login", "/api/admin/records",
-                          "/api/admin/records/clear"):
+                          "/api/admin/records/clear",
+                          "/api/admin/records/remove"):
             self.send_json({"error": "Method not allowed"}, 405); return
         bucket = "record" if p.path == "/api/record/login" else "admin"
         if not rate_ok(self.client_key() + ":" + bucket, bucket):
@@ -742,8 +781,17 @@ class H(BaseHTTPRequestHandler):
                     _save_records([])
                 self.send_json({"ok": True, "cleared": True,
                                 "method": method}); return
+            if p.path == "/api/admin/records/remove":
+                removed, records = remove_account_records(body)
+                if removed < 0:
+                    self.send_json({"ok": False,
+                                    "error": "Remove karne ke liye account select karein."}, 400); return
+                self.send_json({"ok": True, "removed": removed,
+                                "method": method,
+                                "summary": records_summary(records),
+                                "records": list(reversed(records[-200:]))}); return
             with _records_lock:
-                records = _save_records(_load_records())
+                records = _save_records(_ensure_record_ids(_load_records()))
             self.send_json({"ok": True, "method": method,
                             "summary": records_summary(records),
                             "records": list(reversed(records[-200:]))})
