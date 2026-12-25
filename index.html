@@ -667,7 +667,11 @@ PAGE_RENDER.run=function(main){
       (info.thumbnail?'<img src="'+esc(info.thumbnail)+'" style="width:150px;height:88px;object-fit:cover;border-radius:10px" alt="">':"")+
       '<div style="flex:1;min-width:200px"><b>'+esc(info.title)+'</b><div class="muted">'+esc(info.author)+
       (info.duration?" • "+Math.floor(info.duration/60)+":"+String(info.duration%60).padStart(2,"0"):"")+'</div>'+
-      '<div class="muted">'+esc((info.description||"").slice(0,300))+'</div></div></div>'}
+      '<div class="muted" style="white-space:pre-wrap;max-height:220px;overflow:auto;margin-top:6px">'+esc(info.description||"")+'</div>'+
+      (info.description?'<button class="btn small" id="r-copy-desc" style="margin-top:8px">Copy Description</button>':"")+
+      '</div></div>';
+     const cd=$("#r-copy-desc");if(cd)cd.onclick=async()=>{try{await navigator.clipboard.writeText(info.description||"");toast("Description copied")}catch(e){toast(info.description||"")}}}
+
    catch(e){setWorker("queue","error");$("#r-preview-box").innerHTML='<span style="color:#fca5a5">'+esc(e.message)+'</span>'}};
  $("#r-download").onclick=()=>{const url=val("r-url").trim();if(!url)return toast(t("enterLink"));
    const kind=val("r-kind");
