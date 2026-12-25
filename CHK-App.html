@@ -119,6 +119,50 @@ body.light .vpaw{color:#e8ecf1}
 #chkDrawer .menuClose{background:linear-gradient(90deg,#b8860b,#ffd34d);color:#111;text-align:center}
 body.light #chkDrawer{background:#fff;color:#0a1f44}
 @media(max-width:560px){#menuBtn{width:42px;height:42px;font-size:22px}header img{width:46px;height:46px}}
+
+/* ===== Fast opening animations — CSS only, GPU transform/opacity, no load delay ===== */
+body::before{content:"";position:fixed;inset:-35%;z-index:-1;pointer-events:none;background:radial-gradient(circle at 18% 18%,#1e6bff55,transparent 34%),radial-gradient(circle at 84% 12%,#00b7ff44,transparent 30%),radial-gradient(circle at 72% 88%,#ffd34d2e,transparent 32%);animation:chkGlowMove 7s ease-in-out infinite alternate;will-change:transform}
+header{animation:chkHeaderIn .42s cubic-bezier(.2,.9,.25,1.15) both}
+#menuBtn{animation:chkPopIn .45s .05s cubic-bezier(.2,1.4,.35,1) both}
+header img.chklogo{animation:chkLogoIn .55s .08s cubic-bezier(.2,1.35,.35,1) both}
+header h1{animation:chkSlideIn .45s .13s ease-out both}
+header small{display:inline-block;animation:chkSlideIn .45s .19s ease-out both}
+.refreshbtn{animation:chkDropIn .45s .2s cubic-bezier(.2,1.3,.35,1) both}
+.authbtn{animation:chkDropIn .45s .26s cubic-bezier(.2,1.3,.35,1) both}
+.vtick{animation:chkTickPop .5s .28s cubic-bezier(.2,1.8,.35,1) both}
+.page.on{animation:chkPageIn .38s ease-out both}
+#p-home>.card{animation:chkHeroIn .55s .1s cubic-bezier(.2,1.15,.3,1) both;overflow:hidden;position:relative}
+#p-home>.card::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 32%,#ffffff24 48%,transparent 64%);transform:translateX(-120%);animation:chkShine .85s .28s ease-out both}
+#p-home>.card img.chklogo{animation:chkHeroLogo .65s .16s cubic-bezier(.2,1.45,.3,1) both,chkFloat 3.2s 1s ease-in-out infinite}
+#p-home>.card h2{animation:chkRiseIn .5s .26s ease-out both}
+#p-home>.card p{animation:chkRiseIn .5s .34s ease-out both}
+#homeTiles .tile{animation:chkTileIn .52s cubic-bezier(.2,1.35,.3,1) both;transition:transform .16s ease,filter .16s ease}
+#homeTiles .tile:nth-child(1){animation-delay:.34s}#homeTiles .tile:nth-child(2){animation-delay:.43s}#homeTiles .tile:nth-child(3){animation-delay:.52s}
+#homeTiles .tile span{animation:chkIconBounce .62s cubic-bezier(.2,1.6,.3,1) both}
+#homeTiles .tile:nth-child(1) span{animation-delay:.46s}#homeTiles .tile:nth-child(2) span{animation-delay:.55s}#homeTiles .tile:nth-child(3) span{animation-delay:.64s}
+.tile:hover{transform:translateY(-3px) scale(1.015);filter:brightness(1.12)}.tile:active{transform:scale(.97)}
+.wachat{animation:chkWhatsIn .55s .58s cubic-bezier(.2,1.45,.3,1) both,chkWhatsPulse 2.8s 1.4s ease-in-out infinite}
+#chkDrawer .menuItem{transition:transform .15s ease,background .15s ease}#chkDrawer.on .menuItem{animation:chkMenuIn .34s ease-out both}
+#chkDrawer.on .menuItem:nth-of-type(1){animation-delay:.02s}#chkDrawer.on .menuItem:nth-of-type(2){animation-delay:.05s}#chkDrawer.on .menuItem:nth-of-type(3){animation-delay:.08s}#chkDrawer.on .menuItem:nth-of-type(4){animation-delay:.11s}#chkDrawer.on .menuItem:nth-of-type(5){animation-delay:.14s}#chkDrawer.on .menuItem:nth-of-type(6){animation-delay:.17s}#chkDrawer.on .menuItem:nth-of-type(7){animation-delay:.2s}#chkDrawer.on .menuItem:nth-of-type(8){animation-delay:.23s}#chkDrawer.on .menuItem:nth-of-type(9){animation-delay:.26s}#chkDrawer.on .menuItem:nth-of-type(10){animation-delay:.29s}#chkDrawer.on .menuItem:nth-of-type(11){animation-delay:.32s}
+@keyframes chkGlowMove{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(2%,2%,0) scale(1.06)}}
+@keyframes chkHeaderIn{from{opacity:0;transform:translateY(-105%)}to{opacity:1;transform:none}}
+@keyframes chkPopIn{from{opacity:0;transform:scale(.45) rotate(-14deg)}to{opacity:1;transform:none}}
+@keyframes chkLogoIn{from{opacity:0;transform:scale(.35) rotate(-28deg)}to{opacity:1;transform:none}}
+@keyframes chkSlideIn{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
+@keyframes chkDropIn{from{opacity:0;transform:translateY(-24px) scale(.88)}to{opacity:1;transform:none}}
+@keyframes chkTickPop{0%{opacity:0;transform:scale(0) rotate(-35deg)}70%{opacity:1;transform:scale(1.35) rotate(8deg)}100%{opacity:1;transform:none}}
+@keyframes chkPageIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes chkHeroIn{from{opacity:0;transform:translateY(34px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes chkShine{to{transform:translateX(120%)}}
+@keyframes chkHeroLogo{from{opacity:0;transform:scale(.3) rotate(-24deg)}to{opacity:1;transform:none}}
+@keyframes chkFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes chkRiseIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes chkTileIn{from{opacity:0;transform:translateY(38px) scale(.9)}to{opacity:1;transform:none}}
+@keyframes chkIconBounce{0%{opacity:0;transform:translateY(-18px) scale(.55)}65%{opacity:1;transform:translateY(3px) scale(1.16)}100%{opacity:1;transform:none}}
+@keyframes chkWhatsIn{from{opacity:0;transform:translateX(90px) scale(.82)}to{opacity:1;transform:none}}
+@keyframes chkWhatsPulse{0%,100%{box-shadow:0 8px 24px #0008,0 0 0 0 #25d36666}50%{box-shadow:0 8px 24px #0008,0 0 0 9px #25d36600}}
+@keyframes chkMenuIn{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style></head><body>
 <script>/* Auto-detect layout — no device selection screen. Runs before the header paints so there is no layout flash. */
 (function(){var w=window.innerWidth||document.documentElement.clientWidth||1024;var coarse=false;try{coarse=window.matchMedia('(pointer:coarse)').matches}catch(e){}var d=w<=767?'mobile':((w<=1024||(coarse&&w<=1180))?'tablet':'pc');document.body.classList.remove('mobile','tablet','pc');document.body.classList.add(d);try{localStorage.removeItem('chk_device')}catch(e){}})();
