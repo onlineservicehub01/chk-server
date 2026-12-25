@@ -249,12 +249,12 @@ body.chk-admin #chkAdminBadge{display:inline-block}
   <p>Chaudhry Hammad Khalid &bull; Worldwide</p>
   <label for="chkGatePass">Password</label>
   <div id="chkGatePassWrap">
-   <input id="chkGatePass" type="password" autocomplete="current-password" placeholder="Enter password" aria-describedby="chkGateErr">
+   <input id="chkGatePass" type="password" autocomplete="current-password" placeholder="Password likhein" aria-describedby="chkGateErr">
    <button type="button" id="chkGateShow" title="Show / hide password" aria-label="Show or hide password">&#128065;</button>
   </div>
   <div id="chkGateErr" aria-live="polite"></div>
   <button type="submit" id="chkGateBtn">Unlock CHK</button>
-  <small>Enter the password to open CHK.</small>
+  <small>Password likh kar CHK kholein. 💎 Premium 1 Month — Rs 500, sirf apni Gmail se login, koi code nahi.</small>
  </form>
 </div>
 <script>
@@ -264,6 +264,10 @@ document.body.classList.add('chk-locked');
 (function(){
  var SALT="OnlineServiceHub-AutoDownloader-v3.5",HASH="daf86ea00376e90beb5207aeffb55c6b5a56607b21a15d8534846f60e45d132d";
  var ADMIN_SALT="CHK-FullAdmin-v1",ADMIN_HASH="f3d6e3843417eb55658158fa311bd2333d2e1ced8cb1c4142ab897fb9fe8e407";
+ /* Premium subscription is Gmail-based (Rs 500 / 1 month):
+    no code. Customer logs in with their Gmail inside CHK and the
+    server verifies that Gmail. */
+ window.__chkSub=null;
  window.__chkAdmin=false;window.__chkRole="locked";
  function rotr(x,n){return (x>>>n)|(x<<(32-n))}
  function sha256Bytes(bytes){
@@ -341,7 +345,11 @@ document.body.classList.add('chk-locked');
   if(btn.disabled)return;
   btn.disabled=true;err.textContent='';
   var ok=false,isAdmin=false;
-  try{var entered=input.value;isAdmin=sameHash(await digest(ADMIN_SALT+entered),ADMIN_HASH);ok=isAdmin||sameHash(await digest(SALT+entered),HASH)}catch(e){ok=false;isAdmin=false}
+  try{
+   var entered=input.value;
+   isAdmin=sameHash(await digest(ADMIN_SALT+entered),ADMIN_HASH);
+   ok=isAdmin||sameHash(await digest(SALT+entered),HASH);
+  }catch(e){ok=false;isAdmin=false}
   if(ok){
    window.__chkAdmin=!!isAdmin;window.__chkRole=isAdmin?'admin':'user';
    document.body.classList.toggle('chk-admin',!!isAdmin);
@@ -537,7 +545,12 @@ document.body.classList.add('chk-locked');
 <section class="page" id="p-plans"><div class="card">
 <h2>💎 Plans — Free / Basic / Premium / Unlimited</h2>
 <p>Choose your CHK plan. <b>Your plan on this device:</b> <span class="planBadge" id="chkCurrentPlan">Free</span></p>
-<p>Paid plan ki price aur activation ke liye Admin se WhatsApp par rabta karein. Owner / Admin par koi plan limit nahi hoti.</p>
+<p>💎 <b>Premium 1 Month — Rs 500.</b> Koi code nahi hai: payment ke baad apni <b>Gmail</b> Admin ko dein, phir CHK mein usi Gmail se Google login karein — Premium khud active ho jayega, 1 month (30 din) ke liye. Owner / Admin par koi plan limit nahi hoti.</p>
+<div class="card" style="margin:12px 0"><h3>📧 Gmail Subscription — Premium 1 Month, Rs 500</h3>
+<p><small>Apni Gmail se login karein, subscription khud check ho jayegi. <b>Koi code likhne ki zaroorat nahi.</b></small></p>
+<div class="row"><button type="button" class="btn" onclick="go('googledocs')">🔐 Login with Gmail</button>
+<button type="button" class="btn" onclick="chkCheckSubscription(true)">✅ Check My Subscription</button></div>
+<p id="chkSubStatus" role="status" aria-live="polite"></p></div>
 <div class="planGrid">
 <div class="planCard"><h3>🆓 Free</h3><div class="planPrice">Free</div><ul>
 <li>5 videos per day</li><li>1 profile</li><li>Quality up to 720p</li>
@@ -547,16 +560,16 @@ document.body.classList.add('chk-locked');
 <li>50 videos per day</li><li>5 profiles</li><li>Quality up to 1080p</li>
 <li>Clips — up to 2 per video</li><li>No-watermark where available</li><li>Google Docs links</li></ul>
 <a class="planBtn" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20the%20CHK%20Basic%20Plan.%20Please%20give%20me%20price%20and%20activation%20detail." target="_blank" rel="noopener">Order on WhatsApp</a></div>
-<div class="planCard hot"><h3>💎 Premium</h3><div class="planPrice">Ask Admin</div><ul>
+<div class="planCard hot"><h3>💎 Premium</h3><div class="planPrice">Rs 500 / 1 Month</div><ul>
 <li>500 videos per day</li><li>25 profiles</li><li>Best quality</li>
 <li>Clips — up to 10 per video</li><li>Bulk Profiles + daily download</li><li>No-watermark where available</li></ul>
-<a class="planBtn" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20the%20CHK%20Premium%20Plan.%20Please%20give%20me%20price%20and%20activation%20detail." target="_blank" rel="noopener">Order on WhatsApp</a></div>
+<a class="planBtn" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20the%20CHK%20Premium%20Plan%20for%201%20month%20(Rs%20500).%20Please%20give%20me%20payment%20detail%2C%20I%20will%20give%20my%20Gmail%20for%20activation." target="_blank" rel="noopener">Order on WhatsApp</a></div>
 <div class="planCard hot"><h3>♾️ Unlimited</h3><div class="planPrice">Ask Admin</div><ul>
 <li>Unlimited videos per day</li><li>Unlimited profiles</li><li>Best quality</li>
 <li>Unlimited clips</li><li>Bulk Profiles + daily download</li><li>Everything unlocked</li></ul>
 <a class="planBtn" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20the%20CHK%20Unlimited%20Plan.%20Please%20give%20me%20price%20and%20activation%20detail." target="_blank" rel="noopener">Order on WhatsApp</a></div>
 </div>
-<p style="margin-top:14px">Plan order karne ke baad Admin aap ko activation detail dega. Jab tak paid plan activate na ho, is device par Free plan hi show hoga.</p>
+<p style="margin-top:14px">Rs 500 payment ke baad apni Gmail Admin ko dein. Usi Gmail se CHK mein Google login karte hi Premium 1 month active show hoga — koi code nahi. Jab tak subscription active na ho, Free plan hi show hoga.</p>
 </div></section>
 
 
@@ -592,6 +605,19 @@ document.body.classList.add('chk-locked');
 <button type="button" class="btn" onclick="chkAdminRefreshStats()">🔄 Refresh Counts</button>
 <button type="button" class="btn" onclick="location.reload()">🔒 Lock CHK</button>
 </div>
+<h3>📧 Gmail Subscriptions — Premium 1 Month, Rs 500 (No Code)</h3>
+<p><small>Customer se <b>Rs 500</b> le kar us ki <b>Gmail</b> yahan add karein — <b>koi code nahi banta</b>. Customer usi Gmail se CHK mein Google login karega to Premium khud active ho jayega. Dobara add karne se month aage barh jata hai (extend). Admin jis Gmail ki subscription chahe <b>Remove</b> kar sakta hai.</small></p>
+<input id="chkSubEmail" type="email" placeholder="Customer Gmail — example@gmail.com" autocomplete="off">
+<div class="adminBtnRow">
+<label>Months <input id="chkSubMonths" type="number" min="1" max="120" value="1" style="width:70px"></label>
+<label>Plan <select id="chkSubPlan"><option>Premium</option><option>Basic</option><option>Unlimited</option></select></label>
+<label>Rs <input id="chkSubPrice" type="number" min="0" value="500" style="width:90px"></label>
+</div>
+<div class="adminBtnRow">
+<button type="button" class="btn" onclick="chkAdminAddSub()">➕ Add / Extend Gmail Subscription</button>
+<button type="button" class="btn" onclick="chkAdminListSubs()">📋 Subscription List</button>
+</div>
+<div id="chkSubsOut"></div>
 <h3>🗄️ Server Records — Kis Kis Account Par Login Hua</h3>
 <p><small>Tamam login record CHK <b>server</b> par save hota hai: password gate unlock (Admin/User) aur Google login (account naam + Gmail, time, device). Password, token, Docs aur downloads record nahi hote. Record sirf <b>Admin Gmail</b> se Google login karke, ya <b>admin password</b> server par verify karke khulta hai. <b>Admin jis account ko chahe, us ka record Remove kar sakta hai</b> — ye sirf server record remove karta hai, Google account delete/block nahi hota; dobara login par naya record ban jayega.</small></p>
 <div class="adminBtnRow">
@@ -679,8 +705,31 @@ function toggleMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(
 function closeMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(d){d.classList.remove('on');d.setAttribute('aria-hidden','true')}if(o)o.classList.remove('on');if(b)b.setAttribute('aria-expanded','false')}
 function menuGo(id){closeMenu();go(id)}
 function chkIsAdmin(){return window.__chkAdmin===true}
-function chkPlanInit(){try{let el=$('chkCurrentPlan');if(el)el.textContent=chkIsAdmin()?'👑 Admin — Unlimited (Full Adminship)':(localStorage.getItem('chk_plan')||'Free')}catch(e){}}
-function chkChooseFree(){if(chkIsAdmin()){alert('👑 Admin mode is ON — Unlimited plan is active. No limit applies.');return}try{localStorage.setItem('chk_plan','Free')}catch(e){}chkPlanInit();alert('Free Plan is now active on this device.')}
+function chkSubExpiry(){try{return parseInt(localStorage.getItem('chk_sub_expires')||'0',10)||0}catch(e){return 0}}
+function chkSubActive(){return chkSubExpiry()>Date.now()}
+function chkPlanInit(){try{let el=$('chkCurrentPlan');if(!el)return;if(chkIsAdmin()){el.textContent='👑 Admin — Unlimited (Full Adminship)';return}if(chkSubActive()){let d=new Date(chkSubExpiry());el.textContent='💎 '+(localStorage.getItem('chk_plan')||'Premium')+' — Gmail Subscription (Rs 500 / 1 Month) • expires '+d.toLocaleDateString();return}el.textContent=localStorage.getItem('chk_plan')||'Free'}catch(e){}}
+async function chkCheckSubscription(manual){
+ let out=$('chkSubStatus');
+ let token='';try{if(typeof gdToken!=='undefined'&&gdToken&&Date.now()<gdTokenExp)token=gdToken}catch(e){}
+ if(!token){if(manual&&out)out.innerHTML='⚠️ Pehle <b>Login with Gmail</b> se apni Gmail login karein — subscription usi Gmail par hai, koi code nahi.';return}
+ if(manual&&out)out.innerHTML='⏳ Gmail subscription check ho rahi hai…';
+ try{
+  let r=await fetch('/api/subscription/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({google_token:token})});
+  let j=await r.json().catch(()=>({}));
+  if(r.ok&&j.ok&&j.active){
+   window.__chkSub=j;
+   try{localStorage.setItem('chk_plan',j.plan||'Premium');localStorage.setItem('chk_sub_expires',String((j.expires_ts||0)*1000))}catch(e){}
+   chkPlanInit();
+   if(out)out.innerHTML='✅ <b>'+escDl(j.plan||'Premium')+' active hai — Gmail Subscription (Rs '+(j.price_rs||500)+' / 1 Month).</b> Gmail: <b>'+escDl(j.email||'')+'</b> • Expiry: <b>'+escDl(new Date((j.expires_ts||0)*1000).toLocaleDateString())+'</b> ('+(j.days_left||0)+' din baqi).';
+  }else if(r.ok&&j.ok){
+   window.__chkSub=null;
+   try{localStorage.removeItem('chk_sub_expires');if((localStorage.getItem('chk_plan')||'')==='Premium')localStorage.setItem('chk_plan','Free')}catch(e){}
+   chkPlanInit();
+   if(out)out.innerHTML='ℹ️ Is Gmail (<b>'+escDl(j.email||'')+'</b>) par abhi koi active subscription nahi hai. Premium 1 Month Rs 500 ke liye Admin ko apni Gmail dein — koi code nahi hota.';
+  }else if(out)out.innerHTML='⚠️ '+escDl(j.error||'Subscription check nahi hua. Dobara Gmail login karein.');
+ }catch(e){if(manual&&out)out.innerHTML='⚠️ Server se subscription check nahi hua. Internet check karke dobara try karein.'}}
+
+function chkChooseFree(){if(chkIsAdmin()){alert('👑 Admin mode is ON — Unlimited plan is active. No limit applies.');return}if(chkSubActive()){alert('💎 Premium subscription active hai — expiry '+new Date(chkSubExpiry()).toLocaleDateString()+'.');return}try{localStorage.setItem('chk_plan','Free')}catch(e){}chkPlanInit();alert('Free Plan is now active on this device.')}
 function chkApplyAdmin(){document.body.classList.toggle('chk-admin',chkIsAdmin());let setup=$('gdSetup');if(setup)setup.style.display=chkIsAdmin()?'':'none';chkPlanInit();chkAdminRefreshStats()}
 function chkAdminOut(t){let e=$('adminOut');if(e)e.innerHTML=t}
 function chkAdminRefreshStats(){try{let h=userGet('history',[]);let el=$('adminHistCount');if(el)el.textContent=Array.isArray(h)?h.length:0}catch(e){}try{let b=userGet('bulkProfiles',[]);let el=$('adminProfileCount');if(el)el.textContent=Array.isArray(b)?b.length:(b&&typeof b==='object'?Object.keys(b).length:0)}catch(e){}}
@@ -700,11 +749,44 @@ async function chkAdminRecordsFetch(path,extra){
  if(first.r.ok&&first.j.ok)return first.j;
  /* Admin Gmail se login nahi / verify nahi hua: admin password server
     par verify karke record kholo. Password save nahi hota. */
- let pw=prompt('Server record ke liye admin password likhein (ya pehle Google Docs mein Admin Gmail se login karein):');
+ let pw=prompt('Admin password likhein (ya pehle Google Docs mein Admin Gmail se login karein):');
  if(!pw)throw new Error(first.j.error||'Record load nahi hua.');
  let second=await send(Object.assign({},extra||{},{password:pw}));
  if(second.r.ok&&second.j.ok)return second.j;
  throw new Error(second.j.error||'Record load nahi hua.')}
+function chkRenderSubs(subs,msg){
+ let out=$('chkSubsOut');if(!out)return;
+ let rows=(subs||[]).map(x=>{
+  let st=x.active?'✅ Active — '+(x.days_left||0)+' din baqi, expiry '+chkRecordTime(x.expires_ts):'⌛ Khatam — expiry '+chkRecordTime(x.expires_ts);
+  let who=x.email?'📧 '+escDl(x.email):'📧 Customer Gmail (built-in, naam server code mein nahi)';
+  return '<div class="gdDoc"><span><b>'+who+'</b><br><small>💎 '+escDl(x.plan||'Premium')+' — Rs '+(x.price_rs||500)+' / 1 month • '+st+'</small></span>'+(x.email?'<button type="button" class="btn" data-sub-email="'+escDl(x.email)+'" onclick="chkAdminRemoveSub(this)">🗑️ Remove</button>':'')+'</div>'}).join('');
+ out.innerHTML=(msg?'<p>'+msg+'</p>':'')+(rows||'<p>Abhi koi Gmail subscription nahi hai.</p>')}
+async function chkAdminAddSub(){
+ if(!chkIsAdmin())return;
+ let email=($('chkSubEmail')||{}).value||'';email=email.trim().toLowerCase();
+ let out=$('chkSubsOut');
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){if(out)out.innerHTML='<p>⚠️ Customer ki sahi Gmail likhein.</p>';return}
+ let months=parseFloat(($('chkSubMonths')||{}).value||'1')||1;
+ let plan=($('chkSubPlan')||{}).value||'Premium';
+ let price=parseInt(($('chkSubPrice')||{}).value||'500',10)||500;
+ if(out)out.innerHTML='<p>⏳ Gmail subscription add ho rahi hai…</p>';
+ try{
+  let j=await chkAdminRecordsFetch('/api/admin/subscriptions/add',{email:email,months:months,plan:plan,price_rs:price});
+  chkRenderSubs(j.subscriptions,'✅ <b>'+escDl(email)+'</b> ki '+escDl(plan)+' subscription active hai — expiry <b>'+escDl(chkRecordTime((j.subscription||{}).expires_ts))+'</b>. Customer ko koi code nahi dena, woh isi Gmail se login karega.');
+ }catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'Subscription add nahi hui.')+'</p>'}}
+async function chkAdminListSubs(){
+ if(!chkIsAdmin())return;
+ let out=$('chkSubsOut');if(out)out.innerHTML='<p>⏳ Subscription list load ho rahi hai…</p>';
+ try{let j=await chkAdminRecordsFetch('/api/admin/subscriptions');chkRenderSubs(j.subscriptions)}
+ catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'List load nahi hui.')+'</p>'}}
+async function chkAdminRemoveSub(btn){
+ if(!chkIsAdmin()||!btn)return;
+ let email=btn.getAttribute('data-sub-email')||'';if(!email)return;
+ if(!confirm('Is Gmail ki subscription remove kar dein?\n\n'+email))return;
+ btn.disabled=true;btn.textContent='⏳…';
+ try{let j=await chkAdminRecordsFetch('/api/admin/subscriptions/remove',{email:email});chkRenderSubs(j.subscriptions,'✅ Subscription remove ho gayi.')}
+ catch(e){btn.disabled=false;btn.textContent='🗑️ Remove';alert(e.message||'Remove nahi hua.')}}
+
 function chkRecordTime(ts){try{return new Date(ts*1000).toLocaleString()}catch(e){return ''}}
 function chkRenderRecords(j,msg){
  let out=$('chkRecordsOut');if(!out)return;
@@ -1634,7 +1716,7 @@ async function gdInit(){
  try{let saved=(localStorage.getItem('chk_google_client_id')||'').trim();
   if(saved&&$('gdClientId'))$('gdClientId').value=saved}catch(e){}
  gdUpdateUI();
- if(gdToken){gdStatus('✅ Google login hai. Aap ke Docs load ho rahe hain…');gdListDocs()}
+ if(gdToken){gdStatus('✅ Google login hai. Aap ke Docs load ho rahe hain…');gdListDocs();try{chkCheckSubscription(false)}catch(e){}}
 }
 function gdLoadGis(){return new Promise((res,rej)=>{
  if(window.google&&google.accounts&&google.accounts.oauth2)return res();
@@ -1660,6 +1742,7 @@ async function gdLogin(){
    try{let r=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+gdToken}});
     if(r.ok){let u=await r.json();who=u.name||'';whoEmail=u.email||''}}catch(e){}
    try{if(window.chkRecordLogin)window.chkRecordLogin('google',{account:whoEmail,name:who})}catch(e){}
+    try{chkCheckSubscription(false)}catch(e){}
    gdStatus('✅ Google login ho gaya'+(who?' — <b>'+escDl(who)+'</b>':'')+'. Aap ke Docs load ho rahe hain…');
    gdListDocs()},
   error_callback:err=>{gdStatus('⚠️ Google login band ho gaya ya allow nahi hua. Dobara <b>Login with Google</b> dabayein.')}
