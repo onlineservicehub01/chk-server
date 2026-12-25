@@ -234,6 +234,13 @@ body.chk-locked header,body.chk-locked main,body.chk-locked #chkDrawer,body.chk-
 #chkGateBtn:disabled{opacity:.6;cursor:wait}
 #chkGateCard small{display:block;margin-top:16px;color:#9fb9d9;font-size:13px}
 @media (prefers-reduced-motion:reduce){#chkGateCard{animation:none}}
+#chkAdminBadge{display:none;margin-left:8px;padding:4px 10px;border-radius:999px;background:linear-gradient(90deg,#f5c542,#ffdf7e);color:#061a33;font-size:12px;font-weight:900;vertical-align:middle;white-space:nowrap}
+body.chk-admin #chkAdminBadge{display:inline-block}
+#chkAdminMenu{display:none}body.chk-admin #chkAdminMenu{display:block}
+.adminStatGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.adminStat{background:rgba(29,155,240,.12);border:1px solid rgba(245,197,66,.45);border-radius:14px;padding:14px;text-align:center}
+.adminStat b{display:block;font-size:22px}
+.adminBtnRow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 </style>
 <div id="chkGate" role="dialog" aria-modal="true" aria-labelledby="chkGateTitle">
  <form id="chkGateCard" autocomplete="off">
@@ -256,6 +263,8 @@ window.__chkLocked=true;
 document.body.classList.add('chk-locked');
 (function(){
  var SALT="OnlineServiceHub-AutoDownloader-v3.5",HASH="daf86ea00376e90beb5207aeffb55c6b5a56607b21a15d8534846f60e45d132d";
+ var ADMIN_SALT="CHK-FullAdmin-v1",ADMIN_HASH="f3d6e3843417eb55658158fa311bd2333d2e1ced8cb1c4142ab897fb9fe8e407";
+ window.__chkAdmin=false;window.__chkRole="locked";
  function rotr(x,n){return (x>>>n)|(x<<(32-n))}
  function sha256Bytes(bytes){
   var primes=[],n=2;
@@ -315,15 +324,18 @@ document.body.classList.add('chk-locked');
   ev.preventDefault();
   if(btn.disabled)return;
   btn.disabled=true;err.textContent='';
-  var ok=false;
-  try{ok=sameHash(await digest(SALT+input.value),HASH)}catch(e){ok=false}
+  var ok=false,isAdmin=false;
+  try{var entered=input.value;isAdmin=sameHash(await digest(ADMIN_SALT+entered),ADMIN_HASH);ok=isAdmin||sameHash(await digest(SALT+entered),HASH)}catch(e){ok=false;isAdmin=false}
   if(ok){
+   window.__chkAdmin=!!isAdmin;window.__chkRole=isAdmin?'admin':'user';
+   document.body.classList.toggle('chk-admin',!!isAdmin);
    input.value='';
    var gate=document.getElementById('chkGate');
    if(gate)gate.remove();
    document.body.classList.remove('chk-locked');
    window.__chkLocked=false;
    setTimeout(function(){
+    try{chkApplyAdmin()}catch(e){}
     try{bpDailyCheck()}catch(e){}
     try{chkAutoUpdate()}catch(e){}
    },300);
@@ -338,7 +350,7 @@ document.body.classList.add('chk-locked');
 })();
 </script>
 
-<header><button type="button" id="menuBtn" onclick="toggleMenu()" title="Menu" aria-label="Open menu" aria-expanded="false" aria-controls="chkDrawer">☰</button><img class="chklogo" src="" alt="CHK"><div><h1>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h1><small>Chaudhry Hammad Khalid • Worldwide</small></div>
+<header><button type="button" id="menuBtn" onclick="toggleMenu()" title="Menu" aria-label="Open menu" aria-expanded="false" aria-controls="chkDrawer">☰</button><img class="chklogo" src="" alt="CHK"><div><h1>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h1><small>Chaudhry Hammad Khalid • Worldwide</small><span id="chkAdminBadge">👑 FULL ADMIN</span></div>
 <button type="button" class="refreshbtn" id="refreshBtn" onclick="refreshApp()" title="Refresh" aria-label="Refresh"><span class="refreshIcon">🔄</span> <span class="refreshLabel">Refresh</span></button>
 </header>
 <div id="menuOverlay" onclick="closeMenu()"></div>
@@ -349,6 +361,7 @@ document.body.classList.add('chk-locked');
 <button type="button" class="menuItem" onclick="menuGo('bulkprofiles')">📦 Bulk Profiles</button>
 <button type="button" class="menuItem" onclick="menuGo('googledocs')">📄 Google Docs</button>
 <button type="button" class="menuItem" onclick="menuGo('plans')">💎 Plans</button>
+<button type="button" class="menuItem" id="chkAdminMenu" onclick="menuGo('admin')">👑 Admin Panel — Full Adminship</button>
 <button type="button" class="menuItem" onclick="menuGo('settings')">⚙️ Settings</button>
 <button type="button" class="menuItem" onclick="menuGo('about')">ℹ️ About</button>
 <button type="button" class="menuItem" onclick="closeMenu();chkInstall()">📲 Install App</button>
@@ -528,6 +541,43 @@ document.body.classList.add('chk-locked');
 <p style="margin-top:14px">Plan order karne ke baad Admin aap ko activation detail dega. Jab tak paid plan activate na ho, is device par Free plan hi show hoga.</p>
 </div></section>
 
+
+<section class="page" id="p-admin"><div class="card">
+<h2>👑 Admin Panel — Full Adminship</h2>
+<p><b>Admin mode is ON for this open session.</b> Everything in CHK is unlocked for you: <b>Unlimited plan</b>, unlimited downloads, unlimited Bulk Profiles, best quality, unlimited clips, Google Docs and all settings — no plan limit applies while Admin mode is on.</p>
+<div class="adminStatGrid">
+<div class="adminStat"><b>👑 Admin</b>Role</div>
+<div class="adminStat"><b>♾️ Unlimited</b>Plan</div>
+<div class="adminStat"><b id="adminHistCount">0</b>History items</div>
+<div class="adminStat"><b id="adminProfileCount">0</b>Bulk Profiles</div>
+</div>
+<h3>⚡ Quick Admin Controls</h3>
+<div class="adminBtnRow">
+<button type="button" class="btn" onclick="go('download')">⬇️ Download</button>
+<button type="button" class="btn" onclick="go('bulkprofiles')">📦 Bulk Profiles</button>
+<button type="button" class="btn" onclick="chkAdminGoogleSetup()">📄 Google Docs Admin Setup</button>
+<button type="button" class="btn" onclick="go('plans')">💎 Plans</button>
+<button type="button" class="btn" onclick="go('settings')">⚙️ Settings</button>
+</div>
+<h3>💎 Set Plan on This Device</h3>
+<p><small>Admin can activate any plan on this device. While Admin mode is on, Unlimited always applies on top of it.</small></p>
+<div class="adminBtnRow">
+<button type="button" class="btn" onclick="chkAdminSetPlan('Free')">🆓 Free</button>
+<button type="button" class="btn" onclick="chkAdminSetPlan('Basic')">⭐ Basic</button>
+<button type="button" class="btn" onclick="chkAdminSetPlan('Premium')">💎 Premium</button>
+<button type="button" class="btn" onclick="chkAdminSetPlan('Unlimited')">♾️ Unlimited</button>
+</div>
+<h3>🗄️ Device Data</h3>
+<div class="adminBtnRow">
+<button type="button" class="btn" onclick="chkAdminBackup()">💾 Download Backup</button>
+<button type="button" class="btn" onclick="chkAdminClearHistory()">🗑️ Clear Download History</button>
+<button type="button" class="btn" onclick="chkAdminRefreshStats()">🔄 Refresh Counts</button>
+<button type="button" class="btn" onclick="location.reload()">🔒 Lock CHK</button>
+</div>
+<p id="adminOut"></p>
+<p><small>Admin mode stays only for this open session — closing or refreshing CHK asks for the password again. This is full adminship inside the CHK website/app on this device; it does not change other users' devices or the server.</small></p>
+</div></section>
+
 <section class="page" id="p-settings"><div class="card"><h2>⚙️ Settings / About</h2>
 <div style="text-align:center"><img class="chklogo" src="" style="width:110px;height:110px;border-radius:50%;object-fit:cover">
 <h3>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span> — Chaudhry Hammad Khalid</h3><p>Professional worldwide app for every device.</p></div>
@@ -598,13 +648,21 @@ try{
 function userKey(name){return name+'_guest'}
 function userGet(name,d){return store.get(userKey(name),d)}
 function userSet(name,v){store.set(userKey(name),v)}
-const pages=[['home','🏠 Home'],['download','⬇️ Download'],['bulkprofiles','📦 Bulk Profiles'],['googledocs','📄 Google Docs'],['plans','💎 Plans'],['settings','⚙️ Settings'],['about','ℹ️ About']];
-function go(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));$('p-'+id).classList.add('on');scrollTo(0,0)}
+const pages=[['home','🏠 Home'],['download','⬇️ Download'],['bulkprofiles','📦 Bulk Profiles'],['googledocs','📄 Google Docs'],['plans','💎 Plans'],['admin','👑 Admin Panel'],['settings','⚙️ Settings'],['about','ℹ️ About']];
+function go(id){if(id==='admin'&&!chkIsAdmin())id='home';document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));let pg=$('p-'+id);if(pg)pg.classList.add('on');if(id==='admin')chkAdminRefreshStats();scrollTo(0,0)}
 function toggleMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(!d)return;let open=!d.classList.contains('on');d.classList.toggle('on',open);if(o)o.classList.toggle('on',open);d.setAttribute('aria-hidden',open?'false':'true');if(b)b.setAttribute('aria-expanded',open?'true':'false')}
 function closeMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(d){d.classList.remove('on');d.setAttribute('aria-hidden','true')}if(o)o.classList.remove('on');if(b)b.setAttribute('aria-expanded','false')}
 function menuGo(id){closeMenu();go(id)}
-function chkPlanInit(){try{let el=$('chkCurrentPlan');if(el)el.textContent=localStorage.getItem('chk_plan')||'Free'}catch(e){}}
-function chkChooseFree(){try{localStorage.setItem('chk_plan','Free')}catch(e){}chkPlanInit();alert('Free Plan is now active on this device.')}
+function chkIsAdmin(){return window.__chkAdmin===true}
+function chkPlanInit(){try{let el=$('chkCurrentPlan');if(el)el.textContent=chkIsAdmin()?'👑 Admin — Unlimited (Full Adminship)':(localStorage.getItem('chk_plan')||'Free')}catch(e){}}
+function chkChooseFree(){if(chkIsAdmin()){alert('👑 Admin mode is ON — Unlimited plan is active. No limit applies.');return}try{localStorage.setItem('chk_plan','Free')}catch(e){}chkPlanInit();alert('Free Plan is now active on this device.')}
+function chkApplyAdmin(){document.body.classList.toggle('chk-admin',chkIsAdmin());let setup=$('gdSetup');if(setup)setup.style.display=chkIsAdmin()?'':'none';chkPlanInit();chkAdminRefreshStats()}
+function chkAdminOut(t){let e=$('adminOut');if(e)e.innerHTML=t}
+function chkAdminRefreshStats(){try{let h=userGet('history',[]);let el=$('adminHistCount');if(el)el.textContent=Array.isArray(h)?h.length:0}catch(e){}try{let b=userGet('bulkProfiles',[]);let el=$('adminProfileCount');if(el)el.textContent=Array.isArray(b)?b.length:(b&&typeof b==='object'?Object.keys(b).length:0)}catch(e){}}
+function chkAdminSetPlan(plan){if(!chkIsAdmin())return;try{localStorage.setItem('chk_plan',plan)}catch(e){}chkPlanInit();chkAdminOut('✅ <b>'+plan+' Plan</b> is now set on this device. 👑 Admin Unlimited still applies while Admin mode is on.')}
+function chkAdminGoogleSetup(){if(!chkIsAdmin())return;go('googledocs');let d=$('gdSetup');if(d){d.style.display='';d.open=true;setTimeout(()=>{try{d.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}},80)}}
+function chkAdminClearHistory(){if(!chkIsAdmin())return;if(!confirm('Clear all download history on this device?'))return;try{clearHistory()}catch(e){userSet('history',[])}chkAdminRefreshStats();chkAdminOut('✅ Download history cleared on this device.')}
+function chkAdminBackup(){if(!chkIsAdmin())return;let data={app:'CHK',exportedAt:new Date().toISOString(),role:'admin',plan:localStorage.getItem('chk_plan')||'Free',data:{}};try{Object.keys(localStorage).filter(k=>k.indexOf('chk_')===0||k==='chk_plan'||k==='chk_google_client_id').forEach(k=>{data.data[k]=localStorage.getItem(k)})}catch(e){}let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='CHK-Admin-Backup.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);chkAdminOut('✅ Backup downloaded: <b>CHK-Admin-Backup.json</b>')}
 chkPlanInit();
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
