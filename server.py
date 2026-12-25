@@ -633,7 +633,9 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def send_json(self, obj, status=200):
-        self.send_bytes(json.dumps(obj).encode(), "application/json", status)
+        self.send_bytes(json.dumps(obj).encode(),
+                        "application/json; charset=utf-8", status,
+                        {"Cache-Control": "no-store"})
 
     def security_headers(self):
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -748,8 +750,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         cache = ("no-cache" if filename in ("index.html", "sw.js")
-                 else "public, max-age=604800")
-        extra = {"ETag": etag, "Cache-Control": cache}
+                 else "public, max-age=604800, immutable")
+        extra = {"ETag": etag, "Cache-Control": cache,
+                 "Vary": "Accept-Encoding"}
         if "gzip" in (self.headers.get("Accept-Encoding") or ""):
             extra["Content-Encoding"] = "gzip"
             return self.send_bytes(cached[2], content_type, extra=extra)
@@ -1437,6 +1440,7 @@ PLANS = [
 
 def main():
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    server.daemon_threads = True
     print(f"CHK new website server listening on port {PORT}", flush=True)
     server.serve_forever()
 

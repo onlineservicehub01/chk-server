@@ -6,6 +6,20 @@
 <title>CHK — Fast Multi-Platform Downloader</title>
 <meta name="description" content="CHK by Online Service Hub — Fast Multi-Platform Downloader. Owner: Hammad Chaudhry.">
 <meta name="theme-color" content="#041236">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CHK">
+<meta name="format-detection" content="telephone=no">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CHK by Online Service Hub">
+<meta property="og:title" content="CHK — Fast Multi-Platform Downloader">
+<meta property="og:description" content="CHK by Online Service Hub — Fast Multi-Platform Downloader. Owner: Hammad Chaudhry.">
+<meta property="og:image" content="/osh-logo.png">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://accounts.google.com" crossorigin>
+<link rel="dns-prefetch" href="https://accounts.google.com">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -144,20 +158,56 @@ input[type=color]{width:64px;height:36px;padding:2px}
   .big-btn{padding:12px 14px;font-size:14.5px}
 }
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+/* High-level polish: focus, touch, small phones, safe areas */
+html{scroll-behavior:smooth;-webkit-tap-highlight-color:transparent}
+::selection{background:var(--yellow);color:#041236}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px;border-radius:6px}
+button{min-height:40px;touch-action:manipulation}
+.side-item{min-height:44px}
+img{max-width:100%}
+.panel,.gate-card,.modal,.plan-card,.stat-card,.tile{box-shadow:0 14px 34px rgba(0,0,0,.28)}
+.panel{backdrop-filter:blur(6px)}
+#topbar{padding-top:calc(8px + env(safe-area-inset-top))}
+#main{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+.toast{bottom:calc(24px + env(safe-area-inset-bottom))}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#2b55b8;border-radius:8px;border:2px solid #041236}
+::-webkit-scrollbar-track{background:rgba(255,255,255,.06)}
+@media(max-width:900px){input,select,textarea{font-size:16px}}
+@media(max-width:480px){
+  #gate{padding:12px}
+  .gate-card{padding:22px 16px;border-radius:14px}
+  .gate-card h1{font-size:30px}
+  .gate-logos img.chk{width:62px;height:62px}
+  .gate-logos img.osh{width:92px;height:62px}
+  .brand img.osh{width:52px;height:34px}
+  .brand img.chk{width:34px;height:34px}
+  .brand-name{font-size:19px}
+  .top-status{width:100%;margin-inline-start:0}
+  .tiles{grid-template-columns:repeat(2,1fr)}
+  .worker{width:calc(33.333% - 7px);min-width:86px}
+  .lead-box{width:100%}
+  .res-grid{grid-template-columns:1fr}
+  .dl-item img.thumb{width:100%;height:auto;aspect-ratio:16/9}
+  table{font-size:12.5px}
+  th,td{padding:7px 6px}
+  .page h2{font-size:20px}
+  .stat-card .num{font-size:28px}
+}
 </style>
 </head>
 <body>
 <div id="gate"></div>
 <div id="app">
   <header id="topbar">
-    <button id="hamburger" aria-label="Menu">☰</button>
+    <button id="hamburger" aria-label="Menu" aria-expanded="false" aria-controls="sidebar">☰</button>
     <div class="brand">
-      <img class="chk" src="/chk-logo.png" alt="CHK">
+      <img class="chk" src="/chk-logo.png" alt="CHK" decoding="async">
       <div>
         <div class="brand-name">CHK<span class="tick" data-tick></span></div>
         <div class="brand-sub" id="brand-sub"></div>
       </div>
-      <img class="osh" src="/osh-logo.png" alt="Online Service Hub">
+      <img class="osh" src="/osh-logo.png" alt="Online Service Hub" decoding="async">
     </div>
     <div class="top-status">
       <span id="net-status"></span>
@@ -166,12 +216,12 @@ input[type=color]{width:64px;height:36px;padding:2px}
   </header>
   <div id="drawer-bg"></div>
   <div id="layout">
-    <nav id="sidebar"></nav>
-    <main id="main"></main>
+    <nav id="sidebar" aria-label="Main"></nav>
+    <main id="main" aria-label="CHK"></main>
   </div>
 </div>
 <div id="modal-root"></div>
-<div id="toast-root"></div>
+<div id="toast-root" aria-live="polite" aria-atomic="false"></div>
 <script>
 "use strict";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -369,7 +419,7 @@ function enterApp(){
 }
 function renderSidebar(){
  const nav=$("#sidebar");
- nav.innerHTML=visiblePages().map((p,i)=>'<button class="side-item'+(p[0]===currentPage?" active":"")+'" data-page="'+p[0]+'" style="animation-delay:'+(i*25)+'ms"><span>'+p[1]+'</span>'+esc(t(p[2]))+'</button>').join("")+
+ nav.innerHTML=visiblePages().map((p,i)=>'<button class="side-item'+(p[0]===currentPage?" active":"")+'" data-page="'+p[0]+'"'+(p[0]===currentPage?' aria-current="page"':"")+' style="animation-delay:'+(i*25)+'ms"><span aria-hidden="true">'+p[1]+'</span>'+esc(t(p[2]))+'</button>').join("")+
   '<div class="side-sep"></div>'+
   '<button class="side-item" id="side-install"><span>⬇</span>'+esc(t("installApp"))+'</button>'+
   '<button class="side-item" id="side-logout"><span>🚪</span>'+esc(t("logout"))+'</button>';
@@ -377,9 +427,10 @@ function renderSidebar(){
  $("#side-install").onclick=installApp;
  $("#side-logout").onclick=doLogout;
 }
-function closeDrawer(){$("#sidebar").classList.remove("open");$("#drawer-bg").classList.remove("show")}
-$("#hamburger").onclick=()=>{$("#sidebar").classList.toggle("open");$("#drawer-bg").classList.toggle("show")};
+function closeDrawer(){$("#sidebar").classList.remove("open");$("#drawer-bg").classList.remove("show");$("#hamburger").setAttribute("aria-expanded","false")}
+$("#hamburger").onclick=()=>{const open=$("#sidebar").classList.toggle("open");$("#drawer-bg").classList.toggle("show",open);$("#hamburger").setAttribute("aria-expanded",String(open))};
 $("#drawer-bg").onclick=closeDrawer;
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeDrawer();closeModal()}});
 function showPage(id){
  if((id==="plans"||id==="admin")&&!isAdmin())id="run";
  currentPage=id;renderSidebar();
@@ -395,8 +446,9 @@ function num(id,value,min,max,step){return '<input type="number" id="'+id+'" val
 function txt(id,value,ph){return '<input type="text" id="'+id+'" value="'+esc(value??"")+'" placeholder="'+esc(ph||"")+'">'}
 const val=id=>{const e=document.getElementById(id);return e?e.value:""};
 const chk=id=>{const e=document.getElementById(id);return e?e.checked:false};
-function modal(html){$("#modal-root").innerHTML='<div class="modal-bg" id="modal-bg"><div class="modal">'+html+'</div></div>';
- $("#modal-bg").onclick=e=>{if(e.target.id==="modal-bg")closeModal()}}
+function modal(html){$("#modal-root").innerHTML='<div class="modal-bg" id="modal-bg"><div class="modal" role="dialog" aria-modal="true">'+html+'</div></div>';
+ $("#modal-bg").onclick=e=>{if(e.target.id==="modal-bg")closeModal()};
+ const first=$("#modal-root button,#modal-root input,#modal-root select");if(first)first.focus()}
 function closeModal(){$("#modal-root").innerHTML=""}
 function confirmModal(msg,onYes){modal('<h3>'+CHK_NAME+'</h3><p style="margin-bottom:16px;line-height:1.5">'+esc(msg)+'</p><div class="row"><button class="btn-red" id="m-yes">'+esc(t("remove"))+'</button><button class="btn-ghost" id="m-no">'+esc(t("cancel"))+'</button></div>');
  $("#m-no").onclick=closeModal;$("#m-yes").onclick=()=>{closeModal();onYes()}}
