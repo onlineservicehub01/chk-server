@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CHK Server FAST - CHK app + /api/info + /api/download + /api/collect (yt-dlp).
+"""CHK Server FAST - CHK app + /api/info + /api/download (yt-dlp).
 
 Speed design (free hosting):
 - yt-dlp imported once as a library (no python startup per request).
@@ -34,11 +34,10 @@ _app_cache = {}        # path -> (mtime, raw, gzipped)
 MAX_URL_LEN = 2048
 MAX_PATH_LEN = 4096
 # Per-IP sliding-window rate limits: (max requests, window seconds)
-RATE_LIMITS = {"api": (120, 60), "download": (30, 60), "collect": (20, 60)}
+RATE_LIMITS = {"api": (120, 60), "download": (30, 60)}
 _rate = collections.defaultdict(list)
 _rate_lock = threading.Lock()
 _download_sem = threading.BoundedSemaphore(4)   # max concurrent heavy downloads
-_collect_sem = threading.BoundedSemaphore(2)
 _BLOCKED_HOSTS = {"localhost", "metadata.google.internal", "instance-data"}
 
 def _ip_is_public(ip_str):
@@ -240,93 +239,6 @@ def ffmpeg_location():
     except Exception:
         return None
 
-
-def classify_link(url, entry=None):
-    """videos / photos / posts classification for LINK COLLECTER."""
-    u=(url or "").lower(); e=entry or {}
-    ext=str(e.get("ext") or "").lower()
-    if ext in ("jpg","jpeg","png","webp","gif","avif") or re.search(r"\.(jpg|jpeg|png|webp|gif|avif)(\?|$)",u):
-        return "photos"
-    if re.search(r"/photo/|/photos/|/p/[^/]+/?(\?|$)",u) and "instagram.com" in u:
-        return "photos"
-    if "/photo/" in u or "/photos/" in u or "photo.php" in u:
-        return "photos"
-    if e.get("duration") is not None or ext in ("mp4","webm","mov","mkv"):
-        return "videos"
-    if re.search(r"(/video/|/videos/|/reel/|/reels/|/shorts/|/watch|youtu\.be/|/clip/|/live/)",u):
-        return "videos"
-    return "posts"
-
-def collect_account(url, limit=500):
-    """Any social account/page link -> separate videos/photos/posts lists.
-    yt-dlp flat extraction first (YouTube/TikTok/etc playlists & channels);
-    HTML href scrape fallback for pages yt-dlp cannot list."""
-    limit=max(1,min(int(limit or 500),1000))
-    items={"videos":[],"photos":[],"posts":[]}; seen=set(); title=""
-    def add(link, entry=None):
-        if not link: return
-        link=str(link).strip()
-        if link.startswith("//"): link="https:"+link
-        if not link.startswith("http"): return
-        _lp=urlparse(link)
-        if _lp.scheme not in ("http","https") or _lp.username or _lp.password: return
-        _lh=(_lp.hostname or "").lower()
-        if not _lh or _lh in _BLOCKED_HOSTS or _lh.endswith((".local",".internal")): return
-        try:
-            if not _ip_is_public(_lh): return
-        except Exception: pass
-        # skip assets/nav noise in scrape mode
-        if re.search(r"\.(css|js|ico|svg|woff2?)(\?|$)",link.lower()): return
-        if re.search(r"(favicon|/icons?/|logo)",link.lower()): return
-        if link in seen or sum(len(v) for v in items.values())>=limit: return
-        seen.add(link)
-        kind=classify_link(link,entry)
-        items[kind].append({"url":link,"title":(entry or {}).get("title") or "",
-                            "thumbnail":(entry or {}).get("thumbnail") or ""})
-    if yt_dlp is not None:
-        try:
-            opts={"quiet":True,"no_warnings":True,"skip_download":True,
-                  "extract_flat":"in_playlist","playlistend":limit,
-                  "socket_timeout":25,"retries":2,"extractor_retries":1,
-                  "ignoreerrors":True}
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                d=ydl.extract_info(url,download=False)
-            if d:
-                title=d.get("title") or d.get("uploader") or d.get("channel") or ""
-                entries=d.get("entries")
-                if entries:
-                    for e in entries:
-                        if not e: continue
-                        link=e.get("webpage_url") or e.get("url") or e.get("original_url")
-                        # flat youtube entries may be bare ids
-                        if link and not str(link).startswith("http") and e.get("ie_key")=="Youtube":
-                            link="https://www.youtube.com/watch?v="+str(link)
-                        add(link,e)
-                elif d.get("webpage_url") or d.get("url"):
-                    add(d.get("webpage_url") or url,d)
-        except Exception:
-            pass
-    if not any(items.values()):
-        # Fallback: fetch page HTML and classify its links
-        try:
-            req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0"})
-            with safe_urlopen(req,timeout=25) as r:
-                html=r.read(3000000).decode("utf-8","ignore")
-            m=re.search(r"<title[^>]*>(.*?)</title>",html,re.I|re.S)
-            if m: title=re.sub(r"\s+"," ",m.group(1)).strip()[:120]
-            base=urlparse(url)
-            for href in re.findall(r'href=["\']([^"\']+)["\']',html):
-                if href.startswith("/"):
-                    href=f"{base.scheme}://{base.netloc}{href}"
-                href=href.replace("&amp;","&").split("#")[0]
-                # only content-looking links, not site navigation
-                if classify_link(href)!="posts" or re.search(r"/(posts?|status|p)/",href):
-                    add(href)
-        except Exception as e:
-            raise RuntimeError("Could not read this account link")
-    return {"ok":True,"account":title,"source":url,
-            "counts":{k:len(v) for k,v in items.items()},
-            "videos":items["videos"],"photos":items["photos"],"posts":items["posts"]}
 
 
 class H(BaseHTTPRequestHandler):
@@ -619,8 +531,7 @@ class H(BaseHTTPRequestHandler):
         p = urlparse(self.path)
         qs = parse_qs(p.query)
         if p.path.startswith("/api/") and p.path not in ("/api/health", "/api/version"):
-            bucket = ("download" if p.path == "/api/download"
-                      else "collect" if p.path == "/api/collect" else "api")
+            bucket = "download" if p.path == "/api/download" else "api"
             if not rate_ok(self.client_key() + ":" + bucket, bucket):
                 self.send_json({"error": "Too many requests, please wait a little"}, 429)
                 return
@@ -664,17 +575,6 @@ class H(BaseHTTPRequestHandler):
                 if not valid_url(url):
                     self.send_json({"error": "Invalid link"}, 400); return
                 self.send_json(public_info(get_full(url))); return
-            if p.path == "/api/collect":
-                url = (qs.get("url") or [""])[0]
-                if not valid_url(url):
-                    self.send_json({"error": "Invalid link"}, 400); return
-                if not _collect_sem.acquire(timeout=5):
-                    self.send_json({"error": "Server busy, please try again"}, 503); return
-                try:
-                    self.send_json(collect_account(url,(qs.get("limit") or ["500"])[0]))
-                finally:
-                    _collect_sem.release()
-                return
             if p.path == "/api/download":
                 if not _download_sem.acquire(timeout=10):
                     self.send_json({"error": "Server busy, please try again"}, 503); return

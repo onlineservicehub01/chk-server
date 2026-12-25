@@ -108,6 +108,21 @@ body.mobile .wachat{bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 .vpfmt .ready{color:#51cf66;font-weight:800;font-size:13.5px;margin-top:8px}
 @media(max-width:640px){.vprow{flex-wrap:wrap}.vpthumb{flex-basis:100%;width:100%}.vpfmt{flex-basis:100%;text-align:left}.vpaw-urlbar{flex-wrap:wrap}.vpaw-urlbar select{flex:1 1 140px}.vpaw-import{flex:1;padding:13px}.vpaw-queue{min-height:260px}}
 body.light .vpaw{color:#e8ecf1}
+
+/* ===== Top 3-lines menu (added; front screen/icons unchanged) ===== */
+#menuBtn{flex:0 0 auto;width:46px;height:46px;border:2px solid #ffd34d;border-radius:12px;background:#0d2f66;color:#fff;font-size:24px;line-height:1;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#menuBtn:active{background:#1e6bff}
+#menuOverlay{position:fixed;inset:0;background:#000a;z-index:89;display:none}
+#menuOverlay.on{display:block}
+#chkDrawer{position:fixed;top:0;left:0;bottom:0;width:min(300px,86vw);background:#061a3a;color:#eaf2ff;z-index:90;transform:translateX(-105%);transition:transform .25s ease;box-shadow:8px 0 30px #000a;padding:16px;overflow-y:auto}
+#chkDrawer.on{transform:translateX(0)}
+#chkDrawer h2{margin:4px 0 2px;font-size:22px}
+#chkDrawer .menuSub{opacity:.85;font-size:13.5px;margin:0 0 14px}
+#chkDrawer .menuItem{display:block;width:100%;margin:7px 0;padding:13px 14px;border:0;border-radius:12px;background:#0d2f66;color:#fff;font-weight:700;cursor:pointer;text-align:left;font-size:16px;text-decoration:none;box-sizing:border-box}
+#chkDrawer .menuItem:active,#chkDrawer .menuItem:hover{background:#1e6bff}
+#chkDrawer .menuClose{background:linear-gradient(90deg,#b8860b,#ffd34d);color:#111;text-align:center}
+body.light #chkDrawer{background:#fff;color:#0a1f44}
+@media(max-width:560px){#menuBtn{width:42px;height:42px;font-size:22px}header img{width:46px;height:46px}}
 </style></head><body>
 <div id="device"><div class="card devbox"><img class="chklogo" src="" alt="CHK logo">
 <h1>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h1><p><b>Chaudhry Hammad Khalid</b></p><p>Select your device</p>
@@ -116,13 +131,29 @@ body.light .vpaw{color:#e8ecf1}
 <button class="btn" onclick="setDevice('tablet')">📲 Tablet</button>
 <p><small>No Muse AI needed. Works on every device. Add to Home Screen to install.</small></p></div></div>
 
-<header><img class="chklogo" src="" alt="CHK"><div><h1>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h1><small>Chaudhry Hammad Khalid • Worldwide</small></div>
+<header><button type="button" id="menuBtn" onclick="toggleMenu()" title="Menu" aria-label="Open menu" aria-expanded="false" aria-controls="chkDrawer">☰</button><img class="chklogo" src="" alt="CHK"><div><h1>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h1><small>Chaudhry Hammad Khalid • Worldwide</small></div>
 <button type="button" class="refreshbtn" id="refreshBtn" onclick="refreshApp()" title="Refresh" aria-label="Refresh"><span class="refreshIcon">🔄</span> <span class="refreshLabel">Refresh</span></button>
 <button class="authbtn" id="authBtn" onclick="go('account')">👤 Register / Login</button></header>
+<div id="menuOverlay" onclick="closeMenu()"></div>
+<aside id="chkDrawer" aria-label="Menu" aria-hidden="true">
+<h2>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h2><p class="menuSub">Chaudhry Hammad Khalid</p>
+<button type="button" class="menuItem" onclick="menuGo('home')">🏠 Home</button>
+<button type="button" class="menuItem" onclick="menuGo('account')"><span id="menuAuthLabel">👤 Register / Login</span></button>
+<button type="button" class="menuItem" onclick="menuGo('download')">⬇️ Download</button>
+<button type="button" class="menuItem" onclick="menuGo('services')">🛍️ Services</button>
+<button type="button" class="menuItem" onclick="menuGo('settings')">⚙️ Settings</button>
+<button type="button" class="menuItem" onclick="closeMenu();chkInstall()">📲 Install App</button>
+<button type="button" class="menuItem" onclick="closeMenu();refreshApp()">🔄 Refresh App</button>
+<button type="button" class="menuItem" onclick="document.body.classList.toggle('light')">🌙 Dark / Light Mode</button>
+<button type="button" class="menuItem" onclick="closeMenu();changeDevice()">📱 Change Device</button>
+<a class="menuItem" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20to%20chat%20with%20CHK%20app%20%2F%20Online%20Service%20Hub." target="_blank" rel="noopener" onclick="closeMenu()">💬 Chat on WhatsApp</a>
+<button type="button" class="menuItem menuClose" onclick="closeMenu()">✖ Close Menu</button>
+</aside>
+
 <div class="wrap"><nav id="nav"></nav><main>
 <section class="page" id="p-home"><div class="card" style="text-align:center">
 <img class="chklogo" src="" style="width:130px;height:130px;border-radius:50%;object-fit:cover;border:3px solid #ffd34d">
-<h2>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span> — Chaudhry Hammad Khalid</h2><p>All Social Apps Downloading • LINK COLLECTER • Services</p></div>
+<h2>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span> — Chaudhry Hammad Khalid</h2><p>All Social Apps Downloading • Services</p></div>
 <div class="grid" id="homeTiles"></div>
 </section>
 
@@ -192,22 +223,6 @@ body.light .vpaw{color:#e8ecf1}
 <button class="btn" onclick="closeResolution()">Cancel</button></div></div>
 </section>
 
-<section class="page" id="p-collector"><div class="card"><h2>🔗 LINK COLLECTER</h2>
-<p>Give any social media <b>account / page / channel link</b> — all its <b>🎬 Videos</b>, <b>🖼️ Photos</b> and <b>📝 Posts</b> links come in 3 separate lists.</p>
-<input id="colUrl" placeholder="Account link e.g. TikTok / YouTube / Facebook / Instagram profile">
-<textarea id="colText" rows="4" placeholder="Or paste text here — all links will be collected and separated"></textarea>
-<div class="row"><input id="colFilter" placeholder="Filter e.g. tiktok, youtube, .mp4">
-<select id="colSort"><option value="">Sort: Original</option><option value="az">A–Z</option><option value="za">Z–A</option></select></div>
-<button class="btn" onclick="collect()">Collect Links</button>
-<p><b id="colCount">0 links</b></p>
-<h3>🎬 Videos (<span id="colVideosCount">0</span>)</h3><textarea id="colVideos" rows="6" readonly placeholder="Video links list"></textarea>
-<div class="row"><button class="btn" onclick="copyText('colVideos')">Copy Videos</button><button class="btn" onclick="exportTxt('colVideos','CHK-videos.txt')">Export .txt</button><button class="btn" onclick="sendToDownload('colVideos')">Send to Download</button></div>
-<h3>🖼️ Photos (<span id="colPhotosCount">0</span>)</h3><textarea id="colPhotos" rows="6" readonly placeholder="Photo links list"></textarea>
-<div class="row"><button class="btn" onclick="copyText('colPhotos')">Copy Photos</button><button class="btn" onclick="exportTxt('colPhotos','CHK-photos.txt')">Export .txt</button><button class="btn" onclick="sendToDownload('colPhotos')">Send to Download</button></div>
-<h3>📝 Posts (<span id="colPostsCount">0</span>)</h3><textarea id="colPosts" rows="6" readonly placeholder="Post links list"></textarea>
-<div class="row"><button class="btn" onclick="copyText('colPosts')">Copy Posts</button><button class="btn" onclick="exportTxt('colPosts','CHK-posts.txt')">Export .txt</button><button class="btn" onclick="sendToDownload('colPosts')">Send to Download</button></div>
-<textarea id="colOut" rows="4" readonly placeholder="All links together" style="display:none"></textarea>
-<div class="row"><button class="btn" onclick="copyText('colOut')">Copy All</button><button class="btn" onclick="sendToDownload('colOut')">Send All to Download</button></div></div></section>
 
 
 
@@ -287,9 +302,13 @@ try{['history','reviews','accounts','schedule'].forEach(k=>localStorage.removeIt
 function userKey(name){let u=(typeof currentUser==='function')?currentUser():null;return name+'_'+(u?u.id:'guest')}
 function userGet(name,d){return store.get(userKey(name),d)}
 function userSet(name,v){store.set(userKey(name),v)}
-const pages=[['home','🏠 Home'],['account','👤 Register / Login'],['download','⬇️ Download'],['collector','🔗 LINK COLLECTER'],['services','🛍️ Services'],['settings','⚙️ Settings']];
+const pages=[['home','🏠 Home'],['account','👤 Register / Login'],['download','⬇️ Download'],['services','🛍️ Services'],['settings','⚙️ Settings']];
 $('nav').innerHTML=pages.map(p=>`<button onclick="go('${p[0]}')">${p[1]}</button>`).join('')+'<button id="installBtn" onclick="chkInstall()">\u{1F4F2} Install App</button>';
 function go(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));$('p-'+id).classList.add('on');scrollTo(0,0)}
+function toggleMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(!d)return;let open=!d.classList.contains('on');if(open){let a=$('authBtn'),m=$('menuAuthLabel');if(a&&m)m.innerHTML=a.innerHTML}d.classList.toggle('on',open);if(o)o.classList.toggle('on',open);d.setAttribute('aria-hidden',open?'false':'true');if(b)b.setAttribute('aria-expanded',open?'true':'false')}
+function closeMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(d){d.classList.remove('on');d.setAttribute('aria-hidden','true')}if(o)o.classList.remove('on');if(b)b.setAttribute('aria-expanded','false')}
+function menuGo(id){closeMenu();go(id)}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
 function setDevice(d){store.set('device',d);document.body.className=d;$('device').style.display='none';go('home')}
 function changeDevice(){$('device').style.display='flex'}
 /* Refresh reloads the app. Login and device stay saved in localStorage,
@@ -305,7 +324,7 @@ function refreshApp(){
  try{
   let on=document.querySelector('.page.on');
   let draft={page:on?on.id.replace(/^p-/,''):'home',fields:{}};
-  ['dlUrl','bulk','dlType','colUrl','colText','colFilter','colSort','supIn','revName','revStars','revText','regName','regCountry','regId','loginId'].forEach(id=>{let el=$(id);if(el)draft.fields[id]=el.value});
+  ['dlUrl','bulk','dlType','supIn','revName','revStars','revText','regName','regCountry','regId','loginId'].forEach(id=>{let el=$(id);if(el)draft.fields[id]=el.value});
   let wmEl=$('wm');if(wmEl)draft.wm=wmEl.checked;
   sessionStorage.setItem('chk_refresh_draft',JSON.stringify(draft));
  }catch(e){}
@@ -322,7 +341,7 @@ function restoreAfterRefresh(){
   if(draft.page&&$('p-'+draft.page))go(draft.page);
  }catch(e){}
 }
-$('homeTiles').innerHTML=[['👤','Register / Login','account'],['⬇️','Download','download'],['🔗','LINK COLLECTER','collector'],['🛍️','Services','services']].map(t=>`<div class="tile" onclick="go('${t[2]}')"><span>${t[0]}</span>${t[1]}</div>`).join('');
+$('homeTiles').innerHTML=[['👤','Register / Login','account'],['⬇️','Download','download'],['🛍️','Services','services']].map(t=>`<div class="tile" onclick="go('${t[2]}')"><span>${t[0]}</span>${t[1]}</div>`).join('');
 function platform(u){u=String(u||'').toLowerCase();if(u.includes('youtu.be'))return 'youtube';if(u.includes('fb.watch')||u.includes('fb.com'))return 'facebook';if(u.includes('instagr.am'))return 'instagram';for(let p of['tiktok','youtube','facebook','instagram','snapchat','pinterest','reddit','whatsapp','twitter','x.com'])if(u.includes(p))return p;return 'website'}
 function saveHist(u){let h=userGet('history',[]);h.unshift({u,t:new Date().toLocaleString()});userSet('history',h.slice(0,100));renderHist()}
 function renderHist(){let el=$('history');if(!el)return;el.innerHTML=userGet('history',[]).map(h=>`<p>• ${escDl(h.u)}<br><small>${escDl(h.t)}</small></p>`).join('')||'No history yet'}renderHist();dlManage();
@@ -862,31 +881,6 @@ setInterval(()=>{let s=userGet('schedule',null);if(!s||!s.u)return;
  let now=new Date(),hh=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
  if(hh===s.t){userSet('schedule',null);$('dlUrl').value=s.u;dlManage();doDownload()}},30000);
 
-function colClassify(u){u=u.toLowerCase();
- if(/\.(jpg|jpeg|png|webp|gif|avif)(\?|$)/.test(u)||u.includes('/photo/')||u.includes('/photos/')||(u.includes('instagram.com')&&/\/p\//.test(u)))return 'photos';
- if(/\/(video|videos|reel|reels|shorts|clip|live)\//.test(u)||u.includes('/watch')||u.includes('youtu.be/'))return 'videos';
- return 'posts'}
-function colShow(groups,note){let f=$('colFilter').value.toLowerCase(),sort=$('colSort').value,total=0,all=[];
- [['videos','colVideos','colVideosCount'],['photos','colPhotos','colPhotosCount'],['posts','colPosts','colPostsCount']].forEach(([k,id,cid])=>{
-  let links=[...new Set((groups[k]||[]).map(x=>typeof x==='string'?x:x.url).filter(Boolean))];
-  if(f)links=links.filter(x=>x.toLowerCase().includes(f));
-  if(sort==='az')links.sort();if(sort==='za')links.sort().reverse();
-  $(id).value=links.join('\n');$(cid).textContent=links.length;total+=links.length;all=all.concat(links)});
- $('colOut').value=all.join('\n');
- $('colCount').textContent=(note?note+' — ':'')+total+' links collected: '+$('colVideosCount').textContent+' videos, '+$('colPhotosCount').textContent+' photos, '+$('colPostsCount').textContent+' posts'}
-async function collect(){let text=$('colText').value.trim(),url=$('colUrl').value.trim();
- $('colCount').textContent='Collecting… please wait';
- if(url&&!text){let full=/^https?:/.test(url)?url:'https://'+url;
-  try{let r=await fetch('/api/collect?limit=500&url='+encodeURIComponent(full));let d=await r.json();
-   if(d.ok&&(d.counts.videos+d.counts.photos+d.counts.posts)>0){colShow(d,d.account||'');return}
-   if(d.error)throw new Error(d.error);
-  }catch(e){/* standalone file / server busy: fall through to text mode */ text=full}}
- let links=[...new Set(((text+' '+(url||'')).match(/https?:\/\/[^\s"'<>]+|www\.[^\s"'<>]+/gi)||[]).map(x=>x.replace(/[),.]+$/,'')))];
- let groups={videos:[],photos:[],posts:[]};links.forEach(l=>groups[colClassify(l)].push(l));
- colShow(groups,links.length?'':'No links found — paste account link or text')}
-function copyText(id){navigator.clipboard?.writeText($(id).value);alert('Copied')}
-function exportTxt(id,name){saveBlobToDevice(new Blob([$(id).value],{type:'text/plain'}),name)}
-function sendToDownload(id){let l=parseLinks($(id||'colOut').value);if(!l.length){alert('No links in this list');return}$('dlUrl').value=l[0]||'';$('bulk').value=l.slice(1).join('\n');go('download');vpTab('single');dlManage()}
 /* Chat Support (Services page) */
 function chatAdd(id,text,me){$(id).innerHTML+=`<div class="msg ${me?'me':''}">${esc(text)}</div>`;$(id).scrollTop=99999;
  if(id==='support'){let all=userGet('support',[]);all.push({text:text,me:me?1:0});userSet('support',all.slice(-100))}}
@@ -986,7 +980,7 @@ async function chkAutoUpdate(){
    try{
     let on=document.querySelector('.page.on');
     let draft={page:on?on.id.replace(/^p-/,''):'home',fields:{}};
-    ['dlUrl','bulk','dlType','colUrl','colText','colFilter','colSort','supIn','revName','revStars','revText','regName','regCountry','regId','loginId'].forEach(id=>{let el=document.getElementById(id);if(el)draft.fields[id]=el.value});
+    ['dlUrl','bulk','dlType','supIn','revName','revStars','revText','regName','regCountry','regId','loginId'].forEach(id=>{let el=document.getElementById(id);if(el)draft.fields[id]=el.value});
     sessionStorage.setItem('chk_refresh_draft',JSON.stringify(draft));
    }catch(e){}
    location.reload();
