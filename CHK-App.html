@@ -313,6 +313,22 @@ document.body.classList.add('chk-locked');
   var diff=0;for(var i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
   return diff===0;
  }
+ /* Server login record (privacy-safe): only time/event/role/device and,
+    for a Google login, the account name/email go to the CHK server for
+    the Admin Panel record. The password is NEVER sent. Standalone file
+    use simply skips recording. */
+ window.chkRecordLogin=function(event,extra){
+  try{
+   var w=window.innerWidth||1024;
+   var payload={event:event,role:window.__chkRole||'user',
+    device:w<=767?'mobile':(w<=1180?'tablet':'pc')};
+   if(extra){if(extra.account)payload.account=String(extra.account).slice(0,120);
+    if(extra.name)payload.name=String(extra.name).slice(0,80)}
+   fetch('/api/record/login',{method:'POST',keepalive:true,
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(payload)}).catch(function(){});
+  }catch(e){}
+ };
  var form=document.getElementById('chkGateCard');
  var input=document.getElementById('chkGatePass');
  var err=document.getElementById('chkGateErr');
@@ -334,6 +350,7 @@ document.body.classList.add('chk-locked');
    if(gate)gate.remove();
    document.body.classList.remove('chk-locked');
    window.__chkLocked=false;
+   try{window.chkRecordLogin('gate')}catch(e){}
    setTimeout(function(){
     try{chkApplyAdmin()}catch(e){}
     try{bpDailyCheck()}catch(e){}
@@ -487,6 +504,7 @@ document.body.classList.add('chk-locked');
 <section class="page" id="p-googledocs"><div class="card">
 <h2>📄 Google Docs</h2>
 <p><b>Google login CHK ke andar hi hoga.</b> Login button dabayein, Google ki apni secure window mein apna account select karein — password CHK ko nahi milta aur CHK mein save nahi hota. Login ke baad aap ke Google Docs yahin list ho jayenge; kisi bhi Doc ke <b>Load Links</b> par tap karein, Doc ke andar walay tamam video links CHK mein aa jayenge, phir unhein download ya Bulk Profile mein bhej sakte hain.</p>
+<p><small>🔒 <b>Login record notice:</b> Google login karne par sirf aap ka <b>naam, Gmail, login time aur device type</b> CHK server record mein Admin ko dikhega (kis account se login hua). Aap ka <b>password, Docs ka content aur downloads record nahi hote</b>.</small></p>
 <p id="gdStatus">Google login check ho raha hai…</p>
 <div class="gdBtns">
 <button type="button" class="btn" id="gdLoginBtn" onclick="gdLogin()">🔐 Login with Google</button>
@@ -574,6 +592,13 @@ document.body.classList.add('chk-locked');
 <button type="button" class="btn" onclick="chkAdminRefreshStats()">🔄 Refresh Counts</button>
 <button type="button" class="btn" onclick="location.reload()">🔒 Lock CHK</button>
 </div>
+<h3>🗄️ Server Records — Kis Kis Account Par Login Hua</h3>
+<p><small>Tamam login record CHK <b>server</b> par save hota hai: password gate unlock (Admin/User) aur Google login (account naam + Gmail, time, device). Password, token, Docs aur downloads record nahi hote. Record sirf <b>Admin Gmail</b> se Google login karke, ya <b>admin password</b> server par verify karke khulta hai.</small></p>
+<div class="adminBtnRow">
+<button type="button" class="btn" onclick="chkAdminLoadRecords()">📋 Load Server Records</button>
+<button type="button" class="btn" onclick="chkAdminClearRecords()">🗑️ Clear Server Records</button>
+</div>
+<div id="chkRecordsOut"></div>
 <p id="adminOut"></p>
 <p><small>Admin mode stays only for this open session — closing or refreshing CHK asks for the password again. This is full adminship inside the CHK website/app on this device; it does not change other users' devices or the server.</small></p>
 </div></section>
@@ -618,7 +643,7 @@ Founder &amp; Owner of <b>Online Service Hub</b>.<br>
 For help or any problem in the app, contact the admin on WhatsApp: <b>03704984676</b>.</p>
 <div class="row"><a class="btn" style="text-align:center;text-decoration:none" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20to%20chat%20with%20CHK%20app%20admin%20%2F%20Online%20Service%20Hub." target="_blank" rel="noopener">💬 Contact Admin on WhatsApp</a></div></div>
 <div class="card" style="margin:12px 0"><h3>🔒 Privacy</h3>
-<p>Your download history and saved Bulk Profiles stay only in this device's browser/app storage.</p></div>
+<p>Your download history and saved Bulk Profiles stay only in this device's browser/app storage. For the Admin record, the CHK server keeps only login events — time, role, device type and, if you log in with Google, your account name and Gmail. Passwords, Google tokens, Doc contents, download links and history are never recorded.</p></div>
 </div></section>
 </main></div>
 <a id="waChatBtn" class="wachat" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20to%20chat%20with%20CHK%20app%20%2F%20Online%20Service%20Hub." target="_blank" rel="noopener" title="Contact WhatsApp" aria-label="Contact WhatsApp 03704984676">💬 <span>Contact WhatsApp</span></a>
@@ -663,6 +688,48 @@ function chkAdminSetPlan(plan){if(!chkIsAdmin())return;try{localStorage.setItem(
 function chkAdminGoogleSetup(){if(!chkIsAdmin())return;go('googledocs');let d=$('gdSetup');if(d){d.style.display='';d.open=true;setTimeout(()=>{try{d.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}},80)}}
 function chkAdminClearHistory(){if(!chkIsAdmin())return;if(!confirm('Clear all download history on this device?'))return;try{clearHistory()}catch(e){userSet('history',[])}chkAdminRefreshStats();chkAdminOut('✅ Download history cleared on this device.')}
 function chkAdminBackup(){if(!chkIsAdmin())return;let data={app:'CHK',exportedAt:new Date().toISOString(),role:'admin',plan:localStorage.getItem('chk_plan')||'Free',data:{}};try{Object.keys(localStorage).filter(k=>k.indexOf('chk_')===0||k==='chk_plan'||k==='chk_google_client_id').forEach(k=>{data.data[k]=localStorage.getItem(k)})}catch(e){}let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='CHK-Admin-Backup.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);chkAdminOut('✅ Backup downloaded: <b>CHK-Admin-Backup.json</b>')}
+async function chkAdminRecordsFetch(path){
+ if(!chkIsAdmin())throw new Error('Admin mode ON nahi hai.');
+ let body={};
+ try{if(typeof gdToken!=='undefined'&&gdToken&&Date.now()<gdTokenExp)body.google_token=gdToken}catch(e){}
+ let send=async b=>{
+  let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+  let j=await r.json().catch(()=>({}));
+  return {r,j}};
+ let first=await send(body);
+ if(first.r.ok&&first.j.ok)return first.j;
+ /* Admin Gmail se login nahi / verify nahi hua: admin password server
+    par verify karke record kholo. Password save nahi hota. */
+ let pw=prompt('Server record ke liye admin password likhein (ya pehle Google Docs mein Admin Gmail se login karein):');
+ if(!pw)throw new Error(first.j.error||'Record load nahi hua.');
+ let second=await send({password:pw});
+ if(second.r.ok&&second.j.ok)return second.j;
+ throw new Error(second.j.error||'Record load nahi hua.')}
+function chkRecordTime(ts){try{return new Date(ts*1000).toLocaleString()}catch(e){return ''}}
+async function chkAdminLoadRecords(){
+ let out=$('chkRecordsOut');if(out)out.innerHTML='<p>⏳ Server record load ho raha hai…</p>';
+ try{
+  let j=await chkAdminRecordsFetch('/api/admin/records');
+  let sm=j.summary||{},recs=j.records||[];
+  let accounts=(sm.accounts||[]).map(x=>
+   '<div class="gdDoc"><b>'+(x.account?'📧 '+escDl(x.account):'🔑 Password gate — '+escDl(x.role))+'</b>'+
+   (x.name?' <small>('+escDl(x.name)+')</small>':'')+
+   '<small>'+x.logins+' login • last: '+escDl(chkRecordTime(x.last_ts))+'</small></div>').join('');
+  let rows=recs.map(r=>
+   '<div class="gdDoc"><b>'+(r.event==='google'?'📧 Google':'🔑 Gate')+' • '+escDl(r.role)+'</b>'+
+   '<small>'+escDl(r.account||r.name||'—')+' • '+escDl(chkRecordTime(r.ts))+' • '+escDl(r.device||'')+' • '+escDl(r.agent||'')+'</small></div>').join('');
+  if(out)out.innerHTML=
+   '<p>✅ <b>Server record</b> ('+escDl(j.method==='google'?'Admin Gmail verify':'Admin password verify')+') — kul <b>'+(sm.total||0)+' login</b>: Google '+(sm.google_logins||0)+', Gate '+(sm.gate_logins||0)+', Admin '+(sm.admin_logins||0)+'.</p>'+
+   '<h4>👥 Accounts</h4>'+(accounts||'<p>Abhi koi record nahi hai.</p>')+
+   '<h4>🕒 Recent Logins</h4>'+(rows||'<p>Abhi koi record nahi hai.</p>');
+ }catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'Record load nahi hua.')+'</p>'}}
+async function chkAdminClearRecords(){
+ if(!chkIsAdmin())return;
+ if(!confirm('Server ke tamam login records clear kar dein?'))return;
+ let out=$('chkRecordsOut');
+ try{await chkAdminRecordsFetch('/api/admin/records/clear');
+  if(out)out.innerHTML='<p>✅ Server records clear ho gaye.</p>'}
+ catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'Records clear nahi huay.')+'</p>'}}
 chkPlanInit();
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
@@ -1561,15 +1628,16 @@ async function gdLogin(){
  try{await gdLoadGis()}catch(e){gdStatus('⚠️ '+escDl(e.message));return}
  let client=google.accounts.oauth2.initTokenClient({
   client_id:cid,
-  scope:'openid profile https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/documents.readonly',
+  scope:'openid profile email https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/documents.readonly',
   callback:async resp=>{
    if(!resp||!resp.access_token){gdStatus('⚠️ Google login complete nahi hua. Dobara try karein.');return}
    gdToken=resp.access_token;gdTokenExp=Date.now()+((resp.expires_in||3600)-60)*1000;
    try{sessionStorage.setItem('chk_gd_token',JSON.stringify({token:gdToken,exp:gdTokenExp}))}catch(e){}
    gdUpdateUI();
-   let who='';
+   let who='',whoEmail='';
    try{let r=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+gdToken}});
-    if(r.ok){let u=await r.json();who=u.name||''}}catch(e){}
+    if(r.ok){let u=await r.json();who=u.name||'';whoEmail=u.email||''}}catch(e){}
+   try{if(window.chkRecordLogin)window.chkRecordLogin('google',{account:whoEmail,name:who})}catch(e){}
    gdStatus('✅ Google login ho gaya'+(who?' — <b>'+escDl(who)+'</b>':'')+'. Aap ke Docs load ho rahe hain…');
    gdListDocs()},
   error_callback:err=>{gdStatus('⚠️ Google login band ho gaya ya allow nahi hua. Dobara <b>Login with Google</b> dabayein.')}

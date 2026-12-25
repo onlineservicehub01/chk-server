@@ -11,7 +11,7 @@ Speed design (free hosting):
 - Split video+audio (720p/1080p) downloads 16 fragments in parallel.
 - App HTML is gzipped + cached in memory; HTTP/1.1 keep-alive.
 """
-import collections, gzip, hashlib, ipaddress, json, os, re, socket, subprocess, threading, time
+import collections, gzip, hashlib, hmac, ipaddress, json, os, re, socket, subprocess, tempfile, threading, time
 import urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
@@ -20,6 +20,26 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PORT", "8080"))
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "")  # set in Render env, never in code/repo
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")  # OAuth web client ID (not a secret)
+# --- Server login records (privacy-safe) ---
+# Only login events are recorded: time, event, role, device type and, for a
+# Google login inside CHK, the account name/email the user signed in with
+# (the app shows a notice before Google login). Passwords, Google tokens,
+# Doc contents, download links and history are NEVER recorded or stored.
+# Records are readable only by the admin: either a Google token whose
+# verified email matches ADMIN_EMAIL, or the admin gate password verified
+# here on the server (only its salted hash is kept, same hash as the app
+# gate; override via env to rotate). Storage is a small JSON file; on
+# free hosting the filesystem is ephemeral, so records reset on
+# redeploy/restart -- a permanent record needs an external database.
+RECORDS_FILE = os.environ.get("RECORDS_FILE") or os.path.join(
+    tempfile.gettempdir(), "chk-records.json")
+CHK_ADMIN_SALT = os.environ.get("CHK_ADMIN_SALT", "CHK-FullAdmin-v1")
+CHK_ADMIN_HASH = os.environ.get(
+    "CHK_ADMIN_HASH",
+    "f3d6e3843417eb55658158fa311bd2333d2e1ced8cb1c4142ab897fb9fe8e407")
+RECORDS_MAX = 1000
+RECORDS_KEEP_DAYS = 90
+_records_lock = threading.Lock()
 
 try:
     import yt_dlp
@@ -35,7 +55,8 @@ _app_cache = {}        # path -> (mtime, raw, gzipped)
 MAX_URL_LEN = 2048
 MAX_PATH_LEN = 4096
 # Per-IP sliding-window rate limits: (max requests, window seconds)
-RATE_LIMITS = {"api": (120, 60), "download": (30, 60)}
+RATE_LIMITS = {"api": (120, 60), "download": (30, 60),
+               "record": (20, 60), "admin": (10, 60)}
 _rate = collections.defaultdict(list)
 _rate_lock = threading.Lock()
 _download_sem = threading.BoundedSemaphore(4)   # max concurrent heavy downloads
@@ -287,6 +308,129 @@ def google_doc_links(url):
     return links, ""
 
 
+
+# --- Server login records helpers ---
+def _clean_text(v, limit):
+    v = re.sub(r"[\x00-\x1f\x7f<>]", "", str(v or "")).strip()
+    return v[:limit]
+
+def _load_records():
+    try:
+        with open(RECORDS_FILE, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+def _save_records(records):
+    cutoff = time.time() - RECORDS_KEEP_DAYS * 86400
+    records = [r for r in records if (r.get("ts") or 0) >= cutoff]
+    records = records[-RECORDS_MAX:]
+    tmp = RECORDS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(records, fh)
+    os.replace(tmp, RECORDS_FILE)
+    return records
+
+def _coarse_agent(ua):
+    ua = (ua or "").lower()
+    browser = ("Edge" if "edg/" in ua else "Chrome" if "chrome" in ua
+               else "Firefox" if "firefox" in ua
+               else "Safari" if "safari" in ua else "Browser")
+    system = ("Android" if "android" in ua else "iPhone/iPad" if
+              ("iphone" in ua or "ipad" in ua) else "Windows" if
+              "windows" in ua else "Mac" if "mac os" in ua
+              else "Linux" if "linux" in ua else "Device")
+    return browser + " / " + system
+
+def add_login_record(body, client_ip, user_agent):
+    event = body.get("event")
+    if event not in ("gate", "google"):
+        return False
+    role = body.get("role") if body.get("role") in ("admin", "user") else "user"
+    device = body.get("device") if body.get("device") in (
+        "mobile", "tablet", "pc") else "device"
+    account, name = "", ""
+    if event == "google":
+        account = _clean_text(body.get("account"), 120).lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", account):
+            account = ""
+        name = _clean_text(body.get("name"), 80)
+    record = {
+        "ts": int(time.time()),
+        "event": event,          # gate = password unlock, google = Google login
+        "role": role,
+        "account": account,      # Google email only; empty for gate unlocks
+        "name": name,
+        "device": device,
+        "agent": _coarse_agent(user_agent),
+        # Raw IP is never stored: only a short salted hash, so repeat
+        # logins from one connection can be grouped without keeping the IP.
+        "ip_hash": hashlib.sha256(
+            ("CHK-record-ip-v1" + (client_ip or "")).encode()
+        ).hexdigest()[:12],
+    }
+    with _records_lock:
+        records = _load_records()
+        records.append(record)
+        _save_records(records)
+    return True
+
+def verify_admin(body):
+    """Admin proof for reading records. Returns (ok, method, message).
+    Google path: the access token is checked with Google once and never
+    stored; its verified email must match ADMIN_EMAIL. Password path:
+    the admin gate password is checked against its salted hash here and
+    never stored or logged."""
+    token = body.get("google_token")
+    if token:
+        if not ADMIN_EMAIL:
+            return False, "", "Admin Gmail server par set nahi hai."
+        try:
+            req = urllib.request.Request(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": "Bearer " + str(token)[:512]})
+            with safe_urlopen(req, timeout=10) as r:
+                info = json.loads(r.read(65536).decode("utf-8", "ignore"))
+        except Exception:
+            return False, "", "Google login verify nahi hua."
+        email = str(info.get("email") or "").strip().lower()
+        verified = info.get("email_verified") in (True, "true")
+        if verified and email and hmac.compare_digest(
+                email, ADMIN_EMAIL.strip().lower()):
+            return True, "google", ""
+        return False, "", "Ye admin Gmail nahi hai."
+    password = body.get("password")
+    if password:
+        digest = hashlib.sha256(
+            (CHK_ADMIN_SALT + str(password)[:200]).encode()).hexdigest()
+        if hmac.compare_digest(digest, CHK_ADMIN_HASH):
+            return True, "password", ""
+        return False, "", "Admin password ghalat hai."
+    return False, "", "Admin Gmail login ya admin password chahiye."
+
+def records_summary(records):
+    accounts = {}
+    for r in records:
+        key = r.get("account") or ("gate:" + (r.get("role") or "user"))
+        row = accounts.setdefault(key, {
+            "account": r.get("account") or "",
+            "name": r.get("name") or "",
+            "role": r.get("role") or "user",
+            "logins": 0, "last_ts": 0})
+        row["logins"] += 1
+        row["last_ts"] = max(row["last_ts"], r.get("ts") or 0)
+        if r.get("name"):
+            row["name"] = r["name"]
+    return {
+        "total": len(records),
+        "google_logins": sum(1 for r in records if r.get("event") == "google"),
+        "gate_logins": sum(1 for r in records if r.get("event") == "gate"),
+        "admin_logins": sum(1 for r in records if r.get("role") == "admin"),
+        "accounts": sorted(accounts.values(),
+                           key=lambda x: -x["last_ts"]),
+    }
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "CHK"
@@ -326,7 +470,7 @@ class H(BaseHTTPRequestHandler):
 
     def cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS, POST")
         self.send_header("Access-Control-Allow-Headers", "*")
         self.send_header("Access-Control-Expose-Headers",
                          "Content-Length, Content-Disposition, Content-Range")
@@ -561,9 +705,58 @@ class H(BaseHTTPRequestHandler):
             self.merged_download(url, q, kind, title, ext)
             return
 
+    def do_POST(self):
+        # Only the login-record endpoints accept POST; everything else 405.
+        if len(self.path) > MAX_PATH_LEN:
+            self.send_json({"error": "Link too long"}, 414); return
+        p = urlparse(self.path)
+        if p.path not in ("/api/record/login", "/api/admin/records",
+                          "/api/admin/records/clear"):
+            self.send_json({"error": "Method not allowed"}, 405); return
+        bucket = "record" if p.path == "/api/record/login" else "admin"
+        if not rate_ok(self.client_key() + ":" + bucket, bucket):
+            self.send_json({"error": "Too many requests, please wait a little"}, 429)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except Exception:
+            length = 0
+        if length <= 0 or length > 8192:
+            self.send_json({"error": "Bad request"}, 400); return
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8", "ignore"))
+            if not isinstance(body, dict):
+                raise ValueError
+        except Exception:
+            self.send_json({"error": "Bad request"}, 400); return
+        try:
+            if p.path == "/api/record/login":
+                ok = add_login_record(body, self.client_key(),
+                                      self.headers.get("User-Agent") or "")
+                self.send_json({"ok": bool(ok)}, 200 if ok else 400); return
+            ok, method, message = verify_admin(body)
+            if not ok:
+                self.send_json({"ok": False, "error": message}, 401); return
+            if p.path == "/api/admin/records/clear":
+                with _records_lock:
+                    _save_records([])
+                self.send_json({"ok": True, "cleared": True,
+                                "method": method}); return
+            with _records_lock:
+                records = _save_records(_load_records())
+            self.send_json({"ok": True, "method": method,
+                            "summary": records_summary(records),
+                            "records": list(reversed(records[-200:]))})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception:
+            try:
+                self.send_json({"error": "Something went wrong, please try again"}, 502)
+            except Exception:
+                pass
+
     def _method_not_allowed(self):
         self.send_json({"error": "Method not allowed"}, 405)
-    do_POST = _method_not_allowed
     do_PUT = _method_not_allowed
     do_DELETE = _method_not_allowed
     do_PATCH = _method_not_allowed
