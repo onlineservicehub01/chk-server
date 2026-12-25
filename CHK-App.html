@@ -256,7 +256,16 @@ body.chk-admin #chkAdminBadge{display:inline-block}
   <div id="chkGateLogo" aria-hidden="true">CHK</div>
   <h1 id="chkGateTitle">CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h1>
   <p>Chaudhry Hammad Khalid &bull; Worldwide</p>
-  <p><b>Website sirf Admin ki added Gmail se chalegi.</b><br>Apni added Gmail se login karein — jitni muddat Admin ne di hai, website sirf utni der chalegi. Member sirf aik device par chala sakta hai; doosri device par login se pehli device logout ho jayegi. Admin har device par chala sakta hai.</p>
+  <p><b>Website sirf Admin ki added Gmail se chalegi.</b><br>Pehli baar is device par apni added Gmail se login karein, phir wohi aik password lagayein. Us ke baad har refresh ya website dobara kholne par sirf password lagega — Gmail dobara nahi lagegi. Sirf logout karne par dobara Gmail aur password dono lagenge. Jitni muddat Admin ne di hai, website sirf utni der chalegi. Member sirf aik device par chala sakta hai; doosri device par login se pehli device logout ho jayegi. Admin har device par chala sakta hai.</p>
+  <form id="chkReopenForm" autocomplete="off" style="display:none">
+   <label for="chkReopenPass" style="display:block;text-align:left;font-weight:800;margin-bottom:8px">🔒 Password likhein</label>
+   <div id="chkGatePassWrap">
+    <input id="chkReopenPass" type="password" autocomplete="current-password" placeholder="Password likhein" style="width:100%;box-sizing:border-box;padding:15px 52px 15px 16px;border-radius:13px;border:1.5px solid rgba(255,255,255,.28);background:#071f3d;color:#fff;font-size:17px;outline:none">
+    <button type="button" id="chkReopenShow" title="Show / hide password" aria-label="Show or hide password" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:#c9dcf5;font-size:20px;cursor:pointer;padding:8px">&#128065;</button>
+   </div>
+   <button type="submit" class="chkGateBtn" id="chkReopenBtn" style="margin-top:12px">🔓 Unlock CHK</button>
+   <button type="button" id="chkSwitchGmail" style="background:transparent;border:0;color:#9fb9d9;font-size:13px;cursor:pointer;margin-top:10px;text-decoration:underline">Saved login clear karke Gmail se login karein</button>
+  </form>
   <button type="button" class="chkGateBtn" id="chkGmailBtn">🔐 Login with Gmail</button>
   <div id="chkGateMsg" aria-live="polite"></div>
   <a class="chkGateWa" href="https://wa.me/923704984676?text=Hello%21%20Meri%20Gmail%20CHK%20mein%20add%20kar%20dein." target="_blank" rel="noopener">💬 Admin WhatsApp — 03704984676</a>
@@ -286,6 +295,33 @@ document.body.classList.add('chk-locked');
  function setMsg(t,ok){msg.textContent=t||'';msg.className=ok?'ok':''}
  function shake(){card.classList.remove('shake');void card.offsetWidth;card.classList.add('shake')}
  function storedClientId(){try{return (localStorage.getItem('chk_google_client_id')||'').trim()}catch(e){return ''}}
+ /* Persistent device login: signed CHK session saved in THIS
+    device/browser (localStorage), so refresh, reopen and
+    auto-refresh update open straight inside — Gmail/password
+    only once per device. Server re-checks + sliding-renews it;
+    logout / member expiry / remove / other-device login locks. */
+ function savedSession(){try{return localStorage.getItem('chk_device_session')||sessionStorage.getItem('chk_session')||''}catch(e){return ''}}
+ function saveSession(t){try{if(t){localStorage.setItem('chk_device_session',t);sessionStorage.removeItem('chk_session')}}catch(e){}}
+ function clearSession(){try{localStorage.removeItem('chk_device_session');sessionStorage.removeItem('chk_session');sessionStorage.removeItem('chk_gd_token')}catch(e){}}
+ window.chkSavedSession=savedSession;window.chkClearSession=clearSession;
+ function gateMode(reopen){
+  var rf=document.getElementById('chkReopenForm');
+  if(rf)rf.style.display=reopen?'block':'none';
+  gmailBtn.style.display=reopen?'none':'';
+  var wa=document.querySelector('.chkGateWa');if(wa)wa.style.display=reopen?'none':'';
+  var at=document.getElementById('chkAdminToggle');if(at)at.style.display=reopen?'none':'';
+  var af=document.getElementById('chkAdminForm');if(af&&reopen)af.classList.remove('on');
+  if(reopen){var i=document.getElementById('chkReopenPass');if(i)setTimeout(function(){i.focus()},60)}
+ }
+ window.chkReopenLock=function(message){
+  /* Refresh/reopen lock: saved Gmail session stays on this
+     device; only the reopen password is asked, no Gmail. */
+  window.__chkLocked=true;window.__chkAdmin=false;window.__chkRole='locked';
+  document.body.classList.add('chk-locked');document.body.classList.remove('chk-admin');
+  try{if(typeof closeMenu==='function')closeMenu()}catch(e){}
+  gate.style.display='flex';gateMode(true);
+  setMsg(message||'Sirf password lagayein — Gmail dobara nahi lagegi.');
+ };
  async function loadConfig(){
   if(configLoaded)return clientId;
   try{var r=await fetch('/api/google-config',{cache:'no-store'});
@@ -302,7 +338,7 @@ document.body.classList.add('chk-locked');
   document.head.appendChild(sc)})}
  window.chkAuthHeaders=function(extra){
   var h=Object.assign({},extra||{});
-  try{var t=sessionStorage.getItem('chk_session')||'';
+  try{var t=savedSession();
    if(t)h.Authorization='Bearer '+t}catch(e){}
   return h};
  window.chkRecordLogin=function(){/* server records verified logins itself */};
@@ -339,10 +375,10 @@ document.body.classList.add('chk-locked');
   window.__chkLocked=true;window.__chkAdmin=false;window.__chkRole='locked';
   window.__chkAuth=null;window.__chkSub=null;
   document.body.classList.add('chk-locked');document.body.classList.remove('chk-admin');
-  try{sessionStorage.removeItem('chk_session');sessionStorage.removeItem('chk_gd_token')}catch(e){}
+  clearSession();
   try{if(typeof gdToken!=='undefined'){gdToken='';gdTokenExp=0}}catch(e){}
   try{if(typeof closeMenu==='function')closeMenu()}catch(e){}
-  gate.style.display='flex';
+  gate.style.display='flex';gateMode(false);
   setMsg(message||'Website band hai — apni added Gmail se login karein. Admin WhatsApp: 03704984676');
   shake();
  };
@@ -352,31 +388,37 @@ document.body.classList.add('chk-locked');
   if(checking||(!force&&now-lastCheck<5000))return true;
   checking=true;lastCheck=now;
   try{
-   var token='';try{token=sessionStorage.getItem('chk_session')||''}catch(e){}
+   var token=savedSession();
    if(!token){window.chkLock();return false}
    var r=await fetch('/api/auth/check',{method:'POST',cache:'no-store',
     headers:{'Content-Type':'application/json'},body:JSON.stringify({session:token})});
    var j=await r.json().catch(function(){return{}});
-   if(r.ok&&j.ok&&j.active){applyAuth(j);return true}
+   if(r.ok&&j.ok&&j.active){if(j.session)saveSession(j.session);applyAuth(j);return true}
+   if(j.code==='reopen_locked'){window.chkReopenLock(j.error);return false}
    window.chkLock(j.error);return false;
   }catch(e){return true /* offline: server APIs still enforce on next call */}
   finally{checking=false}
  };
  async function authGoogle(token){
   setMsg('⏳ Gmail check ho rahi hai — Admin ne add ki hai ya nahi…',true);
-  var existing='';try{existing=sessionStorage.getItem('chk_session')||''}catch(e){}
+  var existing=savedSession();
   var r=await fetch('/api/auth/google',{method:'POST',cache:'no-store',
    headers:{'Content-Type':'application/json'},
    body:JSON.stringify({google_token:token,device:device(),session:existing})});
   var j=await r.json().catch(function(){return{}});
   if(r.ok&&j.ok&&j.active&&j.session){
-   try{sessionStorage.setItem('chk_session',j.session)}catch(e){}
-   unlock(j);return true;
+   saveSession(j.session);
+   if(j.locked&&window.__chkLocked){
+    gate.style.display='flex';gateMode(true);
+    setMsg('✅ Gmail login ho gaya. Ab wohi password lagayein.',true);
+    return true;
+   }
+   gateMode(false);unlock(j);return true;
   }
-  try{sessionStorage.removeItem('chk_session');sessionStorage.removeItem('chk_gd_token')}catch(e){}
+  clearSession();
   window.__chkLocked=true;document.body.classList.add('chk-locked');
   document.body.classList.remove('chk-admin');window.__chkAdmin=false;window.__chkRole='locked';
-  gate.style.display='flex';
+  gate.style.display='flex';gateMode(false);
   setMsg((j.error||'Ye Gmail Admin ne add nahi ki — website band hai.')+' Doosri Gmail se login karne ke liye dobara Login with Gmail dabayein.');
   shake();return false;
  }
@@ -427,28 +469,73 @@ document.body.classList.add('chk-locked');
    var j=await r.json().catch(function(){return{}});
    input.value='';
    if(r.ok&&j.ok&&j.session){
-    try{sessionStorage.setItem('chk_session',j.session)}catch(e){}
-    unlock(j);
+    saveSession(j.session);
+    if(j.locked){gateMode(true);setMsg('✅ Admin login ho gaya. Ab wohi password lagayein.',true)}
+    else unlock(j);
    }else{setMsg('Wrong admin password. Please enter the correct admin password.');shake();input.focus()}
   }catch(e){setMsg('⚠️ Server se admin check nahi hua. Internet check karke dobara try karein.')}
   btn.disabled=false;
  });
+ var reopenForm=document.getElementById('chkReopenForm');
+ document.getElementById('chkReopenShow').addEventListener('click',function(){
+  var i=document.getElementById('chkReopenPass');
+  i.type=i.type==='password'?'text':'password';i.focus();
+ });
+ document.getElementById('chkSwitchGmail').addEventListener('click',async function(){
+  var t=savedSession();
+  try{await fetch('/api/auth/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:t})})}catch(e){}
+  clearSession();gateMode(false);
+  setMsg('Saved login clear ho gaya — apni added Gmail se login karein.');
+ });
+ reopenForm.addEventListener('submit',async function(ev){
+  ev.preventDefault();
+  var btn=document.getElementById('chkReopenBtn'),input=document.getElementById('chkReopenPass');
+  if(btn.disabled)return;btn.disabled=true;setMsg('⏳ Password check ho raha hai…',true);
+  try{
+   var r=await fetch('/api/auth/reopen',{method:'POST',cache:'no-store',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({session:savedSession(),password:input.value})});
+   var j=await r.json().catch(function(){return{}});
+   input.value='';
+   if(r.ok&&j.ok&&j.active&&j.session){saveSession(j.session);gateMode(false);unlock(j)}
+   else if(j.code==='wrong_reopen_password'){setMsg(j.error||'Wrong password. Website lock rahegi.');shake();input.focus()}
+   else{clearSession();gateMode(false);setMsg((j.error||'Saved login khatam ho gaya hai.')+' Apni added Gmail se login karein.');shake()}
+  }catch(e){setMsg('⚠️ Server se password check nahi hua. Internet check karke dobara try karein.')}
+  btn.disabled=false;
+ });
+ /* Refresh / close / auto-refresh update: lock this device
+    session server-side so reopening asks only the password. */
+ window.addEventListener('pagehide',function(){
+  try{
+   if(window.__chkLocked)return;
+   var t=savedSession();if(!t)return;
+   var data=JSON.stringify({session:t});
+   if(navigator.sendBeacon)navigator.sendBeacon('/api/auth/lock',new Blob([data],{type:'text/plain'}));
+  }catch(e){}
+ });
  setInterval(function(){window.chkCheckAccess(false)},30000);
  document.addEventListener('visibilitychange',function(){if(!document.hidden)window.chkCheckAccess(true)});
  window.addEventListener('focus',function(){window.chkCheckAccess(false)});
- /* Restore this tab's session only after a fresh server check:
-    expiry/removal since last open locks CHK again. */
+ /* Refresh/reopen: saved Gmail session on this device means
+    ONLY the reopen password is asked — Gmail nahi lagegi, jitni
+    baar refresh karein. Sahi password par wohi admin/member
+    session khul jata hai. Expiry/remove/doosri-device par
+    password se bhi nahi khulta; Gmail gate aata hai. */
  (async function(){
   await loadConfig();
-  var token='';try{token=sessionStorage.getItem('chk_session')||''}catch(e){}
+  var token=savedSession();
   if(token){
+   gateMode(true);
+   setMsg('Sirf password lagayein — Gmail dobara nahi lagegi.',true);
    try{
     var r=await fetch('/api/auth/check',{method:'POST',cache:'no-store',
      headers:{'Content-Type':'application/json'},body:JSON.stringify({session:token})});
     var j=await r.json().catch(function(){return{}});
-    if(r.ok&&j.ok&&j.active){unlock(j);return}
-    try{sessionStorage.removeItem('chk_session');sessionStorage.removeItem('chk_gd_token')}catch(e){}
-    if(j.error)setMsg(j.error+' Doosri Gmail se login karein.');
+    if(r.ok&&j.ok&&j.active){if(j.session)saveSession(j.session);return}
+    if(j.code==='reopen_locked')return;
+    clearSession();gateMode(false);
+    if(j.error)setMsg(j.error+' Apni added Gmail se login karein.');
+    else setMsg('');
    }catch(e){}
   }
  })();
@@ -810,8 +897,9 @@ function toggleMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(
 function closeMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(d){d.classList.remove('on');d.setAttribute('aria-hidden','true')}if(o)o.classList.remove('on');if(b)b.setAttribute('aria-expanded','false')}
 function menuGo(id){closeMenu();go(id)}
 function chkIsAdmin(){return window.__chkAdmin===true}
-async function chkLogout(){try{let t=sessionStorage.getItem('chk_session')||'';
+async function chkLogout(){try{let t=(window.chkSavedSession?chkSavedSession():'')||localStorage.getItem('chk_device_session')||'';
  await fetch('/api/auth/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:t})})}catch(e){}
+ if(window.chkClearSession)chkClearSession();
  chkLock('Logout ho gaya — website band hai. Apni added Gmail se dobara login karein.')}
 function chkSubExpiry(){try{return parseInt(localStorage.getItem('chk_sub_expires')||'0',10)||0}catch(e){return 0}}
 function chkSubActive(){return chkSubExpiry()>Date.now()}
@@ -831,7 +919,7 @@ function chkAdminRefreshStats(){try{let h=userGet('history',[]);let el=$('adminH
 function chkAdminSetPlan(plan){if(!chkIsAdmin())return;try{localStorage.setItem('chk_plan',plan)}catch(e){}chkPlanInit();chkAdminOut('✅ <b>'+plan+' Plan</b> is now set on this device. 👑 Admin Unlimited still applies while Admin mode is on.')}
 function chkAdminGoogleSetup(){if(!chkIsAdmin())return;go('googledocs');let d=$('gdSetup');if(d){d.style.display='';d.open=true;setTimeout(()=>{try{d.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}},80)}}
 function chkAdminClearHistory(){if(!chkIsAdmin())return;if(!confirm('Clear all download history on this device?'))return;try{clearHistory()}catch(e){userSet('history',[])}chkAdminRefreshStats();chkAdminOut('✅ Download history cleared on this device.')}
-function chkAdminBackup(){if(!chkIsAdmin())return;let data={app:'CHK',exportedAt:new Date().toISOString(),role:'admin',plan:localStorage.getItem('chk_plan')||'Free',data:{}};try{Object.keys(localStorage).filter(k=>k.indexOf('chk_')===0||k==='chk_plan'||k==='chk_google_client_id').forEach(k=>{data.data[k]=localStorage.getItem(k)})}catch(e){}let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='CHK-Admin-Backup.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);chkAdminOut('✅ Backup downloaded: <b>CHK-Admin-Backup.json</b>')}
+function chkAdminBackup(){if(!chkIsAdmin())return;let data={app:'CHK',exportedAt:new Date().toISOString(),role:'admin',plan:localStorage.getItem('chk_plan')||'Free',data:{}};try{Object.keys(localStorage).filter(k=>(k.indexOf('chk_')===0&&k!=='chk_device_session'&&k!=='chk_session')||k==='chk_plan'||k==='chk_google_client_id').forEach(k=>{data.data[k]=localStorage.getItem(k)})}catch(e){}let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='CHK-Admin-Backup.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);chkAdminOut('✅ Backup downloaded: <b>CHK-Admin-Backup.json</b>')}
 async function chkAdminRecordsFetch(path,extra){
  if(!chkIsAdmin())throw new Error('Admin mode ON nahi hai.');
  let body=Object.assign({},extra||{});
@@ -1556,7 +1644,7 @@ async function chkBackendDownload(u,out){
  if(kind!=='video'&&kind!=='audio')return null;
  let res=$('dlRes').value,q=(res.match(/\d+/)||[''])[0];
  let info={title:'CHK Video',description:'',author:'',note:''};
- try{let r=await fetch(base+'/api/info?url='+encodeURIComponent(u),{headers:chkAuthHeaders()});if(r.status===401||r.status===403){let j=await r.json().catch(()=>({}));try{chkLock(j.error)}catch(e){}let er=new Error(j.error||'Access band hai.');er.access=true;throw er}
+ try{let r=await fetch(base+'/api/info?url='+encodeURIComponent(u),{headers:chkAuthHeaders()});if(r.status===401||r.status===403){let j=await r.json().catch(()=>({}));try{if(j.code==='reopen_locked')chkReopenLock(j.error);else chkLock(j.error)}catch(e){}let er=new Error(j.error||'Access band hai.');er.access=true;throw er}
   if(r.ok){let j=await r.json();if(j&&j.title)info={title:j.title,description:j.description||'',author:j.author||'',thumbnail:j.thumbnail||'',note:''}}}catch(e){}
  if(out.id==='dlOut'&&info.title!=='CHK Video')$('dlInfo').innerHTML=dlInfoHtml(info);
  let file={url:base+'/api/download?url='+encodeURIComponent(u)+'&q='+encodeURIComponent(q)+'&kind='+kind,
@@ -1940,8 +2028,7 @@ function gdLogout(){
  gdToken='';gdTokenExp=0;
  try{sessionStorage.removeItem('chk_gd_token')}catch(e){}
  if($('gdList'))$('gdList').innerHTML='';
- if(!chkIsAdmin()){chkLock('Google logout ho gaya — website band hai. Apni added Gmail se dobara login karein.');return}
- gdUpdateUI();gdStatus('Google Docs logout ho gaya. Adminship barkarar hai.')}
+ gdUpdateUI();gdStatus('Google Docs logout ho gaya. CHK login is device par barkarar hai — Docs ke liye dobara Login with Google dabayein.')}
 async function gdApi(url){
  let r=await fetch(url,{headers:{Authorization:'Bearer '+gdToken}});
  if(r.status===401){gdToken='';gdTokenExp=0;
@@ -1997,7 +2084,7 @@ async function gdLoadPasted(){
  if(id&&gdToken){gdLoadDocById(id,'Google Doc');return}
  gdOut('⏳ Doc link load ho raha hai…');
  try{
-  let r=await fetch('/api/gdoc?url='+encodeURIComponent(u),{headers:chkAuthHeaders()});if(r.status===401||r.status===403){let j=await r.json().catch(()=>({}));chkLock(j.error);return}
+  let r=await fetch('/api/gdoc?url='+encodeURIComponent(u),{headers:chkAuthHeaders()});if(r.status===401||r.status===403){let j=await r.json().catch(()=>({}));if(j.code==='reopen_locked')chkReopenLock(j.error);else chkLock(j.error);return}
   let j=await r.json().catch(()=>({}));
   if(!r.ok||!j.ok)throw new Error(j.error||'Doc load nahi hua.');
   gdShowLinks(j.links||[],j.title||'Google Doc');

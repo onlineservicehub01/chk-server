@@ -65,11 +65,27 @@ BUILTIN_ADMIN_EMAIL_HASHES = {
     "6f056df9b25785f1923d89cee5cb98fe27e0c3e875ecd480531bf9769bcfaa90",
     "a7c8d99e915b3f3ceb90f68eb1edff9bf203b5857348066bf09702b52e257f75",
 }
-# Signed CHK sessions. Set CHK_SESSION_SECRET on Render for sessions
-# that survive restarts; otherwise a fresh random secret per process
-# simply means users log in again after a restart/redeploy.
+# Signed CHK sessions: persistent device login. Gmail/password is
+# entered once per device; the signed session is saved in that
+# device/browser and silently renewed (sliding) on every server
+# check, so refresh/reopen/auto-refresh never asks again. Only
+# logout, member expiry/removal, or a member login on another
+# device locks it. Set CHK_SESSION_SECRET on Render so saved
+# sessions also survive server restarts/redeploys; otherwise a
+# fresh random secret per process means one fresh login after a
+# restart. Passwords/Google tokens are never stored in the session.
 SESSION_SECRET = (os.environ.get("CHK_SESSION_SECRET") or "").encode() or secrets.token_bytes(32)
-SESSION_TTL = 12 * 3600
+SESSION_TTL = 400 * 24 * 3600  # 400 days, sliding-renewed on check
+# Reopen password: after the first Gmail/admin login on a device,
+# every refresh/reopen asks ONLY this one password (same for admin
+# and member) — no Gmail again. It never opens CHK by itself: a
+# saved, still-valid Gmail session on that device is required, and
+# expiry/removal/other-device login blocks even with the password.
+# Only the salted hash lives here; plain password is never stored.
+CHK_REOPEN_SALT = os.environ.get("CHK_REOPEN_SALT", "CHK-Reopen-v1")
+CHK_REOPEN_HASH = os.environ.get(
+    "CHK_REOPEN_HASH",
+    "aeb0aaeea73430d72398517bbd74d19f67c242ed0daad6de819e9ad8fac78983")
 
 try:
     import yt_dlp
@@ -531,10 +547,13 @@ def _load_subscriptions():
                     "revoked": data.get("revoked") or [],
                     "admins": data.get("admins") or [],
                     "member_sessions": data.get("member_sessions") or {},
+                    "revoked_sessions": data.get("revoked_sessions") or [],
+                    "locked_sessions": data.get("locked_sessions") or [],
                     "admin_limit": min(100000, max(2, limit))}
     except Exception:
         pass
-    return {"subs": [], "revoked": [], "admins": [], "member_sessions": {}, "admin_limit": 100}
+    return {"subs": [], "revoked": [], "admins": [], "member_sessions": {},
+            "revoked_sessions": [], "locked_sessions": [], "admin_limit": 100}
 
 def _save_subscriptions(store):
     tmp = SUBSCRIPTIONS_FILE + ".tmp"
@@ -853,18 +872,22 @@ def _b64e(raw):
 def _b64d(text):
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
-def issue_session(role, email, plan, method, jti=""):
+def issue_session(role, email, plan, method, jti="", expires_cap=None):
     now = int(time.time())
+    exp = now + SESSION_TTL
+    if expires_cap:  # custom member: session never outlives the muddat
+        exp = min(exp, int(expires_cap))
     payload = {"v": 1, "role": role, "method": method,
                "email": (email or "").strip().lower(),
                "email_hash": _email_hash(email) if email else "",
-               "plan": plan or ("Unlimited" if role == "admin" else "Premium"), "jti": jti,
-               "iat": now, "exp": now + SESSION_TTL}
+               "plan": plan or ("Unlimited" if role == "admin" else "Premium"),
+               "jti": jti or uuid.uuid4().hex,
+               "iat": now, "exp": exp}
     body = _b64e(json.dumps(payload, separators=(",", ":")).encode())
     sig = _b64e(hmac.new(SESSION_SECRET, body.encode(), hashlib.sha256).digest())
     return body + "." + sig, payload
 
-def validate_session(token):
+def validate_session(token, allow_locked=False):
     """Returns (session_dict, state). Every call re-checks the
     whitelist, so expiry/removal locks an active session at once."""
     try:
@@ -875,19 +898,38 @@ def validate_session(token):
         payload = json.loads(_b64d(body).decode())
     except Exception:
         return None, "invalid"
-    if int(payload.get("exp") or 0) <= int(time.time()):
-        return None, "session_expired"
+    # Logout revokes that one device session server-side (admins on
+    # other devices stay logged in). Only the jti hash is stored.
+    jti = str(payload.get("jti") or "")
+    if jti:
+        with _subscriptions_lock:
+            _store = _load_subscriptions()
+            revoked = _store.get("revoked_sessions") or []
+            locked = _store.get("locked_sessions") or []
+        jti_hash = hashlib.sha256(("CHK-session-v1" + jti).encode()).hexdigest()
+        if any(hmac.compare_digest(jti_hash, r) for r in revoked):
+            return None, "logged_out"
+        if not allow_locked and any(
+                hmac.compare_digest(jti_hash, r) for r in locked):
+            # Refresh/reopen happened: only the reopen password
+            # (with this saved session) unlocks it again.
+            return None, "reopen_locked"
     if payload.get("role") == "admin":
         if payload.get("method") == "password" or is_admin_email(payload.get("email")):
+            if int(payload.get("exp") or 0) <= int(time.time()):
+                return None, "session_expired"
             return {"role": "admin", "email": payload.get("email") or "",
                     "plan": "Unlimited", "lifetime": True,
-                    "expires_ts": None, "days_left": None,
+                    "expires_ts": None, "days_left": None, "jti": jti,
                     "method": payload.get("method") or ""}, "admin"
         return None, "invalid"
     sub, state = subscription_for_hash(payload.get("email_hash") or "",
                                        payload.get("email") or "")
     if state != "active" or not sub:
+        # Expiry/removal wins over session age: clear reason, gate now.
         return None, state
+    if int(payload.get("exp") or 0) <= int(time.time()):
+        return None, "session_expired"
     # Members: single active device. A newer login replaces the
     # stored session id, so the old device locks on its next check.
     # Admins have no such limit and may use every device at once.
@@ -903,7 +945,30 @@ def validate_session(token):
             "expires_ts": sub.get("expires_ts"),
             "days_left": sub.get("days_left"),
             "price_rs": sub.get("price_rs"), "note": sub.get("note") or "",
-            "method": "google"}, "active"
+            "jti": jti, "method": "google"}, "active"
+
+def lock_session_jti(jti):
+    if not jti:
+        return
+    jti_hash = hashlib.sha256(("CHK-session-v1" + str(jti)).encode()).hexdigest()
+    with _subscriptions_lock:
+        store = _load_subscriptions()
+        locked = store.setdefault("locked_sessions", [])
+        if jti_hash not in locked:
+            locked.append(jti_hash)
+        store["locked_sessions"] = locked[-2000:]
+        _save_subscriptions(store)
+
+def renew_session(session):
+    """Sliding renewal: fresh signed token for the same device
+    session (same jti, so member single-device rule is unchanged).
+    Custom members stay capped at their subscription expiry;
+    Lifetime members and admins slide forward on every check."""
+    cap = None if session.get("lifetime") else session.get("expires_ts")
+    token, _payload = issue_session(
+        session.get("role"), session.get("email"), session.get("plan"),
+        session.get("method") or "google", session.get("jti") or "", cap)
+    return token
 
 def access_error(state, email=""):
     if state == "expired":
@@ -912,6 +977,10 @@ def access_error(state, email=""):
         msg = "Admin ne is Gmail ka access remove kar diya hai — website band hai. Admin WhatsApp 03704984676 par rabta karein, ya doosri added Gmail se login karein."
     elif state == "other_device":
         msg = "Ye Gmail doosri device par login ho gayi hai, is liye is device se logout ho gaya hai. Member sirf aik device par website chala sakta hai."
+    elif state == "reopen_locked":
+        msg = "Website lock hai — sirf reopen password lagayein, Gmail dobara nahi lagegi."
+    elif state == "logged_out":
+        msg = "Logout ho gaya hai — website band hai. Apni added Gmail se dobara login karein."
     elif state == "session_expired":
         msg = "Login session khatam ho gaya hai — dobara apni added Gmail se login karein."
     else:
@@ -1218,6 +1287,7 @@ class H(BaseHTTPRequestHandler):
         p = urlparse(self.path)
         if p.path not in ("/api/auth/google", "/api/auth/admin",
                           "/api/auth/check", "/api/auth/logout",
+                          "/api/auth/reopen", "/api/auth/lock",
                           "/api/admin/records",
                           "/api/admin/records/clear",
                           "/api/admin/records/remove",
@@ -1249,19 +1319,92 @@ class H(BaseHTTPRequestHandler):
             self.send_json({"error": "Bad request"}, 400); return
         try:
             if p.path == "/api/auth/logout":
+                # Verify signature, then revoke only this device
+                # session (jti hash stored, never the token itself).
                 try:
                     _b, _sig = str(body.get("session") or "").split(".", 1)
-                    _pl = json.loads(_b64d(_b).decode())
-                    if _pl.get("role") == "user":
+                    _expected = _b64e(hmac.new(
+                        SESSION_SECRET, _b.encode(), hashlib.sha256).digest())
+                    if hmac.compare_digest(_sig, _expected):
+                        _pl = json.loads(_b64d(_b).decode())
                         with _subscriptions_lock:
                             store = _load_subscriptions()
-                            cur = (store.get("member_sessions") or {}).get(_pl.get("email_hash") or "")
-                            if cur and hmac.compare_digest(str(cur), str(_pl.get("jti") or "")):
-                                store["member_sessions"].pop(_pl.get("email_hash"), None)
-                                _save_subscriptions(store)
+                            if _pl.get("role") == "user":
+                                cur = (store.get("member_sessions") or {}).get(
+                                    _pl.get("email_hash") or "")
+                                if cur and hmac.compare_digest(
+                                        str(cur), str(_pl.get("jti") or "")):
+                                    store["member_sessions"].pop(
+                                        _pl.get("email_hash"), None)
+                            if _pl.get("jti"):
+                                jti_hash = hashlib.sha256(
+                                    ("CHK-session-v1" + str(_pl["jti"])).encode()
+                                ).hexdigest()
+                                revoked = store.setdefault("revoked_sessions", [])
+                                if jti_hash not in revoked:
+                                    revoked.append(jti_hash)
+                                store["revoked_sessions"] = revoked[-2000:]
+                                store["locked_sessions"] = [
+                                    r for r in (store.get("locked_sessions") or [])
+                                    if not hmac.compare_digest(jti_hash, r)]
+                            _save_subscriptions(store)
                 except Exception:
                     pass
                 self.send_json({"ok": True}); return
+            if p.path == "/api/auth/lock":
+                # Refresh/reopen lock (sendBeacon on pagehide): this
+                # device session now needs the reopen password.
+                try:
+                    _b, _sig = str(body.get("session") or "").split(".", 1)
+                    _expected = _b64e(hmac.new(
+                        SESSION_SECRET, _b.encode(), hashlib.sha256).digest())
+                    if hmac.compare_digest(_sig, _expected):
+                        _pl = json.loads(_b64d(_b).decode())
+                        if _pl.get("jti"):
+                            jti_hash = hashlib.sha256(
+                                ("CHK-session-v1" + str(_pl["jti"])).encode()
+                            ).hexdigest()
+                            with _subscriptions_lock:
+                                store = _load_subscriptions()
+                                locked = store.setdefault("locked_sessions", [])
+                                if jti_hash not in locked:
+                                    locked.append(jti_hash)
+                                store["locked_sessions"] = locked[-2000:]
+                                _save_subscriptions(store)
+                except Exception:
+                    pass
+                self.send_json({"ok": True, "locked": True}); return
+            if p.path == "/api/auth/reopen":
+                # Refresh/reopen unlock: reopen password + saved
+                # valid Gmail session on THIS device. Password alone
+                # (new device / no saved session) never opens CHK,
+                # and expiry/removal/other-device blocks it too.
+                pw_hash = hashlib.sha256(
+                    (CHK_REOPEN_SALT + str(body.get("password") or "")).encode()
+                ).hexdigest()
+                if not hmac.compare_digest(pw_hash, CHK_REOPEN_HASH):
+                    self.send_json({"ok": False, "active": False,
+                                    "code": "wrong_reopen_password",
+                                    "error": "Wrong password. Website lock rahegi — sahi reopen password lagayein."}, 401); return
+                session, state = validate_session(
+                    body.get("session") or "", allow_locked=True)
+                if not session:
+                    self.send_json(access_error(state), 403); return
+                if session.get("jti"):
+                    jti_hash = hashlib.sha256(
+                        ("CHK-session-v1" + str(session["jti"])).encode()
+                    ).hexdigest()
+                    with _subscriptions_lock:
+                        store = _load_subscriptions()
+                        store["locked_sessions"] = [
+                            r for r in (store.get("locked_sessions") or [])
+                            if not hmac.compare_digest(jti_hash, r)]
+                        _save_subscriptions(store)
+                renewed = renew_session(session)
+                session.pop("jti", None)
+                session.update({"ok": True, "active": True,
+                                "session": renewed, "persistent": True})
+                self.send_json(session); return
             if p.path == "/api/auth/check":
                 token = body.get("session") or ""
                 if not token:
@@ -1270,19 +1413,24 @@ class H(BaseHTTPRequestHandler):
                 session, state = validate_session(token)
                 if not session:
                     self.send_json(access_error(state), 403); return
-                session.update({"ok": True, "active": True})
+                renewed = renew_session(session)
+                session.pop("jti", None)
+                session.update({"ok": True, "active": True,
+                                "session": renewed, "persistent": True})
                 self.send_json(session); return
             if p.path == "/api/auth/admin":
                 ok, method, message, _is_main = verify_admin({"password": body.get("password")})
                 if not ok:
                     self.send_json({"ok": False, "error": "Admin password ghalat hai."}, 401); return
                 token, _payload = issue_session("admin", "", "Unlimited", "password")
+                lock_session_jti(_payload.get("jti"))  # then common password
                 add_login_record({"event": "gate", "role": "admin",
                                   "device": body.get("device")},
                                  self.client_key(), self.headers.get("User-Agent") or "")
                 self.send_json({"ok": True, "active": True, "role": "admin",
                                 "plan": "Unlimited", "lifetime": True,
                                 "expires_ts": None, "days_left": None,
+                                "locked": True, "code": "reopen_locked",
                                 "session": token}); return
             if p.path == "/api/auth/google":
                 email, name = google_userinfo(body.get("google_token"))
@@ -1298,12 +1446,16 @@ class H(BaseHTTPRequestHandler):
                                       "account": email, "name": name,
                                       "device": body.get("device")},
                                      self.client_key(), self.headers.get("User-Agent") or "")
+                    renewed = renew_session(existing)
+                    existing.pop("jti", None)
                     existing.update({"ok": True, "active": True,
                                      "email": existing.get("email") or email,
-                                     "name": name, "session": body.get("session")})
+                                     "name": name, "session": renewed,
+                                     "persistent": True})
                     self.send_json(existing); return
                 if is_admin_email(email):
                     token, _payload = issue_session("admin", email, "Unlimited", "google")
+                    lock_session_jti(_payload.get("jti"))  # then common password
                     add_login_record({"event": "google", "role": "admin",
                                       "account": email, "name": name,
                                       "device": body.get("device")},
@@ -1312,6 +1464,7 @@ class H(BaseHTTPRequestHandler):
                                     "email": email, "name": name,
                                     "plan": "Unlimited", "lifetime": True,
                                     "expires_ts": None, "days_left": None,
+                                    "locked": True, "code": "reopen_locked",
                                     "session": token}); return
                 sub, state = subscription_for_hash(_email_hash(email), email)
                 if state != "active" or not sub:
@@ -1321,7 +1474,14 @@ class H(BaseHTTPRequestHandler):
                     store = _load_subscriptions()
                     store.setdefault("member_sessions", {})[_email_hash(email)] = jti
                     _save_subscriptions(store)
-                token, _payload = issue_session("user", email, sub.get("plan"), "google", jti)
+                token, _payload = issue_session(
+                    "user", email, sub.get("plan"), "google", jti,
+                    None if sub.get("lifetime") else sub.get("expires_ts"))
+                _already_open = bool(
+                    existing and existing.get("role") == "user"
+                    and (existing.get("email") or "").lower() == email)
+                if not _already_open:
+                    lock_session_jti(jti)  # Gmail done, now common password
                 add_login_record({"event": "google", "role": "user",
                                   "account": email, "name": name,
                                   "device": body.get("device")},
@@ -1333,6 +1493,8 @@ class H(BaseHTTPRequestHandler):
                                 "lifetime": bool(sub.get("lifetime")),
                                 "expires_ts": sub.get("expires_ts"),
                                 "days_left": sub.get("days_left"),
+                                "locked": not _already_open,
+                                "code": "reopen_locked" if not _already_open else "active",
                                 "session": token}); return
             if p.path == "/api/subscription/check":
                 email, name = google_userinfo(body.get("google_token"))
