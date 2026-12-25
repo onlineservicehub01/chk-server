@@ -4,12 +4,12 @@
 
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,Arial;background:#04122b;color:#eaf2ff}
-body.light{background:#eef4ff;color:#0a1f44}body.light .card,body.light header,body.light nav{background:#fff;color:#0a1f44}
+body.light{background:#eef4ff;color:#0a1f44}body.light .card,body.light header{background:#fff;color:#0a1f44}
 header{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;padding:10px 16px;background:#061a3a;border-bottom:2px solid #1e6bff}
 header img{width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #ffd34d}
 h1{font-size:22px;margin:0}small{opacity:.85}
-.wrap{display:flex;max-width:1400px;margin:auto}nav{width:220px;padding:14px;background:#061a3a;min-height:100vh}
-nav button,.btn{display:block;width:100%;margin:7px 0;padding:12px;border:0;border-radius:12px;background:#0d2f66;color:#fff;font-weight:700;cursor:pointer;text-align:left}
+.wrap{display:flex;max-width:1400px;margin:auto}
+.btn{display:block;width:100%;margin:7px 0;padding:12px;border:0;border-radius:12px;background:#0d2f66;color:#fff;font-weight:700;cursor:pointer;text-align:left}
 .btn{text-align:center;background:linear-gradient(90deg,#1e6bff,#00b7ff)} .gold{background:linear-gradient(90deg,#b8860b,#ffd34d);color:#111}
 html{scroll-padding-bottom:180px}main{flex:1;padding:16px 16px 112px;min-width:0}.page{display:none}.page.on{display:block}
 .card{background:#0a2450;border:1px solid #1e4f9e;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 8px 24px #0006}
@@ -17,9 +17,8 @@ html{scroll-padding-bottom:180px}main{flex:1;padding:16px 16px 112px;min-width:0
 .tile{background:#0d2f66;border-radius:16px;padding:16px;text-align:center;cursor:pointer;font-weight:700}.tile span{font-size:30px;display:block}
 input,select,textarea{width:100%;padding:12px;margin:6px 0;border-radius:12px;border:1px solid #2a63c7;background:#fff;color:#111;font-size:16px}
 .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:140px}
-body.mobile nav{position:fixed;bottom:0;left:0;right:0;width:auto;min-height:0;display:flex;overflow-x:auto;padding:6px;z-index:9}
-body.mobile nav button{white-space:nowrap;width:auto}body.mobile main{padding-bottom:176px}
-body.tablet nav{width:150px}canvas,video,img.preview{max-width:100%;border-radius:14px}
+body.mobile main{padding-bottom:112px}
+canvas,video,img.preview{max-width:100%;border-radius:14px}
 .chat{height:300px;overflow:auto;background:#061a3a;border-radius:14px;padding:12px}.msg{margin:8px 0;padding:10px;border-radius:12px;background:#0d2f66}.me{background:#1e6bff;text-align:right}
 .badge{background:#ffd34d;color:#111;padding:3px 9px;border-radius:20px;font-weight:800}
 .vidcard{background:#061a3a;border:1px solid #2a63c7;border-radius:14px;padding:12px;margin:8px 0;word-break:break-all}
@@ -53,7 +52,6 @@ header>div{flex:1;min-width:0}
 @media(max-width:560px){.refreshbtn .refreshLabel{display:none}.refreshbtn{padding:9px 11px}}
 .wachat{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:50;display:inline-flex;align-items:center;gap:7px;background:#25d366;color:#06351a;font-weight:900;text-decoration:none;padding:12px 16px;border-radius:30px;box-shadow:0 8px 24px #0008;border:2px solid #fff;white-space:nowrap;line-height:1}
 .wachat:active{transform:scale(.97)}
-body.mobile .wachat{bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 @media(max-width:560px){.wachat{padding:10px 13px;font-size:13.5px;right:12px}main{padding-left:12px;padding-right:12px}}
 
 /* ===== CHK Video Downloader — VideoPaw-style download page (CHK branding) ===== */
@@ -144,7 +142,7 @@ body.light #chkDrawer{background:#fff;color:#0a1f44}
 <button type="button" class="menuItem menuClose" onclick="closeMenu()">✖ Close Menu</button>
 </aside>
 
-<div class="wrap"><nav id="nav"></nav><main>
+<div class="wrap"><main>
 <section class="page" id="p-home"><div class="card" style="text-align:center">
 <img class="chklogo" src="" style="width:130px;height:130px;border-radius:50%;object-fit:cover;border:3px solid #ffd34d">
 <h2>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span> — Chaudhry Hammad Khalid</h2><p>All Social Apps Downloading • Services</p></div>
@@ -296,7 +294,6 @@ function userKey(name){let u=(typeof currentUser==='function')?currentUser():nul
 function userGet(name,d){return store.get(userKey(name),d)}
 function userSet(name,v){store.set(userKey(name),v)}
 const pages=[['home','🏠 Home'],['account','👤 Register / Login'],['download','⬇️ Download'],['services','🛍️ Services'],['settings','⚙️ Settings']];
-$('nav').innerHTML=pages.map(p=>`<button onclick="go('${p[0]}')">${p[1]}</button>`).join('')+'<button id="installBtn" onclick="chkInstall()">\u{1F4F2} Install App</button>';
 function go(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));$('p-'+id).classList.add('on');scrollTo(0,0)}
 function toggleMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(!d)return;let open=!d.classList.contains('on');if(open){let a=$('authBtn'),m=$('menuAuthLabel');if(a&&m)m.innerHTML=a.innerHTML}d.classList.toggle('on',open);if(o)o.classList.toggle('on',open);d.setAttribute('aria-hidden',open?'false':'true');if(b)b.setAttribute('aria-expanded',open?'true':'false')}
 function closeMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(d){d.classList.remove('on');d.setAttribute('aria-hidden','true')}if(o)o.classList.remove('on');if(b)b.setAttribute('aria-expanded','false')}
