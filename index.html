@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CHK — Fast Multi-Platform Downloader</title>
+<meta name="description" content="CHK by Online Service Hub — Fast Multi-Platform Downloader. Owner: Hammad Chaudhry.">
+<meta name="theme-color" content="#041236">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--line:#3d6fe0;--yellow:#ffd21f;--pale:#fff3b0;--text:#eef3ff;--muted:#b9c8f2;--green:#22c55e;--red:#ef4444}
+html,body{height:100%}
+body{font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;color:var(--text);background:radial-gradient(1100px 600px at 75% -10%,#1450c8 0%,transparent 60%),linear-gradient(135deg,#020a2a 0%,#041a5e 45%,#0a2f8f 100%);min-height:100dvh;overflow-x:hidden}
+[dir=rtl] body{font-family:"Noto Nastaliq Urdu","Segoe UI",system-ui,sans-serif}
+button{font-family:inherit;cursor:pointer;border:none;border-radius:6px;padding:9px 16px;font-weight:700;font-size:14px;transition:transform .12s,filter .12s}
+button:hover{filter:brightness(1.12)}button:active{transform:scale(.97)}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{font-family:inherit;font-size:14px;border-radius:5px;border:1px solid #7ea2ea;background:#f4f7ff;color:#0a1c4d;padding:8px 10px;max-width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--yellow)}
+.tick{display:inline-flex;vertical-align:-3px;margin-inline-start:4px}
+.tick svg{width:18px;height:18px}
+h1 .tick svg,h2 .tick svg{width:22px;height:22px}
+#gate{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:18px}
+.gate-card{width:min(460px,100%);background:linear-gradient(160deg,rgba(8,32,96,.92),rgba(4,18,54,.95));border:1px solid var(--line);border-radius:16px;padding:28px 26px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);animation:rise .5s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.gate-logos{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:8px}
+.gate-logos img.chk{width:76px;height:76px;border-radius:50%;object-fit:cover;border:2px solid var(--yellow)}
+.gate-logos img.osh{width:110px;height:76px;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
+.gate-card h1{font-size:34px;color:var(--yellow)}
+.gate-sub{color:var(--muted);margin:4px 0 14px;font-size:14px}
+.gate-msg{background:rgba(255,210,31,.1);border:1px solid rgba(255,210,31,.45);border-radius:10px;padding:12px;font-size:14.5px;line-height:1.55;margin-bottom:16px}
+.gate-error{display:none;background:rgba(239,68,68,.15);border:1px solid var(--red);color:#fecaca;border-radius:10px;padding:10px;font-size:14px;margin-bottom:12px}
+.btn-wa{background:#22c55e;color:#fff;width:100%;padding:12px;font-size:15px;margin-bottom:10px}
+.btn-gmail{background:#fff;color:#1f2937;width:100%;padding:12px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px}
+.btn-admin{background:transparent;color:var(--muted);border:1px solid var(--line);width:100%;padding:10px}
+.btn-gold{background:linear-gradient(180deg,#ffe066,#f5b301);color:#3a2a00;width:100%;padding:12px;font-size:15px}
+.gate-field{width:100%;padding:12px;margin-bottom:10px;text-align:center;font-size:16px}
+.gate-note{color:var(--muted);font-size:12.5px;margin-top:12px;line-height:1.55}
+#app{display:none;min-height:100dvh}
+#topbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:12px;padding:8px 16px;background:linear-gradient(90deg,#020a2a,#06206e 60%,#0a2f8f);border-bottom:1px solid var(--line);flex-wrap:wrap}
+#hamburger{display:none;background:transparent;color:#fff;font-size:22px;padding:4px 8px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand img.osh{width:64px;height:40px;object-fit:contain;background:#fff;border-radius:7px;padding:2px}
+.brand img.chk{width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--yellow)}
+.brand-name{font-size:22px;font-weight:900;color:var(--yellow);white-space:nowrap}
+.brand-sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-status{margin-inline-start:auto;display:flex;gap:16px;align-items:center;font-size:12.5px;color:#9fd8ff;flex-wrap:wrap}
+.top-status .lic{color:#4ade80;font-weight:700}
+#layout{display:flex;align-items:stretch}
+#sidebar{width:212px;flex:0 0 212px;padding:14px 10px;background:linear-gradient(180deg,rgba(3,14,48,.85),rgba(6,32,110,.55));border-inline-end:1px solid rgba(61,111,224,.5);min-height:calc(100dvh - 57px)}
+.side-item{display:flex;align-items:center;gap:10px;width:100%;text-align:start;background:transparent;color:var(--text);padding:9px 12px;border-radius:6px;font-size:14.5px;font-weight:600;margin-bottom:2px;animation:slidein .35s ease both}
+@keyframes slidein{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
+.side-item:hover{background:rgba(61,111,224,.35)}
+.side-item.active{background:linear-gradient(90deg,#fff7cc,var(--pale));color:#5c4a00}
+.side-sep{border-top:1px solid rgba(61,111,224,.5);margin:10px 4px}
+#main{flex:1;min-width:0;padding:20px 22px 40px;max-width:1280px;margin:0 auto;width:100%}
+.page{animation:rise .35s ease both}
+.page h2{color:var(--yellow);font-size:22px;margin-bottom:6px}
+.page .sub{color:var(--muted);font-size:13.5px;margin-bottom:16px;line-height:1.5}
+.panel{border:1px solid var(--line);border-radius:10px;background:rgba(10,42,122,.55);padding:16px;margin-bottom:16px}
+.panel>h3{color:var(--yellow);font-size:15px;margin:-26px 0 12px;background:linear-gradient(90deg,#06206e,#0a2f8f);display:inline-block;padding:0 10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.field{display:grid;grid-template-columns:200px 1fr;gap:10px;align-items:center;margin-bottom:12px}
+.hint{color:var(--muted);font-size:12.5px}
+.btn-cyan{background:linear-gradient(180deg,#22d3ee,#0891b2);color:#fff}
+.btn-green{background:linear-gradient(180deg,#4ade80,#16a34a);color:#fff}
+.btn-orange{background:linear-gradient(180deg,#fb923c,#ea580c);color:#fff}
+.btn-pink{background:linear-gradient(180deg,#e879f9,#c026d3);color:#fff}
+.btn-red{background:linear-gradient(180deg,#f87171,#dc2626);color:#fff}
+.btn-blue{background:linear-gradient(180deg,#3b82f6,#1d4ed8);color:#fff}
+.btn-pale{background:linear-gradient(180deg,#fff7cc,#fde68a);color:#5c4a00}
+.btn-ghost{background:rgba(61,111,224,.25);color:var(--text);border:1px solid var(--line)}
+.big-btn{padding:13px 22px;font-size:15.5px;border-radius:8px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
+.tile{background:linear-gradient(160deg,rgba(20,80,200,.55),rgba(4,18,54,.8));border:1px solid var(--line);border-radius:12px;padding:18px 12px;text-align:center;color:var(--text);font-size:15px;animation:bouncein .45s ease both}
+@keyframes bouncein{0%{opacity:0;transform:scale(.85)}60%{transform:scale(1.04)}100%{opacity:1;transform:scale(1)}}
+.tile .ic{font-size:30px;display:block;margin-bottom:8px}
+textarea.links{width:100%;min-height:96px;resize:vertical}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{color:var(--yellow);text-align:start;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid rgba(61,111,224,.35);vertical-align:middle;word-break:break-word}
+.table-wrap{overflow-x:auto}
+.progress{height:14px;background:rgba(255,255,255,.14);border-radius:8px;overflow:hidden;margin:8px 0}
+.progress>div{height:100%;background:linear-gradient(90deg,#22c55e,#4ade80);width:0%;transition:width .25s}
+.dl-item{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:rgba(4,18,54,.55)}
+.dl-item img.thumb{width:110px;height:64px;object-fit:cover;border-radius:8px}
+.muted{color:var(--muted);font-size:13px;line-height:1.5}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:16px}
+.stat-card{background:linear-gradient(160deg,rgba(20,80,200,.5),rgba(4,18,54,.85));border:1px solid var(--line);border-radius:12px;padding:18px}
+.stat-card .num{font-size:34px;font-weight:900}
+.stat-card .lbl{color:var(--muted);font-size:13px;margin-top:2px}
+.bar-row{display:grid;grid-template-columns:150px 1fr 60px;gap:10px;align-items:center;margin-bottom:7px;font-size:13px}
+.bar{height:16px;background:rgba(255,255,255,.12);border-radius:4px;overflow:hidden}
+.bar>div{height:100%;background:linear-gradient(90deg,#fde68a,#f5b301)}
+.office{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.worker{width:96px;text-align:center;border:1px solid rgba(61,111,224,.6);border-radius:10px;padding:8px 4px;background:rgba(4,18,54,.6)}
+.worker .wname{font-size:11.5px;font-weight:700;margin-bottom:4px}
+.worker .wstate{font-size:10.5px;color:var(--muted)}
+.worker svg{width:44px;height:52px}
+.worker.working svg{animation:bob .5s ease-in-out infinite alternate}
+.worker.done{border-color:var(--green)}
+.worker.error{border-color:var(--red);animation:shake .4s}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-5px)}}
+@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.lead-box{border:2px solid var(--yellow);border-radius:10px;padding:10px;text-align:center;background:rgba(255,210,31,.08);width:150px}
+.statusbar{border:1px solid var(--line);border-radius:8px;padding:10px 14px;background:rgba(4,18,54,.7);font-size:13.5px}
+input[type=range]{accent-color:var(--yellow);width:min(420px,100%)}
+input[type=color]{width:64px;height:36px;padding:2px}
+.check{display:flex;gap:9px;align-items:center;margin-bottom:12px;font-size:14.5px}
+.check input{width:18px;height:18px;accent-color:var(--green);flex:0 0 auto}
+.modal-bg{position:fixed;inset:0;background:rgba(1,5,25,.75);z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:linear-gradient(160deg,#0a2a7a,#041236);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(440px,100%);animation:rise .3s ease both;max-height:92dvh;overflow:auto}
+.modal h3{color:var(--yellow);margin-bottom:14px}
+.res-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#06206e;border:1px solid var(--yellow);color:#fff;padding:12px 20px;border-radius:10px;z-index:99;font-size:14.5px;box-shadow:0 12px 34px rgba(0,0,0,.5);max-width:92vw;text-align:center}
+.about-center{text-align:center;padding:10px 0 4px}
+.about-center img.photo{width:170px;height:170px;border-radius:14px;object-fit:cover;border:2px solid #06b6d4;box-shadow:0 0 34px rgba(6,182,212,.55)}
+.about-center img.osh{width:230px;max-width:80vw;background:#fff;border-radius:12px;padding:8px;margin-top:16px}
+.plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.plan-card{border:1px solid var(--line);border-radius:12px;padding:18px;background:linear-gradient(160deg,rgba(20,80,200,.5),rgba(4,18,54,.85))}
+.plan-card h3{color:var(--yellow);font-size:19px}
+.plan-card ul{margin:12px 0 14px;padding-inline-start:18px;line-height:1.7;font-size:14px}
+.lang-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.lang-card{border:2px solid var(--line);border-radius:14px;padding:22px 14px;background:linear-gradient(160deg,rgba(20,80,200,.55),rgba(4,18,54,.9));color:var(--text);text-align:center}
+.lang-card .big{font-size:26px;font-weight:900;display:block;margin-bottom:6px}
+.lang-card.sel{border-color:var(--yellow);background:linear-gradient(160deg,rgba(255,210,31,.28),rgba(4,18,54,.9));box-shadow:0 0 24px rgba(255,210,31,.35)}
+#drawer-bg{display:none}
+@media(max-width:900px){
+  #hamburger{display:block}
+  #sidebar{position:fixed;top:0;inset-inline-start:0;bottom:0;z-index:60;width:248px;transform:translateX(-105%);transition:transform .28s;overflow-y:auto;background:linear-gradient(180deg,#03103a,#06206e)}
+  [dir=rtl] #sidebar{transform:translateX(105%)}
+  #sidebar.open{transform:none;box-shadow:18px 0 44px rgba(0,0,0,.55)}
+  #drawer-bg{display:none;position:fixed;inset:0;background:rgba(1,5,25,.6);z-index:55}
+  #drawer-bg.show{display:block}
+  #main{padding:16px 12px 36px}
+  .field{grid-template-columns:1fr}
+  .brand-sub{display:none}
+  .top-status{font-size:11.5px;gap:10px}
+  .bar-row{grid-template-columns:96px 1fr 48px}
+  .big-btn{padding:12px 14px;font-size:14.5px}
+}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div id="gate"></div>
+<div id="app">
+  <header id="topbar">
+    <button id="hamburger" aria-label="Menu">☰</button>
+    <div class="brand">
+      <img class="chk" src="/chk-logo.png" alt="CHK">
+      <div>
+        <div class="brand-name">CHK<span class="tick" data-tick></span></div>
+        <div class="brand-sub" id="brand-sub"></div>
+      </div>
+      <img class="osh" src="/osh-logo.png" alt="Online Service Hub">
+    </div>
+    <div class="top-status">
+      <span id="net-status"></span>
+      <span class="lic" id="lic-status"></span>
+    </div>
+  </header>
+  <div id="drawer-bg"></div>
+  <div id="layout">
+    <nav id="sidebar"></nav>
+    <main id="main"></main>
+  </div>
+</div>
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const TICK='<svg viewBox="0 0 24 24" aria-label="Verified"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.1-.5 1.1 3 3 1.1-.5 3.1 2 2.5-2 2.5.5 3.1-3 1.1-1.1 3-3.1-.5-2.5 2-2.5-2-3.1.5-1.1-3-3-1.1.5-3.1-2-2.5 2-2.5-.5-3.1 3-1.1 1.1-3 3.1.5z"/><path fill="#fff" d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"/></svg>';
+$$("[data-tick]").forEach(el=>el.innerHTML=TICK);
+const CHK_NAME='CHK<span class="tick">'+TICK+'</span>';
+const WA_LINK="https://wa.me/923704984676?text="+encodeURIComponent("Hello, I want to purchase a CHK plan. Please share the details.");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+function toast(msg,ms=3400){const t=document.createElement("div");t.className="toast";t.textContent=msg;$("#toast-root").appendChild(t);setTimeout(()=>t.remove(),ms)}
+function fmtMB(b){if(b==null)return"—";return (b/1048576).toFixed(b>104857600?0:1)+" MB"}
+function fmtDate(ts){if(!ts)return t("lifetime");return new Date(ts*1000).toLocaleDateString("en-US",{year:"numeric",month:"short",day:"numeric"})}
+function fmtDT(ts){return new Date(ts*1000).toLocaleString("en-US")}
+
+/* ---------- Language: English (United States) / Urdu / Roman Urdu ---------- */
+const I18N={
+en:{brandSub:"Fast Multi-Platform Downloader | by Hammad Chaudhry | CHK by Online Service Hub",gateMsg:"If you have not purchased a plan, please contact us on WhatsApp. If you have already purchased a plan, please click the Login with Gmail button.",contactWa:"Contact Us on WhatsApp — 03704984676",loginGmail:"Login with Gmail",adminLogin:"Admin Login",adminPassword:"Admin Password",unlock:"Unlock CHK",enterPassword:"Enter Password",password:"Password",wrongTry:"Please try again.",gateNote:"Only a Gmail added by the Admin can run CHK. Your login time, account, and device type are recorded on the server for the Admin. Your password is never recorded.",lockNote:"Enter the password to open CHK.",logout:"Logout",installApp:"Install App",network:"Network",online:"Online",offline:"Offline",checking:"Checking…",license:"License",approved:"Approved",admin:"Admin",member:"Member",run:"Run",profiles:"Profiles",directUrls:"Direct URLs",outputFormat:"Output Format",captions:"Captions",videoEffects:"Video Effects",brandOverlay:"Brand Overlay",clips:"Clips",originalDownload:"Original Download",bulkProfiles:"Bulk Profiles",settings:"Settings",usage:"Usage Dashboard",errors:"Errors",mobileDash:"Mobile Dashboard",about:"About",googleDocs:"Google Docs",plans:"Plans",adminBoard:"Admin Board",
+connectGoogle:"Connect Google",runAll:"Run All Profiles",stop:"Stop",resume:"Resume",freshStart:"Fresh Start",tip:"Tip: Paste any video, photo, or profile link. CHK downloads without a watermark wherever the platform provides it.",testRun:"Test Run — only these profile names (comma separated):",runTest:"Run Test (Selected Only)",ready:"Ready",virtualOffice:"CHK — Virtual Office (Live)",lastRun:"Last Run",noRunYet:"No run yet",officeIdle:"Office idle — press Run",active:"Active",none:"none",tasksToday:"Tasks completed today",download:"Download",batchDownload:"Batch Download",pasteLink:"Paste a video, photo, or profile link",paste:"Paste",preview:"Preview",kind:"Type",video:"Video",audio:"Audio (MP3)",photo:"Photo",thumbnail:"Thumbnail",profilePic:"Profile Picture",original:"Original",quality:"Quality",best:"Original / Best",chooseRes:"Choose Resolution",cancel:"Cancel",pause:"Pause",history:"History",clearHistory:"Clear History",noHistory:"No downloads yet.",addLinks:"Add Links (one per line, unlimited)",downloadAll:"Download All",queue:"Queue",scout:"Scout",audioFix:"Audio Fix",clip:"Clip",captionW:"Caption",brandFx:"Brand/FX",docsW:"Docs",dashboardW:"Dashboard",networkW:"Network",lead:"Hammad Sir (Lead)",
+profileSettings:"Profile Settings (Per-Profile Overrides)",profileSettingsSub:"Separate settings for each profile — everything else uses the global settings.",profileName:"Profile Name",load:"Load",perProfile:"Per-Profile Settings",customSeconds:"Custom Seconds",captionSource:"Caption Source",useGlobal:"Use Global",clipsCount:"Clips Count",saveProfileSettings:"Save Profile Settings",savedOverrides:"Saved Profile Overrides",noOverrides:"No saved overrides yet.",on:"ON",off:"OFF",
+directTitle:"Direct Profile URLs (No Sheet Needed)",directSub:"Paste a profile link and download directly — no Google Sheet or Doc needed.",addNewProfile:"Add New Profile",platform:"Platform",profileUrl:"Profile URL",folderNote:"(the folder will have this name)",addProfile:"Add Profile",importCsv:"Import CSV",exportCsv:"Export CSV",savedDirect:"Saved Direct Profiles",noDirect:"No direct profiles yet — add one above.",downloadProfile:"Download Profile",sendBulk:"Send to Bulk Profiles",delete:"Delete",extractLinks:"Extract Links",linkTools:"Link Tools",pasteTextLinks:"Paste any text or web page link to extract all links",copyLinks:"Copy Links",sendDownload:"Send to Download",
+outputTitle:"Output Format Settings",outputSub:"Global settings — per-profile overrides are in the Profiles tab.",formatOptions:"Format Options",customSecNote:"(only for the Custom Seconds format)",downloadQuality:"Download Quality",concurrent:"Concurrent Downloads",concurrentNote:"(higher = faster, but uses more memory)",sizeMode:"Size Mode",sizeNote:"Balanced = up to 720p | Small = up to 480p | Turbo = best quality | Original = no compression",saveSettings:"Save Settings",saved:"Saved.",mp4Note:"Videos are saved in a widely compatible MP4 format.",
+captionsTitle:"Professional Captions",captionSettings:"Caption Settings",enableCaptions:"Enable Captions (burn platform captions into the video)",platformSubs:"Platform subtitles",autoCaptions:"Auto captions",textColor:"Text Color",outlineColor:"Outline Color",captionPosition:"Caption Position",bottom:"Bottom",top:"Top",middle:"Middle",font:"Font",fontSize:"Font Size",fontNote:"Arial Bold = YouTube/TikTok style",sizeNote2:"px (18–24 recommended)",downloadCaptionsFile:"Download Captions File (.srt/.vtt)",
+effectsTitle:"Video Effects — Color, Crop, Flip, Rotate",colorGrading:"Color Grading",brightness:"Brightness (-1.0–1.0)",contrast:"Contrast (0.0–3.0)",saturation:"Saturation (0.0–3.0)",flip:"Flip",flipH:"Horizontal Flip (Left ↔ Right)",flipV:"Vertical Flip (Top ↕ Bottom)",rotate:"Rotate",rotation:"Rotation",noneOpt:"None",crop:"Crop (pixels)",enableCrop:"Enable Crop",width:"Width",height:"Height",xOffset:"X offset",yOffset:"Y offset",cropTip:"Tip: Width=1080, Height=1920, X=420, Y=0 gives a vertical crop from 1080p.",
+brandTitle:"Brand Overlay Settings",enableBrand:"Enable Brand Overlay",useProfileName:"Use Profile Name as overlay text (recommended)",customText:"Custom Text",brandNote:"With “Use Profile Name” ON, the profile name automatically becomes the watermark on every video.",saveBrand:"Save Brand Settings",position:"Position",bottomRight:"Bottom Right",bottomLeft:"Bottom Left",topRight:"Top Right",topLeft:"Top Left",bottomCenter:"Bottom Center",opacity:"Opacity",logoScale:"Logo Size",customLogo:"Custom Logo (PNG)",chooseLogo:"Choose PNG",clear:"Clear",
+clipsTitle:"Plain Clips — Fast Cutting (No Extra Editing)",clipsSub:"CHK only cuts the video into parts — no caption, hook, color grade, border, or speed effect, so speed stays maximum. Watermark and crop/ratio can also apply.",general:"General",clipsEnabled:"Clips Enabled (Global Default)",clipsPerVideo:"Clips per video",clipMode:"Clip Mode",fixedSecondsMode:"Fixed seconds each",equalParts:"Equal parts",fixedDuration:"Fixed Duration (sec)",outputRatio:"Output Ratio",originalRatio:"Original ratio",deleteOriginal:"Delete the original full video right after making clips",watermark:"Watermark",enableWatermark:"Enable Watermark (default = profile name, or custom logo below)",watermarkText:"Watermark Text",size:"Size",
+originalTitle:"Original Download — Simple and Fastest",originalSub:"With this ON, every profile video is saved exactly as it is (no Clips, Captions, Brand Overlay, or Effects) — only the original video, with the creator watermark removed where the platform allows and full audio, however long the video is, at the best available quality. Super fast.",originalMode:"Original Download Mode ON — for ALL profiles (Clips/Captions/Brand/Effects all skipped)",originalNote:"While this is ON, Brand/Captions/Effects settings are ignored — every download is only the clean original video.",saveOriginal:"Save Original Download Settings",
+bulkTitle:"Bulk Profiles — Everything in One Place",bulkSub:"All profiles in one place. For each profile, choose: Download? Make Clips?",refreshList:"Refresh List",sortAZ:"Sort A–Z",selectAllDl:"Select All (Download)",deselectAllDl:"Deselect All (Download)",selectAllClips:"Select All (Clips)",deselectAllClips:"Deselect All (Clips)",downloadSelected:"Download Selected",profile:"Profile",downloadQ:"Download?",clipsQ:"Clips?",customSkip:"Custom (skip Original)",videoCount:"Video Count (0 = default)",noBulk:"No profiles yet — add a Direct URL or create a Bulk Profile below.",applyClipSettings:"Apply Clip Settings to Selected Profiles",clipCount:"Clip Count",apply:"Apply",bulkNote:"Download OFF = that profile is skipped during Run All. Clips ON/OFF saves the clip count directly. Video Count 0 = the global default (Settings tab) applies.",newBulk:"New Bulk Profile",links:"Links (one per line, unlimited)",dailyCount:"Daily Video Count",saveBulk:"Save Bulk Profile",downloadToday:"Download Today's Videos",remaining:"remaining",doneToday:"done today",total:"total",resetDone:"Reset Done",editLinks:"Edit / Add Links",chooseFolder:"Choose Download Folder",folderChosen:"Folder selected for this device.",autoDaily:"Auto daily download while CHK is open",
+settingsTitle:"General Settings",downloadSettings:"Download Settings",newPerProfile:"New videos per profile",fallbackPerProfile:"Fallback videos per profile",downloadOrder:"Download order (Sheet + Docs)",autoRunTime:"Auto-run time (HH:MM)",sheetId:"Google Sheet ID",docsId:"Google Docs ID",optionalDirect:"(optional — the Direct URLs tab can also be used)",optionalDoc:"(optional — each line in the Doc: Name, Platform, URL)",autoDetectDocs:"Auto-Detect Profile Docs (Drive-wide)",autoDetectNote:"(each named Doc = one profile; only raw video links inside)",scheduled:"Scheduled / Automatic Runs",scheduledSub:"At the time above, CHK runs today's Bulk Profile downloads automatically while CHK stays open on this device.",autoRunWhileOpen:"Automatic run while CHK is open",speedSettings:"Speed Settings",ultraFast:"Ultra Fast Mode (fastest preset + stream copy) — RECOMMENDED",skipDuplicates:"Skip duplicates if already downloaded",askResolution:"Ask resolution before downloading",language:"Language",languageSub:"Choose your language. The complete app changes instantly and your choice is saved on this device.",englishName:"English",englishSub:"United States English",urduName:"اردو",urduSub:"Urdu — right to left",romanName:"Roman Urdu",romanSub:"Urdu in English letters",selected:"Selected",loadSheetLinks:"Load Sheet Links",loadDocLinks:"Load Doc Links",
+usageTitle:"Usage Dashboard",refresh:"Refresh",lifetimeDownloaded:"Lifetime Downloaded",lifetimeFailed:"Lifetime Failed",totalRuns:"Total Runs",thisMonth:"This Month",perProfileHistory:"Per-Profile History (lifetime downloads)",noUsage:"No downloads recorded on this device yet.",last:"last",
+errorsTitle:"Errors — Current / Last Run",errorsSub:"Only failed/error lines are shown here — no need to scroll the full log. Every entry also shows the profile name.",copyAll:"Copy All",diagnostic:"Diagnostic Report",clearErrors:"Clear Errors",noErrors:"No errors yet — everything is running fine.",
+mobileTitle:"Mobile Dashboard",mobileSub:"Open CHK in your phone browser and control everything from anywhere.",mobileSetup:"Mobile Setup",siteLink:"Your CHK Link",copyLink:"Copy Link",copied:"Copied.",installNote:"Install CHK on your home screen for one-tap opening.",howItWorks:"How It Works",mobileStep1:"1. Open your CHK link in the phone browser.",mobileStep2:"2. Tap Install App (or Add to Home Screen).",mobileStep3:"3. Log in with your added Gmail and password.",mobileStep4:"4. Download, pause, resume, and check progress from your phone.",mobileStep5:"5. Your login stays saved on that device; reopening asks only the password.",
+aboutTitle:"About",fastDownloader:"Fast Multi-Platform Downloader",founderOwner:"Founder & Owner of Online Service Hub",owner:"Owner",contact:"Contact",chatWhatsApp:"Chat on WhatsApp",aboutText:"CHK downloads videos, photos, audio, thumbnails, profile pictures, and captions from social platforms — single links, unlimited batch links, Bulk Profiles with daily counts and clips, and Google Docs links, all in one place. No ads, ever.",privacyText:"Privacy: download history and saved profiles stay on your device. Login records (time, account, device type) are kept on the server for the Admin. Passwords are never recorded.",
+docsTitle:"Google Docs",docsSub:"Log in with Google inside CHK to list your Docs and load their links.",loginGoogle:"Login with Google",logoutGoogle:"Logout Google",refreshDocs:"Refresh Docs",yourDocs:"Your Google Docs",noDocs:"No Docs loaded yet. Log in with Google, then tap Refresh Docs.",loadLinks:"Load Links",pasteDocLink:"Or paste a Google Doc / Sheet link",autoDetectBtn:"Auto-Detect Profile Docs",linksFound:"links found",sendBatch:"Send to Batch Download",sendBulkProfile:"Send to Bulk Profile",
+plansTitle:"Plans",plansSub:"Admin only. Plan access is controlled by the Gmail, duration, and Lifetime settings in the Admin Board.",orderWa:"Order on WhatsApp",free:"Free",
+adminTitle:"Admin Board",members:"Members",admins:"Admins",unlimitedMembers:"Unlimited members",addMember:"Add Member Gmail",gmail:"Gmail",days:"Days",lifetime:"Lifetime",plan:"Plan",price:"Price (optional)",note:"Note (optional)",addGmail:"Add Gmail",searchGmail:"Search Gmail",added:"Added",expires:"Expires",status:"Status",activeStatus:"Active",expiredStatus:"Expired",extend:"Extend",remove:"Remove",customDays:"Custom days",convertLifetime:"Make Lifetime",addAdmin:"Add Admin Gmail",adminLimit:"Admin Limit",changeLimit:"Change Limit",mainAdmin:"Main Admin",serverRecords:"Server Records",loadRecords:"Load Server Records",clearRecords:"Clear Server Records",accounts:"Accounts",recentLogins:"Recent Logins",logins:"logins",lastLogin:"Last login",removeAccount:"Remove Account",time:"Time",event:"Event",role:"Role",name:"Name",device:"Device",confirmRemove:"Are you sure you want to remove this?",recordsNote:"Removing deletes only the server login record. It does not delete or block the Google account; logging in again creates a new record.",
+downloading:"Downloading",downloaded:"Downloaded",failed:"Failed",waiting:"Waiting",paused:"Paused",size:"Size",speed:"Speed",timeLeft:"Time left",of:"of",previewLoading:"Loading preview…",enterLink:"Please paste a link first.",enterLinks:"Please add at least one link.",profileNameAsk:"What should the profile name be?",dailyAsk:"How many videos should download daily?",folderFallback:"This browser cannot choose a folder, so files save to Downloads with the profile name first.",dailyDone:"Today's daily count is complete for this profile.",allDone:"All links in this profile are downloaded.",runComplete:"Run complete.",stopped:"Stopped.",resumed:"Resumed.",freshDone:"Fresh start — queue cleared.",selectProfilesFirst:"Select at least one profile first.",googleConnected:"Google connected.",googleNotConfigured:"Gmail login is not configured yet. Please contact us on WhatsApp.",installPrompt:"Use your browser menu: Add to Home Screen / Install App.",updateReady:"A new update is ready. CHK will refresh after the current download.",savedOk:"Saved successfully.",removedOk:"Removed.",addedOk:"Added.",limitNote:"Only a Main Admin can increase the Admin limit.",adminFullNote:"Added Admins get full adminship but cannot change the limit or remove a Main Admin."},
+ur:{},roman:{}};
+</script>
+<script>
+I18N.ur={brandSub:"تیز ملٹی پلیٹ فارم ڈاؤن لوڈر | از حماد چوہدری | CHK بذریعہ آن لائن سروس ہب",gateMsg:"اگر آپ نے پلان نہیں خریدا تو براہ کرم واٹس ایپ پر رابطہ کریں۔ اگر آپ نے پلان خرید لیا ہے تو براہ کرم Login with Gmail بٹن پر کلک کریں۔",contactWa:"واٹس ایپ پر رابطہ کریں — 03704984676",loginGmail:"Gmail سے لاگ ان کریں",adminLogin:"ایڈمن لاگ ان",adminPassword:"ایڈمن پاس ورڈ",unlock:"CHK کھولیں",enterPassword:"پاس ورڈ درج کریں",password:"پاس ورڈ",wrongTry:"براہ کرم دوبارہ کوشش کریں۔",gateNote:"صرف ایڈمن کی شامل کردہ Gmail ہی CHK چلا سکتی ہے۔ آپ کے لاگ ان کا وقت، اکاؤنٹ اور ڈیوائس کی قسم ایڈمن کے لیے سرور پر درج ہوتی ہے۔ آپ کا پاس ورڈ کبھی درج نہیں ہوتا۔",lockNote:"CHK کھولنے کے لیے پاس ورڈ درج کریں۔",logout:"لاگ آؤٹ",installApp:"ایپ انسٹال کریں",network:"نیٹ ورک",online:"آن لائن",offline:"آف لائن",checking:"چیک ہو رہا ہے…",license:"لائسنس",approved:"منظور شدہ",admin:"ایڈمن",member:"ممبر",run:"رن",profiles:"پروفائلز",directUrls:"ڈائریکٹ URLs",outputFormat:"آؤٹ پٹ فارمیٹ",captions:"کیپشنز",videoEffects:"ویڈیو ایفیکٹس",brandOverlay:"برانڈ اوورلے",clips:"کلپس",originalDownload:"اوریجنل ڈاؤن لوڈ",bulkProfiles:"بلک پروفائلز",settings:"سیٹنگز",usage:"استعمال ڈیش بورڈ",errors:"خرابیاں",mobileDash:"موبائل ڈیش بورڈ",about:"تعارف",googleDocs:"گوگل ڈاکس",plans:"پلانز",adminBoard:"ایڈمن بورڈ",
+connectGoogle:"گوگل کنیکٹ کریں",runAll:"تمام پروفائلز چلائیں",stop:"روکیں",resume:"دوبارہ شروع کریں",freshStart:"نئی شروعات",tip:"مشورہ: کوئی بھی ویڈیو، تصویر یا پروفائل لنک پیسٹ کریں۔ جہاں پلیٹ فارم دے، CHK بغیر واٹر مارک کے ڈاؤن لوڈ کرتا ہے۔",testRun:"ٹیسٹ رن — صرف یہ پروفائل نام (کوما سے الگ):",runTest:"ٹیسٹ چلائیں (صرف منتخب)",ready:"تیار",virtualOffice:"CHK — ورچوئل آفس (لائیو)",lastRun:"آخری رن",noRunYet:"ابھی کوئی رن نہیں ہوا",officeIdle:"آفس فارغ ہے — رن دبائیں",active:"فعال",none:"کوئی نہیں",tasksToday:"آج مکمل کام",download:"ڈاؤن لوڈ",batchDownload:"بیچ ڈاؤن لوڈ",pasteLink:"ویڈیو، تصویر یا پروفائل لنک پیسٹ کریں",paste:"پیسٹ",preview:"پیش منظر",kind:"قسم",video:"ویڈیو",audio:"آڈیو (MP3)",photo:"تصویر",thumbnail:"تھمب نیل",profilePic:"پروفائل تصویر",original:"اوریجنل",quality:"معیار",best:"اوریجنل / بہترین",chooseRes:"ریزولوشن منتخب کریں",cancel:"منسوخ",pause:"روکیں (Pause)",history:"ہسٹری",clearHistory:"ہسٹری صاف کریں",noHistory:"ابھی کوئی ڈاؤن لوڈ نہیں۔",addLinks:"لنکس شامل کریں (ایک لائن میں ایک، لامحدود)",downloadAll:"سب ڈاؤن لوڈ کریں",queue:"قطار",scout:"اسکاؤٹ",audioFix:"آڈیو فکس",clip:"کلپ",captionW:"کیپشن",brandFx:"برانڈ/FX",docsW:"ڈاکس",dashboardW:"ڈیش بورڈ",networkW:"نیٹ ورک",lead:"حماد سر (لیڈ)",
+profileSettings:"پروفائل سیٹنگز (ہر پروفائل کی الگ سیٹنگ)",profileSettingsSub:"ہر پروفائل کی الگ سیٹنگ — باقی سب عالمی سیٹنگ استعمال کرتی ہیں۔",profileName:"پروفائل نام",load:"لوڈ کریں",perProfile:"ہر پروفائل کی سیٹنگ",customSeconds:"کسٹم سیکنڈز",captionSource:"کیپشن ذریعہ",useGlobal:"عالمی استعمال کریں",clipsCount:"کلپس تعداد",saveProfileSettings:"پروفائل سیٹنگ محفوظ کریں",savedOverrides:"محفوظ پروفائل سیٹنگز",noOverrides:"ابھی کوئی محفوظ سیٹنگ نہیں۔",on:"آن",off:"آف",
+directTitle:"ڈائریکٹ پروفائل URLs (شیٹ کے بغیر)",directSub:"پروفائل لنک پیسٹ کریں اور سیدھا ڈاؤن لوڈ کریں — گوگل شیٹ یا ڈاک کی ضرورت نہیں۔",addNewProfile:"نیا پروفائل شامل کریں",platform:"پلیٹ فارم",profileUrl:"پروفائل URL",folderNote:"(فولڈر کا نام بھی یہی ہوگا)",addProfile:"پروفائل شامل کریں",importCsv:"CSV درآمد کریں",exportCsv:"CSV برآمد کریں",savedDirect:"محفوظ ڈائریکٹ پروفائلز",noDirect:"ابھی کوئی ڈائریکٹ پروفائل نہیں — اوپر سے شامل کریں۔",downloadProfile:"پروفائل ڈاؤن لوڈ کریں",sendBulk:"بلک پروفائلز میں بھیجیں",delete:"حذف کریں",extractLinks:"لنکس نکالیں",linkTools:"لنک ٹولز",pasteTextLinks:"تمام لنکس نکالنے کے لیے کوئی متن یا ویب پیج لنک پیسٹ کریں",copyLinks:"لنکس کاپی کریں",sendDownload:"ڈاؤن لوڈ میں بھیجیں",
+outputTitle:"آؤٹ پٹ فارمیٹ سیٹنگز",outputSub:"عالمی سیٹنگز — ہر پروفائل کی الگ سیٹنگ پروفائلز ٹیب میں ہے۔",formatOptions:"فارمیٹ اختیارات",customSecNote:"(صرف کسٹم سیکنڈز فارمیٹ کے لیے)",downloadQuality:"ڈاؤن لوڈ معیار",concurrent:"ایک ساتھ ڈاؤن لوڈز",concurrentNote:"(زیادہ = تیز، مگر میموری زیادہ استعمال ہوگی)",sizeMode:"سائز موڈ",sizeNote:"Balanced = 720p تک | Small = 480p تک | Turbo = بہترین معیار | Original = بغیر کمپریشن",saveSettings:"سیٹنگز محفوظ کریں",saved:"محفوظ ہو گیا۔",mp4Note:"ویڈیوز وسیع مطابقت والے MP4 فارمیٹ میں محفوظ ہوتی ہیں۔",
+captionsTitle:"پروفیشنل کیپشنز",captionSettings:"کیپشن سیٹنگز",enableCaptions:"کیپشنز آن کریں (پلیٹ فارم کیپشن ویڈیو میں شامل کریں)",platformSubs:"پلیٹ فارم سب ٹائٹلز",autoCaptions:"آٹو کیپشنز",textColor:"متن کا رنگ",outlineColor:"آؤٹ لائن رنگ",captionPosition:"کیپشن جگہ",bottom:"نیچے",top:"اوپر",middle:"درمیان",font:"فونٹ",fontSize:"فونٹ سائز",fontNote:"Arial Bold = یوٹیوب/ٹک ٹاک انداز",sizeNote2:"px (18–24 تجویز کردہ)",downloadCaptionsFile:"کیپشن فائل ڈاؤن لوڈ کریں (.srt/.vtt)",
+effectsTitle:"ویڈیو ایفیکٹس — رنگ، کراپ، فلپ، روٹیٹ",colorGrading:"رنگ گریڈنگ",brightness:"روشنی (-1.0–1.0)",contrast:"کنٹراسٹ (0.0–3.0)",saturation:"سیچوریشن (0.0–3.0)",flip:"فلپ",flipH:"افقی فلپ (بائیں ↔ دائیں)",flipV:"عمودی فلپ (اوپر ↕ نیچے)",rotate:"روٹیٹ",rotation:"روٹیشن",noneOpt:"کوئی نہیں",crop:"کراپ (پکسلز)",enableCrop:"کراپ آن کریں",width:"چوڑائی",height:"اونچائی",xOffset:"X آفسیٹ",yOffset:"Y آفسیٹ",cropTip:"مشورہ: چوڑائی=1080، اونچائی=1920، X=420، Y=0 سے 1080p سے عمودی کراپ بنتا ہے۔",
+brandTitle:"برانڈ اوورلے سیٹنگز",enableBrand:"برانڈ اوورلے آن کریں",useProfileName:"پروفائل نام اوورلے متن کے طور پر استعمال کریں (تجویز کردہ)",customText:"کسٹم متن",brandNote:"“پروفائل نام استعمال کریں” آن ہو تو پروفائل نام خود بخود ہر ویڈیو میں واٹر مارک بن جاتا ہے۔",saveBrand:"برانڈ سیٹنگ محفوظ کریں",position:"جگہ",bottomRight:"نیچے دائیں",bottomLeft:"نیچے بائیں",topRight:"اوپر دائیں",topLeft:"اوپر بائیں",bottomCenter:"نیچے درمیان",opacity:"شفافیت",logoScale:"لوگو سائز",customLogo:"کسٹم لوگو (PNG)",chooseLogo:"PNG منتخب کریں",clear:"صاف کریں",
+clipsTitle:"سادہ کلپس — تیز کٹنگ (کوئی اضافی ایڈیٹنگ نہیں)",clipsSub:"CHK صرف ویڈیو کو حصوں میں کاٹتا ہے — کوئی کیپشن، ہک، رنگ گریڈ، بارڈر یا اسپیڈ ایفیکٹ نہیں، تاکہ رفتار زیادہ سے زیادہ رہے۔ واٹر مارک اور کراپ/تناسب بھی لگ سکتا ہے۔",general:"عمومی",clipsEnabled:"کلپس آن (عالمی ڈیفالٹ)",clipsPerVideo:"ہر ویڈیو کے کلپس",clipMode:"کلپ موڈ",fixedSecondsMode:"مقررہ سیکنڈز ہر کلپ",equalParts:"برابر حصے",fixedDuration:"مقررہ دورانیہ (سیکنڈ)",outputRatio:"آؤٹ پٹ تناسب",originalRatio:"اوریجنل تناسب",deleteOriginal:"کلپس بننے کے فوراً بعد اوریجنل مکمل ویڈیو حذف کر دیں",watermark:"واٹر مارک",enableWatermark:"واٹر مارک آن کریں (ڈیفالٹ = پروفائل نام، یا نیچے کسٹم لوگو)",watermarkText:"واٹر مارک متن",size:"سائز",
+originalTitle:"اوریجنل ڈاؤن لوڈ — سادہ اور تیز ترین",originalSub:"یہ آن ہو تو ہر پروفائل ویڈیو بالکل ویسے ہی محفوظ ہوتی ہے (کوئی کلپس، کیپشنز، برانڈ اوورلے یا ایفیکٹس نہیں) — صرف اوریجنل ویڈیو، جہاں پلیٹ فارم اجازت دے تخلیق کار واٹر مارک ہٹا کر، مکمل آڈیو کے ساتھ، ویڈیو جتنی بھی لمبی ہو، بہترین دستیاب معیار میں۔ بہت تیز۔",originalMode:"اوریجنل ڈاؤن لوڈ موڈ آن — تمام پروفائلز کے لیے (کلپس/کیپشنز/برانڈ/ایفیکٹس سب چھوڑے جائیں گے)",originalNote:"یہ آن رہتے ہوئے برانڈ/کیپشنز/ایفیکٹس سیٹنگز نظر انداز ہوتی ہیں — ہر ڈاؤن لوڈ صرف صاف اوریجنل ویڈیو ہوتا ہے۔",saveOriginal:"اوریجنل ڈاؤن لوڈ سیٹنگ محفوظ کریں",
+bulkTitle:"بلک پروفائلز — سب ایک جگہ",bulkSub:"تمام پروفائلز ایک جگہ۔ ہر پروفائل کے لیے منتخب کریں: ڈاؤن لوڈ؟ کلپس بنائیں؟",refreshList:"فہرست تازہ کریں",sortAZ:"A–Z ترتیب",selectAllDl:"سب منتخب کریں (ڈاؤن لوڈ)",deselectAllDl:"سب غیر منتخب کریں (ڈاؤن لوڈ)",selectAllClips:"سب منتخب کریں (کلپس)",deselectAllClips:"سب غیر منتخب کریں (کلپس)",downloadSelected:"منتخب ڈاؤن لوڈ کریں",profile:"پروفائل",downloadQ:"ڈاؤن لوڈ؟",clipsQ:"کلپس؟",customSkip:"کسٹم (اوریجنل چھوڑیں)",videoCount:"ویڈیو تعداد (0 = ڈیفالٹ)",noBulk:"ابھی کوئی پروفائل نہیں — ڈائریکٹ URL شامل کریں یا نیچے بلک پروفائل بنائیں۔",applyClipSettings:"منتخب پروفائلز پر کلپ سیٹنگ لگائیں",clipCount:"کلپ تعداد",apply:"لگائیں",bulkNote:"ڈاؤن لوڈ آف = وہ پروفائل رن آل کے وقت چھوڑ دیا جائے گا۔ کلپس آن/آف کلپ تعداد سیدھا محفوظ کرتا ہے۔ ویڈیو تعداد 0 = عالمی ڈیفالٹ (سیٹنگز ٹیب) لاگو ہوگا۔",newBulk:"نیا بلک پروفائل",links:"لنکس (ایک لائن میں ایک، لامحدود)",dailyCount:"روزانہ ویڈیو تعداد",saveBulk:"بلک پروفائل محفوظ کریں",downloadToday:"آج کی ویڈیوز ڈاؤن لوڈ کریں",remaining:"باقی",doneToday:"آج مکمل",total:"کل",resetDone:"مکمل ری سیٹ کریں",editLinks:"لنکس تبدیل / شامل کریں",chooseFolder:"ڈاؤن لوڈ فولڈر منتخب کریں",folderChosen:"اس ڈیوائس کے لیے فولڈر منتخب ہے۔",autoDaily:"CHK کھلا رہتے ہوئے خودکار روزانہ ڈاؤن لوڈ",
+settingsTitle:"عمومی سیٹنگز",downloadSettings:"ڈاؤن لوڈ سیٹنگز",newPerProfile:"ہر پروفائل نئی ویڈیوز",fallbackPerProfile:"ہر پروفائل فال بیک ویڈیوز",downloadOrder:"ڈاؤن لوڈ ترتیب (شیٹ + ڈاکس)",autoRunTime:"خودکار رن وقت (HH:MM)",sheetId:"گوگل شیٹ ID",docsId:"گوگل ڈاکس ID",optionalDirect:"(اختیاری — ڈائریکٹ URLs ٹیب بھی استعمال ہو سکتا ہے)",optionalDoc:"(اختیاری — ڈاک میں ہر لائن: نام، پلیٹ فارم، URL)",autoDetectDocs:"پروفائل ڈاکس خودکار تلاش (پورے ڈرائیو میں)",autoDetectNote:"(ہر نام والا ڈاک = ایک پروفائل؛ اندر صرف خام ویڈیو لنکس)",scheduled:"شیڈول / خودکار رن",scheduledSub:"اوپر والے وقت پر، CHK اس ڈیوائس پر کھلا رہتے ہوئے آج کے بلک پروفائل ڈاؤن لوڈ خودکار چلاتا ہے۔",autoRunWhileOpen:"CHK کھلا رہتے ہوئے خودکار رن",speedSettings:"رفتار سیٹنگز",ultraFast:"الٹرا فاسٹ موڈ (تیز ترین پری سیٹ + اسٹریم کاپی) — تجویز کردہ",skipDuplicates:"اگر پہلے سے ڈاؤن لوڈ ہو تو نقل چھوڑ دیں",askResolution:"ڈاؤن لوڈ سے پہلے ریزولوشن پوچھیں",language:"زبان",languageSub:"اپنی زبان منتخب کریں۔ مکمل ایپ فوراً بدل جاتی ہے اور آپ کی پسند اس ڈیوائس پر محفوظ رہتی ہے۔",englishName:"English",englishSub:"United States English",urduName:"اردو",urduSub:"اردو — دائیں سے بائیں",romanName:"Roman Urdu",romanSub:"انگریزی حروف میں اردو",selected:"منتخب",loadSheetLinks:"شیٹ لنکس لوڈ کریں",loadDocLinks:"ڈاک لنکس لوڈ کریں",
+usageTitle:"استعمال ڈیش بورڈ",refresh:"تازہ کریں",lifetimeDownloaded:"کل ڈاؤن لوڈ شدہ",lifetimeFailed:"کل ناکام",totalRuns:"کل رن",thisMonth:"اس مہینے",perProfileHistory:"ہر پروفائل ہسٹری (کل ڈاؤن لوڈز)",noUsage:"اس ڈیوائس پر ابھی کوئی ڈاؤن لوڈ درج نہیں۔",last:"آخری",
+errorsTitle:"خرابیاں — موجودہ / آخری رن",errorsSub:"یہاں صرف ناکام/خرابی والی لائنیں دکھتی ہیں — پورا لاگ اسکرول کرنے کی ضرورت نہیں۔ ہر اندراج کے ساتھ پروفائل نام بھی ہے۔",copyAll:"سب کاپی کریں",diagnostic:"تشخیصی رپورٹ",clearErrors:"خرابیاں صاف کریں",noErrors:"ابھی کوئی خرابی نہیں — سب ٹھیک چل رہا ہے۔",
+mobileTitle:"موبائل ڈیش بورڈ",mobileSub:"اپنے فون براؤزر میں CHK کھولیں اور کہیں سے بھی سب کنٹرول کریں۔",mobileSetup:"موبائل سیٹ اپ",siteLink:"آپ کا CHK لنک",copyLink:"لنک کاپی کریں",copied:"کاپی ہو گیا۔",installNote:"ایک ٹیپ سے کھولنے کے لیے CHK اپنی ہوم اسکرین پر انسٹال کریں۔",howItWorks:"یہ کیسے کام کرتا ہے",mobileStep1:"1۔ فون براؤزر میں اپنا CHK لنک کھولیں۔",mobileStep2:"2۔ ایپ انسٹال کریں پر ٹیپ کریں (یا ہوم اسکرین میں شامل کریں)۔",mobileStep3:"3۔ اپنی شامل کردہ Gmail اور پاس ورڈ سے لاگ ان کریں۔",mobileStep4:"4۔ اپنے فون سے ڈاؤن لوڈ، روکیں، دوبارہ شروع کریں اور پیش رفت دیکھیں۔",mobileStep5:"5۔ آپ کا لاگ ان اس ڈیوائس پر محفوظ رہتا ہے؛ دوبارہ کھولنے پر صرف پاس ورڈ پوچھا جاتا ہے۔",
+aboutTitle:"تعارف",fastDownloader:"تیز ملٹی پلیٹ فارم ڈاؤن لوڈر",founderOwner:"آن لائن سروس ہب کے بانی و مالک",owner:"مالک",contact:"رابطہ",chatWhatsApp:"واٹس ایپ پر چیٹ کریں",aboutText:"CHK سوشل پلیٹ فارمز سے ویڈیوز، تصاویر، آڈیو، تھمب نیلز، پروفائل تصاویر اور کیپشنز ڈاؤن لوڈ کرتا ہے — ایک لنک، لامحدود بیچ لنکس، روزانہ تعداد اور کلپس کے ساتھ بلک پروفائلز، اور گوگل ڈاکس لنکس، سب ایک جگہ۔ کوئی اشتہار نہیں، کبھی نہیں۔",privacyText:"رازداری: ڈاؤن لوڈ ہسٹری اور محفوظ پروفائلز آپ کی ڈیوائس پر رہتے ہیں۔ لاگ ان ریکارڈ (وقت، اکاؤنٹ، ڈیوائس قسم) ایڈمن کے لیے سرور پر رکھے جاتے ہیں۔ پاس ورڈ کبھی درج نہیں ہوتے۔",
+docsTitle:"گوگل ڈاکس",docsSub:"اپنے ڈاکس کی فہرست اور لنکس لوڈ کرنے کے لیے CHK کے اندر گوگل سے لاگ ان کریں۔",loginGoogle:"گوگل سے لاگ ان کریں",logoutGoogle:"گوگل لاگ آؤٹ",refreshDocs:"ڈاکس تازہ کریں",yourDocs:"آپ کے گوگل ڈاکس",noDocs:"ابھی کوئی ڈاک لوڈ نہیں۔ گوگل سے لاگ ان کریں، پھر ڈاکس تازہ کریں دبائیں۔",loadLinks:"لنکس لوڈ کریں",pasteDocLink:"یا گوگل ڈاک / شیٹ لنک پیسٹ کریں",autoDetectBtn:"پروفائل ڈاکس خودکار تلاش کریں",linksFound:"لنکس ملے",sendBatch:"بیچ ڈاؤن لوڈ میں بھیجیں",sendBulkProfile:"بلک پروفائل میں بھیجیں",
+plansTitle:"پلانز",plansSub:"صرف ایڈمن۔ پلان رسائی ایڈمن بورڈ میں Gmail، مدت اور لائف ٹائم سیٹنگ سے کنٹرول ہوتی ہے۔",orderWa:"واٹس ایپ پر آرڈر کریں",free:"مفت",
+adminTitle:"ایڈمن بورڈ",members:"ممبرز",admins:"ایڈمنز",unlimitedMembers:"لامحدود ممبرز",addMember:"ممبر Gmail شامل کریں",gmail:"Gmail",days:"دن",lifetime:"لائف ٹائم",plan:"پلان",price:"قیمت (اختیاری)",note:"نوٹ (اختیاری)",addGmail:"Gmail شامل کریں",searchGmail:"Gmail تلاش کریں",added:"شامل تاریخ",expires:"ختم تاریخ",status:"حالت",activeStatus:"فعال",expiredStatus:"ختم شدہ",extend:"بڑھائیں",remove:"ہٹائیں",customDays:"کسٹم دن",convertLifetime:"لائف ٹائم کریں",addAdmin:"ایڈمن Gmail شامل کریں",adminLimit:"ایڈمن حد",changeLimit:"حد بدلیں",mainAdmin:"مین ایڈمن",serverRecords:"سرور ریکارڈز",loadRecords:"سرور ریکارڈز لوڈ کریں",clearRecords:"سرور ریکارڈز صاف کریں",accounts:"اکاؤنٹس",recentLogins:"حالیہ لاگ انز",logins:"لاگ انز",lastLogin:"آخری لاگ ان",removeAccount:"اکاؤنٹ ہٹائیں",time:"وقت",event:"واقعہ",role:"کردار",name:"نام",device:"ڈیوائس",confirmRemove:"کیا آپ واقعی اسے ہٹانا چاہتے ہیں؟",recordsNote:"ہٹانے سے صرف سرور لاگ ان ریکارڈ حذف ہوتا ہے۔ یہ گوگل اکاؤنٹ حذف یا بلاک نہیں کرتا؛ دوبارہ لاگ ان سے نیا ریکارڈ بن جاتا ہے۔",
+downloading:"ڈاؤن لوڈ ہو رہا ہے",downloaded:"ڈاؤن لوڈ شدہ",failed:"ناکام",waiting:"انتظار",paused:"رکا ہوا",size:"سائز",speed:"رفتار",timeLeft:"باقی وقت",of:"میں سے",previewLoading:"پیش منظر لوڈ ہو رہا ہے…",enterLink:"براہ کرم پہلے لنک پیسٹ کریں۔",enterLinks:"براہ کرم کم از کم ایک لنک شامل کریں۔",profileNameAsk:"پروفائل کا نام کیا رکھیں؟",dailyAsk:"روزانہ کتنی ویڈیوز ڈاؤن لوڈ ہوں؟",folderFallback:"یہ براؤزر فولڈر منتخب نہیں کر سکتا، اس لیے فائلیں پروفائل نام کے ساتھ ڈاؤن لوڈز میں محفوظ ہوں گی۔",dailyDone:"اس پروفائل کی آج کی روزانہ تعداد مکمل ہے۔",allDone:"اس پروفائل کے تمام لنکس ڈاؤن لوڈ ہو چکے ہیں۔",runComplete:"رن مکمل۔",stopped:"روک دیا گیا۔",resumed:"دوبارہ شروع ہو گیا۔",freshDone:"نئی شروعات — قطار صاف ہو گئی۔",selectProfilesFirst:"پہلے کم از کم ایک پروفائل منتخب کریں۔",googleConnected:"گوگل کنیکٹ ہو گیا۔",googleNotConfigured:"Gmail لاگ ان ابھی ترتیب نہیں دیا گیا۔ براہ کرم واٹس ایپ پر رابطہ کریں۔",installPrompt:"اپنے براؤزر مینو استعمال کریں: ہوم اسکرین میں شامل کریں / ایپ انسٹال کریں۔",updateReady:"نئی اپڈیٹ تیار ہے۔ موجودہ ڈاؤن لوڈ کے بعد CHK تازہ ہو جائے گا۔",savedOk:"کامیابی سے محفوظ ہو گیا۔",removedOk:"ہٹا دیا گیا۔",addedOk:"شامل ہو گیا۔",limitNote:"صرف مین ایڈمن ایڈمن حد بڑھا سکتا ہے۔",adminFullNote:"شامل ایڈمنز کو مکمل ایڈمن شپ ملتی ہے مگر وہ حد نہیں بدل سکتے اور مین ایڈمن نہیں ہٹا سکتے۔"};
+</script>
+<script>
+I18N.roman={brandSub:"Fast Multi-Platform Downloader | by Hammad Chaudhry | CHK by Online Service Hub",gateMsg:"Agar aap ne plan nahi khareeda to barah-e-karam WhatsApp par rabta karain. Agar aap ne plan khareed liya hai to barah-e-karam Login with Gmail button par click karain.",contactWa:"WhatsApp par rabta karain — 03704984676",loginGmail:"Gmail se login karain",adminLogin:"Admin Login",adminPassword:"Admin Password",unlock:"CHK kholain",enterPassword:"Password darj karain",password:"Password",wrongTry:"Barah-e-karam dobara koshish karain.",gateNote:"Sirf Admin ki add ki hui Gmail hi CHK chala sakti hai. Aap ke login ka waqt, account aur device ki qism Admin ke liye server par darj hoti hai. Aap ka password kabhi darj nahi hota.",lockNote:"CHK kholnay ke liye password darj karain.",logout:"Logout",installApp:"App Install karain",network:"Network",online:"Online",offline:"Offline",checking:"Check ho raha hai…",license:"License",approved:"Manzoor shuda",admin:"Admin",member:"Member",run:"Run",profiles:"Profiles",directUrls:"Direct URLs",outputFormat:"Output Format",captions:"Captions",videoEffects:"Video Effects",brandOverlay:"Brand Overlay",clips:"Clips",originalDownload:"Original Download",bulkProfiles:"Bulk Profiles",settings:"Settings",usage:"Usage Dashboard",errors:"Ghaltiyan",mobileDash:"Mobile Dashboard",about:"Taaruf",googleDocs:"Google Docs",plans:"Plans",adminBoard:"Admin Board",
+connectGoogle:"Google Connect karain",runAll:"Tamam Profiles Chalain",stop:"Rokain",resume:"Dobara Shuru karain",freshStart:"Nayi Shuruaat",tip:"Mashwara: Koi bhi video, tasveer ya profile link paste karain. Jahan platform de, CHK baghair watermark ke download karta hai.",testRun:"Test Run — sirf ye profile naam (comma se alag):",runTest:"Test Chalain (Sirf Muntakhib)",ready:"Tayyar",virtualOffice:"CHK — Virtual Office (Live)",lastRun:"Aakhri Run",noRunYet:"Abhi koi run nahi hua",officeIdle:"Office farigh hai — Run dabain",active:"Faal",none:"koi nahi",tasksToday:"Aaj mukammal kaam",download:"Download",batchDownload:"Batch Download",pasteLink:"Video, tasveer ya profile link paste karain",paste:"Paste",preview:"Pesh Manzar",kind:"Qism",video:"Video",audio:"Audio (MP3)",photo:"Tasveer",thumbnail:"Thumbnail",profilePic:"Profile Tasveer",original:"Original",quality:"Mayar",best:"Original / Behtareen",chooseRes:"Resolution muntakhib karain",cancel:"Mansookh",pause:"Rokain (Pause)",history:"History",clearHistory:"History Saaf karain",noHistory:"Abhi koi download nahi.",addLinks:"Links shamil karain (aik line mein aik, lamahdood)",downloadAll:"Sab Download karain",queue:"Qataar",scout:"Scout",audioFix:"Audio Fix",clip:"Clip",captionW:"Caption",brandFx:"Brand/FX",docsW:"Docs",dashboardW:"Dashboard",networkW:"Network",lead:"Hammad Sir (Lead)",
+profileSettings:"Profile Settings (Har Profile ki Alag Setting)",profileSettingsSub:"Har profile ki alag setting — baqi sab global settings istemal karti hain.",profileName:"Profile Naam",load:"Load karain",perProfile:"Har Profile ki Setting",customSeconds:"Custom Seconds",captionSource:"Caption Zariya",useGlobal:"Global istemal karain",clipsCount:"Clips Tadaad",saveProfileSettings:"Profile Setting Mehfooz karain",savedOverrides:"Mehfooz Profile Settings",noOverrides:"Abhi koi mehfooz setting nahi.",on:"ON",off:"OFF",
+directTitle:"Direct Profile URLs (Sheet ke Baghair)",directSub:"Profile link paste karain aur seedha download karain — Google Sheet ya Doc ki zaroorat nahi.",addNewProfile:"Naya Profile Shamil karain",platform:"Platform",profileUrl:"Profile URL",folderNote:"(folder ka naam bhi yehi hoga)",addProfile:"Profile Shamil karain",importCsv:"CSV Daraamad karain",exportCsv:"CSV Baraamad karain",savedDirect:"Mehfooz Direct Profiles",noDirect:"Abhi koi direct profile nahi — oopar se shamil karain.",downloadProfile:"Profile Download karain",sendBulk:"Bulk Profiles mein Bhejain",delete:"Hazf karain",extractLinks:"Links Nikalain",linkTools:"Link Tools",pasteTextLinks:"Tamam links nikalnay ke liye koi matan ya web page link paste karain",copyLinks:"Links Copy karain",sendDownload:"Download mein Bhejain",
+outputTitle:"Output Format Settings",outputSub:"Global settings — har profile ki alag setting Profiles tab mein hai.",formatOptions:"Format Ikhtiyarat",customSecNote:"(sirf Custom Seconds format ke liye)",downloadQuality:"Download Mayar",concurrent:"Aik Saath Downloads",concurrentNote:"(zyada = tez, magar memory zyada istemal hogi)",sizeMode:"Size Mode",sizeNote:"Balanced = 720p tak | Small = 480p tak | Turbo = behtareen mayar | Original = baghair compression",saveSettings:"Settings Mehfooz karain",saved:"Mehfooz ho gaya.",mp4Note:"Videos wasee mutabiqat walay MP4 format mein mehfooz hoti hain.",
+captionsTitle:"Professional Captions",captionSettings:"Caption Settings",enableCaptions:"Captions ON karain (platform caption video mein shamil karain)",platformSubs:"Platform subtitles",autoCaptions:"Auto captions",textColor:"Matan ka Rang",outlineColor:"Outline Rang",captionPosition:"Caption Jagah",bottom:"Neechay",top:"Oopar",middle:"Darmiyan",font:"Font",fontSize:"Font Size",fontNote:"Arial Bold = YouTube/TikTok andaz",sizeNote2:"px (18–24 tajweez karda)",downloadCaptionsFile:"Caption File Download karain (.srt/.vtt)",
+effectsTitle:"Video Effects — Rang, Crop, Flip, Rotate",colorGrading:"Rang Grading",brightness:"Roshni (-1.0–1.0)",contrast:"Contrast (0.0–3.0)",saturation:"Saturation (0.0–3.0)",flip:"Flip",flipH:"Ufqi Flip (Bayen ↔ Dayen)",flipV:"Amudi Flip (Oopar ↕ Neechay)",rotate:"Rotate",rotation:"Rotation",noneOpt:"Koi nahi",crop:"Crop (pixels)",enableCrop:"Crop ON karain",width:"Chaurai",height:"Unchai",xOffset:"X offset",yOffset:"Y offset",cropTip:"Mashwara: Chaurai=1080, Unchai=1920, X=420, Y=0 se 1080p se amudi crop banta hai.",
+brandTitle:"Brand Overlay Settings",enableBrand:"Brand Overlay ON karain",useProfileName:"Profile naam overlay matan ke tor par istemal karain (tajweez karda)",customText:"Custom Matan",brandNote:"“Profile naam istemal karain” ON ho to profile naam khud bakhud har video mein watermark ban jata hai.",saveBrand:"Brand Setting Mehfooz karain",position:"Jagah",bottomRight:"Neechay Dayen",bottomLeft:"Neechay Bayen",topRight:"Oopar Dayen",topLeft:"Oopar Bayen",bottomCenter:"Neechay Darmiyan",opacity:"Shafafiyat",logoScale:"Logo Size",customLogo:"Custom Logo (PNG)",chooseLogo:"PNG muntakhib karain",clear:"Saaf karain",
+clipsTitle:"Saada Clips — Tez Cutting (Koi Izafi Editing Nahi)",clipsSub:"CHK sirf video ko hisson mein kaatta hai — koi caption, hook, rang grade, border ya speed effect nahi, taake raftaar zyada se zyada rahay. Watermark aur crop/ratio bhi lag sakta hai.",general:"Aam",clipsEnabled:"Clips ON (Global Default)",clipsPerVideo:"Har video ke clips",clipMode:"Clip Mode",fixedSecondsMode:"Muqarrar seconds har clip",equalParts:"Barabar hissay",fixedDuration:"Muqarrar doraniya (second)",outputRatio:"Output Ratio",originalRatio:"Original ratio",deleteOriginal:"Clips bannay ke foran baad original mukammal video hazf kar dain",watermark:"Watermark",enableWatermark:"Watermark ON karain (default = profile naam, ya neechay custom logo)",watermarkText:"Watermark Matan",size:"Size",
+originalTitle:"Original Download — Saada aur Tez Tareen",originalSub:"Ye ON ho to har profile video bilkul waisay hi mehfooz hoti hai (koi Clips, Captions, Brand Overlay ya Effects nahi) — sirf original video, jahan platform ijazat de takhleeq kar watermark hata kar, mukammal audio ke saath, video jitni bhi lambi ho, behtareen dastiyab mayar mein. Bohat tez.",originalMode:"Original Download Mode ON — tamam profiles ke liye (Clips/Captions/Brand/Effects sab choray jayengay)",originalNote:"Ye ON rehtay huay Brand/Captions/Effects settings nazar andaz hoti hain — har download sirf saaf original video hota hai.",saveOriginal:"Original Download Setting Mehfooz karain",
+bulkTitle:"Bulk Profiles — Sab Aik Jagah",bulkSub:"Tamam profiles aik jagah. Har profile ke liye muntakhib karain: Download? Clips banain?",refreshList:"Fehrist Taza karain",sortAZ:"A–Z Tarteeb",selectAllDl:"Sab Muntakhib karain (Download)",deselectAllDl:"Sab Ghair Muntakhib karain (Download)",selectAllClips:"Sab Muntakhib karain (Clips)",deselectAllClips:"Sab Ghair Muntakhib karain (Clips)",downloadSelected:"Muntakhib Download karain",profile:"Profile",downloadQ:"Download?",clipsQ:"Clips?",customSkip:"Custom (Original chorain)",videoCount:"Video Tadaad (0 = default)",noBulk:"Abhi koi profile nahi — Direct URL shamil karain ya neechay Bulk Profile banain.",applyClipSettings:"Muntakhib Profiles par Clip Setting Lagain",clipCount:"Clip Tadaad",apply:"Lagain",bulkNote:"Download OFF = woh profile Run All ke waqt chor diya jayega. Clips ON/OFF clip tadaad seedha mehfooz karta hai. Video Tadaad 0 = global default (Settings tab) laagu hoga.",newBulk:"Naya Bulk Profile",links:"Links (aik line mein aik, lamahdood)",dailyCount:"Rozana Video Tadaad",saveBulk:"Bulk Profile Mehfooz karain",downloadToday:"Aaj ki Videos Download karain",remaining:"baqi",doneToday:"aaj mukammal",total:"kul",resetDone:"Mukammal Reset karain",editLinks:"Links Tabdeel / Shamil karain",chooseFolder:"Download Folder Muntakhib karain",folderChosen:"Is device ke liye folder muntakhib hai.",autoDaily:"CHK khula rehtay huay khudkar rozana download",
+settingsTitle:"Aam Settings",downloadSettings:"Download Settings",newPerProfile:"Har profile nayi videos",fallbackPerProfile:"Har profile fallback videos",downloadOrder:"Download tarteeb (Sheet + Docs)",autoRunTime:"Khudkar run waqt (HH:MM)",sheetId:"Google Sheet ID",docsId:"Google Docs ID",optionalDirect:"(ikhtiyari — Direct URLs tab bhi istemal ho sakta hai)",optionalDoc:"(ikhtiyari — Doc mein har line: Naam, Platform, URL)",autoDetectDocs:"Profile Docs khudkar talaash (pooray Drive mein)",autoDetectNote:"(har naam wala Doc = aik profile; andar sirf khaam video links)",scheduled:"Schedule / Khudkar Run",scheduledSub:"Oopar walay waqt par, CHK is device par khula rehtay huay aaj ke Bulk Profile downloads khudkar chalata hai.",autoRunWhileOpen:"CHK khula rehtay huay khudkar run",speedSettings:"Raftaar Settings",ultraFast:"Ultra Fast Mode (tez tareen preset + stream copy) — TAJWEEZ KARDA",skipDuplicates:"Agar pehlay se download ho to naqal chor dain",askResolution:"Download se pehlay resolution poochain",language:"Zuban",languageSub:"Apni zuban muntakhib karain. Mukammal app foran badal jati hai aur aap ki pasand is device par mehfooz rehti hai.",englishName:"English",englishSub:"United States English",urduName:"اردو",urduSub:"Urdu — dayen se bayen",romanName:"Roman Urdu",romanSub:"Angrezi haroof mein Urdu",selected:"Muntakhib",loadSheetLinks:"Sheet Links Load karain",loadDocLinks:"Doc Links Load karain",
+usageTitle:"Usage Dashboard",refresh:"Taza karain",lifetimeDownloaded:"Kul Download Shuda",lifetimeFailed:"Kul Nakaam",totalRuns:"Kul Run",thisMonth:"Is Maheenay",perProfileHistory:"Har Profile History (kul downloads)",noUsage:"Is device par abhi koi download darj nahi.",last:"aakhri",
+errorsTitle:"Ghaltiyan — Mojooda / Aakhri Run",errorsSub:"Yahan sirf nakaam/ghalti wali lines dikhti hain — poora log scroll karnay ki zaroorat nahi. Har indraaj ke saath profile naam bhi hai.",copyAll:"Sab Copy karain",diagnostic:"Tashkheesi Report",clearErrors:"Ghaltiyan Saaf karain",noErrors:"Abhi koi ghalti nahi — sab theek chal raha hai.",
+mobileTitle:"Mobile Dashboard",mobileSub:"Apnay phone browser mein CHK kholain aur kahin se bhi sab control karain.",mobileSetup:"Mobile Setup",siteLink:"Aap ka CHK Link",copyLink:"Link Copy karain",copied:"Copy ho gaya.",installNote:"Aik tap se kholnay ke liye CHK apni home screen par install karain.",howItWorks:"Ye Kaisay Kaam Karta Hai",mobileStep1:"1. Phone browser mein apna CHK link kholain.",mobileStep2:"2. App Install karain par tap karain (ya Home Screen mein shamil karain).",mobileStep3:"3. Apni shamil ki hui Gmail aur password se login karain.",mobileStep4:"4. Apnay phone se download, rokain, dobara shuru karain aur pesh raft dekhain.",mobileStep5:"5. Aap ka login is device par mehfooz rehta hai; dobara kholnay par sirf password poocha jata hai.",
+aboutTitle:"Taaruf",fastDownloader:"Fast Multi-Platform Downloader",founderOwner:"Online Service Hub ke Baani o Maalik",owner:"Maalik",contact:"Rabta",chatWhatsApp:"WhatsApp par Chat karain",aboutText:"CHK social platforms se videos, tasaveer, audio, thumbnails, profile tasaveer aur captions download karta hai — aik link, lamahdood batch links, rozana tadaad aur clips ke saath Bulk Profiles, aur Google Docs links, sab aik jagah. Koi ishtehaar nahi, kabhi nahi.",privacyText:"Raazdari: download history aur mehfooz profiles aap ki device par rehtay hain. Login record (waqt, account, device qism) Admin ke liye server par rakhay jatay hain. Password kabhi darj nahi hotay.",
+docsTitle:"Google Docs",docsSub:"Apnay Docs ki fehrist aur links load karnay ke liye CHK ke andar Google se login karain.",loginGoogle:"Google se Login karain",logoutGoogle:"Google Logout",refreshDocs:"Docs Taza karain",yourDocs:"Aap ke Google Docs",noDocs:"Abhi koi Doc load nahi. Google se login karain, phir Docs Taza karain dabain.",loadLinks:"Links Load karain",pasteDocLink:"Ya Google Doc / Sheet link paste karain",autoDetectBtn:"Profile Docs khudkar talaash karain",linksFound:"links milay",sendBatch:"Batch Download mein Bhejain",sendBulkProfile:"Bulk Profile mein Bhejain",
+plansTitle:"Plans",plansSub:"Sirf Admin. Plan rasai Admin Board mein Gmail, muddat aur Lifetime setting se control hoti hai.",orderWa:"WhatsApp par Order karain",free:"Muft",
+adminTitle:"Admin Board",members:"Members",admins:"Admins",unlimitedMembers:"Lamahdood members",addMember:"Member Gmail Shamil karain",gmail:"Gmail",days:"Din",lifetime:"Lifetime",plan:"Plan",price:"Qeemat (ikhtiyari)",note:"Note (ikhtiyari)",addGmail:"Gmail Shamil karain",searchGmail:"Gmail Talaash karain",added:"Shamil Tareekh",expires:"Khatam Tareekh",status:"Haalat",activeStatus:"Faal",expiredStatus:"Khatam Shuda",extend:"Barhain",remove:"Hatain",customDays:"Custom din",convertLifetime:"Lifetime karain",addAdmin:"Admin Gmail Shamil karain",adminLimit:"Admin Hadd",changeLimit:"Hadd Badlain",mainAdmin:"Main Admin",serverRecords:"Server Records",loadRecords:"Server Records Load karain",clearRecords:"Server Records Saaf karain",accounts:"Accounts",recentLogins:"Haaliya Logins",logins:"logins",lastLogin:"Aakhri login",removeAccount:"Account Hatain",time:"Waqt",event:"Waqia",role:"Kirdar",name:"Naam",device:"Device",confirmRemove:"Kya aap waqai isay hatana chahtay hain?",recordsNote:"Hatanay se sirf server login record hazf hota hai. Ye Google account hazf ya block nahi karta; dobara login se naya record ban jata hai.",
+downloading:"Download ho raha hai",downloaded:"Download shuda",failed:"Nakaam",waiting:"Intezar",paused:"Ruka hua",size:"Size",speed:"Raftaar",timeLeft:"Baqi waqt",of:"mein se",previewLoading:"Pesh manzar load ho raha hai…",enterLink:"Barah-e-karam pehlay link paste karain.",enterLinks:"Barah-e-karam kam az kam aik link shamil karain.",profileNameAsk:"Profile ka naam kya rakhain?",dailyAsk:"Rozana kitni videos download hon?",folderFallback:"Ye browser folder muntakhib nahi kar sakta, is liye files profile naam ke saath Downloads mein mehfooz hongi.",dailyDone:"Is profile ki aaj ki rozana tadaad mukammal hai.",allDone:"Is profile ke tamam links download ho chukay hain.",runComplete:"Run mukammal.",stopped:"Rok diya gaya.",resumed:"Dobara shuru ho gaya.",freshDone:"Nayi shuruaat — qataar saaf ho gayi.",selectProfilesFirst:"Pehlay kam az kam aik profile muntakhib karain.",googleConnected:"Google connect ho gaya.",googleNotConfigured:"Gmail login abhi tarteeb nahi diya gaya. Barah-e-karam WhatsApp par rabta karain.",installPrompt:"Apnay browser menu istemal karain: Home Screen mein shamil karain / App Install karain.",updateReady:"Nayi update tayyar hai. Mojooda download ke baad CHK taza ho jayega.",savedOk:"Kamyabi se mehfooz ho gaya.",removedOk:"Hata diya gaya.",addedOk:"Shamil ho gaya.",limitNote:"Sirf Main Admin Admin hadd barha sakta hai.",adminFullNote:"Shamil Admins ko mukammal adminship milti hai magar woh hadd nahi badal saktay aur Main Admin nahi hata saktay."};
+let LANG=store.get("chk_new_language","en-US");
+if(!["en-US","ur","roman"].includes(LANG))LANG="en-US";
+function t(k){const d=LANG==="ur"?I18N.ur:LANG==="roman"?I18N.roman:I18N.en;return d[k]??I18N.en[k]??k}
+function applyLangAttrs(){document.documentElement.lang=LANG==="ur"?"ur":LANG==="roman"?"ur-Latn":"en-US";document.documentElement.dir=LANG==="ur"?"rtl":"ltr"}
+applyLangAttrs();
+</script>
+<script>
+/* ---------------- Settings & local data ---------------- */
+const DEFAULT_SETTINGS={outputFormat:"mp4",customSeconds:60,quality:"best",concurrent:2,sizeMode:"turbo",
+ captions:{enabled:false,source:"platform",textColor:"#FFFFFF",outlineColor:"#000000",position:"bottom",font:"Arial Bold",fontSize:18},
+ effects:{brightness:0,contrast:1,saturation:1,flipH:false,flipV:false,rotate:0,crop:{enabled:false,width:0,height:0,x:0,y:0}},
+ brand:{enabled:false,useProfileName:true,customText:"",position:"bottom-right",opacity:0.85,logoScale:0.18,logoData:""},
+ clips:{enabled:false,perVideo:2,mode:"fixed",fixedSeconds:60,ratio:"original",deleteOriginal:false,watermark:{enabled:false,text:"",position:"bottom-right",opacity:0.8,size:36}},
+ originalMode:false,
+ general:{newPerProfile:2,fallbackPerProfile:3,downloadOrder:"sheet-docs",autoRunTime:"09:00",sheetId:"",docsId:"",autoDetectDocs:true,autoRunWhileOpen:false,ultraFast:true,skipDuplicates:true,askResolution:true}};
+let S=Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),store.get("chk_new_settings",{}));
+for(const k of["captions","effects","brand","clips","general"])S[k]=Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS[k])),S[k]||{});
+S.effects.crop=Object.assign({},DEFAULT_SETTINGS.effects.crop,S.effects.crop||{});
+S.clips.watermark=Object.assign({},DEFAULT_SETTINGS.clips.watermark,S.clips.watermark||{});
+function saveSettings(){store.set("chk_new_settings",S)}
+let directProfiles=store.get("chk_new_direct",[]);       // {name,platform,url,download,clips,customSkip,videoCount,clipCount}
+let bulkProfiles=store.get("chk_new_bulk",[]);           // {name,links[],done[],daily,todayDate,todayCount,download,clips,customSkip,videoCount,clipCount,autoDaily}
+let overrides=store.get("chk_new_overrides",{});         // name -> {...}
+let usage=store.get("chk_new_usage",{downloaded:0,failed:0,runs:0,month:"",monthCount:0,perProfile:{}});
+let errorLog=store.get("chk_new_errors",[]);
+let historyLog=store.get("chk_new_history",[]);
+function saveLocal(){store.set("chk_new_direct",directProfiles);store.set("chk_new_bulk",bulkProfiles);store.set("chk_new_overrides",overrides);store.set("chk_new_usage",usage);store.set("chk_new_errors",errorLog.slice(-200));store.set("chk_new_history",historyLog.slice(-200))}
+function logError(profile,msg){errorLog.push({time:Math.floor(Date.now()/1000),profile:profile||"",msg:String(msg)});saveLocal()}
+function bumpUsage(ok,profile){const m=new Date().toISOString().slice(0,7);if(usage.month!==m){usage.month=m;usage.monthCount=0}
+ if(ok){usage.downloaded++;usage.monthCount++;if(profile){const p=usage.perProfile[profile]||{count:0,last:0};p.count++;p.last=Math.floor(Date.now()/1000);usage.perProfile[profile]=p}}else usage.failed++;saveLocal()}
+
+/* ---------------- Auth ---------------- */
+let session=store.get("chk_new_session",null); // {token,role,name,plan,expires,main_admin}
+let googleClientId="";
+async function api(path,opts={}){const headers={"Content-Type":"application/json",...(opts.headers||{})};
+ if(session&&session.token)headers.Authorization="Bearer "+session.token;
+ const res=await fetch(path,{...opts,headers});
+ let data=null;try{data=await res.json()}catch(e){}
+ if(!res.ok)throw new Error((data&&data.error)||t("wrongTry"));
+ return data}
+function gateShell(inner){$("#app").style.display="none";$("#gate").style.display="flex";
+ $("#gate").innerHTML='<div class="gate-card"><div class="gate-logos"><img class="chk" src="/chk-logo.png" alt="CHK"><img class="osh" src="/osh-logo.png" alt="Online Service Hub"></div><h1>'+CHK_NAME+'</h1><div class="gate-sub">'+esc(t("fastDownloader"))+'<br>CHK by Online Service Hub • Hammad Chaudhry</div><div class="gate-error" id="gate-error"></div>'+inner+'</div>'}
+function gateError(msg){const e=$("#gate-error");if(e){e.textContent=msg;e.style.display="block"}}
+async function showLogin(msg){
+ gateShell('<div class="gate-msg">'+esc(t("gateMsg"))+'</div>'+
+  '<button class="btn-gmail" id="btn-gmail"><svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>'+esc(t("loginGmail"))+'</button>'+
+  '<button class="btn-wa" id="btn-wa">'+esc(t("contactWa"))+'</button>'+
+  '<div id="admin-area"><button class="btn-admin" id="btn-admin-toggle">'+esc(t("adminLogin"))+'</button></div>'+
+  '<div class="gate-note">'+esc(t("gateNote"))+'</div>');
+ if(msg)gateError(msg);
+ $("#btn-wa").onclick=()=>window.open(WA_LINK,"_blank");
+ $("#btn-gmail").onclick=startGmailLogin;
+ $("#btn-admin-toggle").onclick=()=>{
+   $("#admin-area").innerHTML='<input class="gate-field" id="admin-pw" type="password" placeholder="'+esc(t("adminPassword"))+'" autocomplete="current-password"><button class="btn-gold" id="btn-admin-go">'+esc(t("adminLogin"))+'</button>';
+   const go=async()=>{try{const d=await api("/api/auth/admin",{method:"POST",body:JSON.stringify({password:$("#admin-pw").value})});
+     session={token:d.token,role:d.role,name:d.name,plan:d.plan,expires:d.expires,main_admin:d.main_admin};store.set("chk_new_session",session);showLock()}catch(e){gateError(e.message)}};
+   $("#btn-admin-go").onclick=go;$("#admin-pw").onkeydown=e=>{if(e.key==="Enter")go()};$("#admin-pw").focus()};
+}
+async function ensureGoogleConfig(){if(googleClientId)return googleClientId;
+ try{const d=await (await fetch("/api/google-config")).json();googleClientId=d.client_id||""}catch(e){}
+ return googleClientId}
+async function startGmailLogin(){
+ const cid=await ensureGoogleConfig();
+ if(!cid)return gateError(t("googleNotConfigured"));
+ const wait=()=>new Promise(r=>{const c=setInterval(()=>{if(window.google&&google.accounts&&google.accounts.id){clearInterval(c);r()}},120);setTimeout(()=>{clearInterval(c);r()},6000)});
+ await wait();
+ if(!(window.google&&google.accounts&&google.accounts.id))return gateError(t("wrongTry"));
+ google.accounts.id.initialize({client_id:cid,callback:async resp=>{
+   try{const d=await api("/api/auth/google",{method:"POST",body:JSON.stringify({credential:resp.credential})});
+     session={token:d.token,role:d.role,name:d.name,plan:d.plan,expires:d.expires,main_admin:d.main_admin};
+     store.set("chk_new_session",session);showLock()}catch(e){gateError(e.message)}}});
+ google.accounts.id.prompt(n=>{if(n.isNotDisplayed()||n.isSkippedMoment()){
+   const host=document.createElement("div");host.style.cssText="display:flex;justify-content:center;margin:10px 0";
+   $("#btn-gmail").after(host);google.accounts.id.renderButton(host,{theme:"outline",size:"large",width:320})}});
+}
+function showLock(msg){
+ gateShell('<div class="gate-msg">'+esc(t("lockNote"))+'</div>'+
+  '<input class="gate-field" id="lock-pw" type="password" placeholder="'+esc(t("enterPassword"))+'" autocomplete="current-password">'+
+  '<button class="btn-gold" id="btn-unlock">'+esc(t("unlock"))+'</button>'+
+  '<div style="margin-top:12px"><button class="btn-admin" id="btn-lock-logout">'+esc(t("logout"))+'</button></div>');
+ if(msg)gateError(msg);
+ const go=async()=>{try{const d=await api("/api/auth/unlock",{method:"POST",body:JSON.stringify({password:$("#lock-pw").value})});
+   session.token=d.token;session.role=d.role;session.plan=d.plan;session.expires=d.expires;session.main_admin=d.main_admin;
+   store.set("chk_new_session",session);enterApp()}catch(e){gateError(e.message)}};
+ $("#btn-unlock").onclick=go;$("#lock-pw").onkeydown=e=>{if(e.key==="Enter")go()};
+ $("#btn-lock-logout").onclick=doLogout;setTimeout(()=>$("#lock-pw")&&$("#lock-pw").focus(),80);
+}
+async function doLogout(){try{await api("/api/auth/logout",{method:"POST",body:"{}"})}catch(e){}
+ session=null;store.set("chk_new_session",null);showLogin()}
+async function boot(){
+ applyLangAttrs();registerSW();captureInstall();startVersionWatch();pingNetwork();
+ if(session&&session.token){
+   try{await api("/api/auth/relock",{method:"POST",body:"{}"});showLock();return}
+   catch(e){session=null;store.set("chk_new_session",null);showLogin(e.message);return}}
+ showLogin();
+}
+</script>
+<script>
+/* ---------------- App shell ---------------- */
+const PAGES=[
+ ["run","▶","run"],["profiles","👤","profiles"],["direct","🔗","directUrls"],["output","🎞","outputFormat"],
+ ["captions","💬","captions"],["effects","✨","videoEffects"],["brand","🏷","brandOverlay"],["clips","✂","clips"],
+ ["original","📥","originalDownload"],["bulk","🗂","bulkProfiles"],["settings","⚙","settings"],["usage","📊","usage"],
+ ["errors","⚠","errors"],["mobile","📱","mobileDash"],["about","ℹ","about"],
+ ["docs","📄","googleDocs"],["plans","💎","plans"],["admin","👑","adminBoard"]];
+let currentPage="run";
+function isAdmin(){return session&&session.role==="admin"}
+function visiblePages(){return PAGES.filter(p=>isAdmin()||(p[0]!=="plans"&&p[0]!=="admin"))}
+function enterApp(){
+ $("#gate").style.display="none";$("#app").style.display="block";
+ $("#brand-sub").textContent=t("brandSub");
+ $("#lic-status").textContent="✔ "+t("license")+": "+t("approved")+" — "+(isAdmin()?t("admin"):t("member"))+(session.plan?" ("+session.plan+")":"");
+ renderSidebar();showPage(currentPage);pingNetwork();maybeAutoRun();
+}
+function renderSidebar(){
+ const nav=$("#sidebar");
+ nav.innerHTML=visiblePages().map((p,i)=>'<button class="side-item'+(p[0]===currentPage?" active":"")+'" data-page="'+p[0]+'" style="animation-delay:'+(i*25)+'ms"><span>'+p[1]+'</span>'+esc(t(p[2]))+'</button>').join("")+
+  '<div class="side-sep"></div>'+
+  '<button class="side-item" id="side-install"><span>⬇</span>'+esc(t("installApp"))+'</button>'+
+  '<button class="side-item" id="side-logout"><span>🚪</span>'+esc(t("logout"))+'</button>';
+ nav.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>{showPage(b.dataset.page);closeDrawer()});
+ $("#side-install").onclick=installApp;
+ $("#side-logout").onclick=doLogout;
+}
+function closeDrawer(){$("#sidebar").classList.remove("open");$("#drawer-bg").classList.remove("show")}
+$("#hamburger").onclick=()=>{$("#sidebar").classList.toggle("open");$("#drawer-bg").classList.toggle("show")};
+$("#drawer-bg").onclick=closeDrawer;
+function showPage(id){
+ if((id==="plans"||id==="admin")&&!isAdmin())id="run";
+ currentPage=id;renderSidebar();
+ const main=$("#main");
+ const fn=PAGE_RENDER[id]||PAGE_RENDER.run;
+ main.innerHTML="";fn(main);window.scrollTo(0,0);
+}
+function pageHead(titleKey,subKey){return '<div class="page"><h2>'+esc(t(titleKey))+'</h2>'+(subKey?'<div class="sub">'+esc(t(subKey))+'</div>':"")}
+function field(label,control,hint){return '<div class="field"><label>'+esc(label)+'</label><div>'+control+(hint?' <span class="hint">'+esc(hint)+'</span>':"")+'</div></div>'}
+function checkRow(id,label,checked){return '<label class="check"><input type="checkbox" id="'+id+'"'+(checked?" checked":"")+'>'+esc(label)+'</label>'}
+function sel(id,options,value){return '<select id="'+id+'">'+options.map(o=>'<option value="'+esc(o[0])+'"'+(String(o[0])===String(value)?" selected":"")+'>'+esc(o[1])+'</option>').join("")+'</select>'}
+function num(id,value,min,max,step){return '<input type="number" id="'+id+'" value="'+esc(value)+'"'+(min!=null?' min="'+min+'"':"")+(max!=null?' max="'+max+'"':"")+(step?' step="'+step+'"':"")+'>'}
+function txt(id,value,ph){return '<input type="text" id="'+id+'" value="'+esc(value??"")+'" placeholder="'+esc(ph||"")+'">'}
+const val=id=>{const e=document.getElementById(id);return e?e.value:""};
+const chk=id=>{const e=document.getElementById(id);return e?e.checked:false};
+function modal(html){$("#modal-root").innerHTML='<div class="modal-bg" id="modal-bg"><div class="modal">'+html+'</div></div>';
+ $("#modal-bg").onclick=e=>{if(e.target.id==="modal-bg")closeModal()}}
+function closeModal(){$("#modal-root").innerHTML=""}
+function confirmModal(msg,onYes){modal('<h3>'+CHK_NAME+'</h3><p style="margin-bottom:16px;line-height:1.5">'+esc(msg)+'</p><div class="row"><button class="btn-red" id="m-yes">'+esc(t("remove"))+'</button><button class="btn-ghost" id="m-no">'+esc(t("cancel"))+'</button></div>');
+ $("#m-no").onclick=closeModal;$("#m-yes").onclick=()=>{closeModal();onYes()}}
+
+/* ---------------- PWA / network / updates ---------------- */
+let installPrompt=null;
+function captureInstall(){window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e})}
+async function installApp(){
+ if(installPrompt){installPrompt.prompt();const r=await installPrompt.userChoice;if(r.outcome==="accepted")installPrompt=null;return}
+ modal('<h3>'+esc(t("installApp"))+'</h3><p style="line-height:1.7;margin-bottom:14px">'+esc(t("installNote"))+'<br><br>Android / Chrome: ⋮ Menu → '+esc(t("installApp"))+' / Add to Home Screen<br>iPhone / Safari: Share ⬆ → Add to Home Screen<br>PC / Chrome: address bar install icon ⊕ → Install</p><button class="btn-gold" onclick="closeModal()">OK</button>');
+}
+function registerSW(){if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{})}
+async function pingNetwork(){const el=$("#net-status");if(!el)return;
+ const start=performance.now();
+ try{const r=await fetch("/api/health",{cache:"no-store"});const ms=Math.round(performance.now()-start);
+  el.textContent="◎ "+t("network")+": "+t(r.ok?"online":"offline")+(r.ok?" ("+ms+" ms)":"")}
+ catch(e){el.textContent="◎ "+t("network")+": "+t("offline")}}
+setInterval(pingNetwork,30000);
+let knownBuild=null,updatePending=false;
+function startVersionWatch(){const check=async()=>{try{const d=await (await fetch("/api/version",{cache:"no-store"})).json();
+  if(knownBuild&&d.build!==knownBuild){if(activeDownloads()>0){if(!updatePending){updatePending=true;toast(t("updateReady"))}}else location.reload()}
+  knownBuild=d.build}catch(e){}};
+ check();setInterval(check,60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)check()})}
+
+/* ---------------- Download manager ---------------- */
+let dlQueue=[],dlSeq=0,queuePaused=false,runActive=false,lastRunAt=0,folderHandle=null;
+function activeDownloads(){return dlQueue.filter(i=>i.status==="downloading").length}
+function setWorker(name,state){const el=document.querySelector('[data-worker="'+name+'"]');if(!el)return;
+ el.className="worker "+state;const s=el.querySelector(".wstate");if(s)s.textContent=state==="working"?"●":state==="done"?"✔":state==="error"?"✖":t("ready")}
+function setAllWorkers(state){$$(".worker").forEach(w=>setWorker(w.dataset.worker,state))}
+function effectiveQuality(q){const cap={"balanced":"720","small":"480"}[S.sizeMode];
+ const order=["144","360","480","720","1080","best"];
+ if(!cap||q==="best"&&S.sizeMode==="turbo")return q;
+ return order.indexOf(q)>order.indexOf(cap)?cap:q}
+function buildDownloadBody(item){
+ const ov=item.profileName?overrides[item.profileName]||{}:{};
+ const original=S.originalMode||item.kind==="original"||ov.customSkip;
+ const body={url:item.url,kind:item.kind==="original"?"video":item.kind,
+   quality:effectiveQuality(item.quality||S.quality),
+   output_format:(ov.outputFormat||S.outputFormat)==="custom"?"mp4":(ov.outputFormat||S.outputFormat)};
+ if((ov.outputFormat||S.outputFormat)==="mp3")body.kind="audio";
+ if((ov.outputFormat||S.outputFormat)==="custom"&&body.kind==="video")
+   body.clip={start:0,duration:Number(ov.customSeconds||S.customSeconds)||60};
+ if(item.clip)body.clip=item.clip;
+ if(!original){
+   body.fx={brightness:S.effects.brightness,contrast:S.effects.contrast,saturation:S.effects.saturation,
+     flip_h:S.effects.flipH,flip_v:S.effects.flipV,rotate:S.effects.rotate,crop:S.effects.crop};
+   const brandOn=ov.brand!=null?ov.brand:S.brand.enabled;
+   if(brandOn){const text=S.brand.customText||(S.brand.useProfileName?(item.profileName||"CHK"):"CHK");
+     body.brand={enabled:true,text,position:S.brand.position,opacity:S.brand.opacity,logo_scale:S.brand.logoScale};
+     if(S.brand.logoData)body.logo_data=S.brand.logoData}
+   const wm=S.clips.watermark;
+   if(item.clip&&wm.enabled&&wm.text)body.brand={enabled:true,text:wm.text,position:wm.position,opacity:wm.opacity,size:wm.size};
+   const capOn=ov.captions!=null?ov.captions:S.captions.enabled;
+   if(capOn&&body.kind==="video")body.captions={burn:true,text_color:S.captions.textColor,
+     outline_color:S.captions.outlineColor,position:S.captions.position,font_size:S.captions.fontSize};
+ }
+ return body;
+}
+function enqueue(items){for(const it of items){it.id=++dlSeq;it.status="waiting";it.loaded=0;it.total=0;it.paused=false;dlQueue.push(it)}
+ renderQueue();pumpQueue()}
+async function pumpQueue(){
+ const limit=Math.max(1,Math.min(8,Number(S.concurrent)||2));
+ while(!queuePaused&&activeDownloads()<limit){
+  const next=dlQueue.find(i=>i.status==="waiting");
+  if(!next)break;
+  runDownload(next);
+ }
+ updateRunStatus();
+}
+async function saveBlob(blob,filename,profileName){
+ if(folderHandle&&profileName){
+   try{const dir=await folderHandle.getDirectoryHandle(profileName.replace(/[\\/:*?"<>|]/g," "),{create:true});
+     const fh=await dir.getFileHandle(filename,{create:true});
+     const w=await fh.createWritable();await w.write(blob);await w.close();return}catch(e){}
+ }
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+ a.download=(profileName?profileName+" - ":"")+filename;document.body.appendChild(a);a.click();
+ setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
+}
+async function runDownload(item){
+ item.status="downloading";item.startedAt=Date.now();renderQueue();updateRunStatus();
+ setWorker("download","working");if(item.clip)setWorker("clip","working");
+ try{
+  if(S.general.skipDuplicates&&historyLog.some(h=>h.url===item.url&&h.kind===item.kind&&!item.clip&&!item.force)){
+    item.status="done";item.note="duplicate";renderQueue();pumpQueue();return}
+  const res=await fetch("/api/download",{method:"POST",
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.token},
+    body:JSON.stringify(buildDownloadBody(item)),signal:item.controller?.signal});
+  if(!res.ok){let msg=t("wrongTry");try{msg=(await res.json()).error||msg}catch(e){}throw new Error(msg)}
+  const disp=res.headers.get("Content-Disposition")||"";
+  const m=disp.match(/filename\*=UTF-8''([^;]+)/);
+  item.filename=m?decodeURIComponent(m[1]):"CHK Download.mp4";
+  item.total=Number(res.headers.get("Content-Length")||0);
+  const reader=res.body.getReader();const parts=[];let lastT=Date.now(),lastLoaded=0;
+  while(true){
+    while(item.paused&&!item.canceled)await new Promise(r=>setTimeout(r,200));
+    if(item.canceled){try{await reader.cancel()}catch(e){}throw new Error("canceled")}
+    const{done,value}=await reader.read();if(done)break;
+    parts.push(value);item.loaded+=value.length;
+    const now=Date.now();
+    if(now-lastT>500){item.speed=(item.loaded-lastLoaded)/((now-lastT)/1000);lastT=now;lastLoaded=item.loaded;renderQueueItem(item)}
+  }
+  const blob=new Blob(parts,{type:res.headers.get("Content-Type")||"application/octet-stream"});
+  item.total=item.total||blob.size;
+  await saveBlob(blob,item.filename,item.profileName);
+  item.status="done";bumpUsage(true,item.profileName);
+  historyLog.push({time:Math.floor(Date.now()/1000),url:item.url,kind:item.kind,title:item.title||item.filename,profile:item.profileName||""});
+  saveLocal();setWorker("download","done");if(item.clip)setWorker("clip","done");
+  if(item.onDone)item.onDone(true);
+ }catch(e){
+  if(item.canceled||e.message==="canceled"){item.status="canceled"}
+  else{item.status="failed";item.error=e.message;bumpUsage(false,item.profileName);
+    logError(item.profileName,e.message+" — "+item.url);setWorker("download","error");
+    if(item.onDone)item.onDone(false)}
+ }
+ renderQueue();pumpQueue();updateRunStatus();
+}
+function renderQueue(){const host=$("#dl-queue");if(!host)return;
+ host.innerHTML=dlQueue.slice(-30).map(itemHtml).join("");
+ host.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>{
+   const item=dlQueue.find(i=>i.id==b.dataset.id);if(!item)return;
+   if(b.dataset.act==="pause"){item.paused=!item.paused;renderQueue()}
+   if(b.dataset.act==="cancel"){item.canceled=true;item.paused=false;
+     if(item.status==="waiting"){item.status="canceled";renderQueue();pumpQueue()}}
+   if(b.dataset.act==="retry"){item.status="waiting";item.canceled=false;item.loaded=0;item.force=true;renderQueue();pumpQueue()}
+ })}
+function itemHtml(item){
+ const pct=item.total?Math.min(100,Math.round(item.loaded/item.total*100)):0;
+ const eta=item.speed&&item.total?Math.max(0,Math.round((item.total-item.loaded)/item.speed)):null;
+ const statusText=item.status==="downloading"?(item.paused?t("paused"):t("downloading")):
+   item.status==="done"?t("downloaded"):item.status==="failed"?t("failed"):
+   item.status==="canceled"?t("cancel"):t("waiting");
+ return '<div class="dl-item" id="dl-'+item.id+'"><div class="row" style="align-items:flex-start">'+
+  (item.thumbnail?'<img class="thumb" src="'+esc(item.thumbnail)+'" alt="">':"")+
+  '<div style="flex:1;min-width:200px"><b>'+esc(item.title||item.url)+'</b>'+
+  (item.author?'<div class="muted">'+esc(item.author)+'</div>':"")+
+  (item.description?'<div class="muted">'+esc(item.description.slice(0,180))+'</div>':"")+
+  '<div class="progress"><div style="width:'+pct+'%"></div></div>'+
+  '<div class="muted">'+statusText+' • '+pct+'% • '+fmtMB(item.loaded)+' '+t("of")+' '+fmtMB(item.total)+
+  (item.speed?' • '+fmtMB(item.speed)+'/s':"")+(eta!=null?' • '+t("timeLeft")+': '+eta+'s':"")+
+  (item.error?' • <span style="color:#fca5a5">'+esc(item.error)+'</span>':"")+'</div></div>'+
+  '<div class="row">'+
+  (item.status==="downloading"?'<button class="btn-orange" data-act="pause" data-id="'+item.id+'">'+(item.paused?t("resume"):t("pause"))+'</button><button class="btn-red" data-act="cancel" data-id="'+item.id+'">'+t("cancel")+'</button>':"")+
+  (item.status==="waiting"?'<button class="btn-red" data-act="cancel" data-id="'+item.id+'">'+t("cancel")+'</button>':"")+
+  (item.status==="failed"||item.status==="canceled"?'<button class="btn-blue" data-act="retry" data-id="'+item.id+'">'+t("resume")+'</button>':"")+
+  '</div></div></div>'}
+function renderQueueItem(item){const el=document.getElementById("dl-"+item.id);
+ if(el){const tmp=document.createElement("div");tmp.innerHTML=itemHtml(item);el.replaceWith(tmp.firstChild);
+  tmp.querySelectorAll;renderQueueButtons()}}
+function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
+ host.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>{
+   const item=dlQueue.find(i=>i.id==b.dataset.id);if(!item)return;
+   if(b.dataset.act==="pause"){item.paused=!item.paused;renderQueue()}
+   if(b.dataset.act==="cancel"){item.canceled=true;item.paused=false;
+     if(item.status==="waiting"){item.status="canceled";renderQueue();pumpQueue()}}
+   if(b.dataset.act==="retry"){item.status="waiting";item.canceled=false;item.loaded=0;item.force=true;renderQueue();pumpQueue()}})}
+function updateRunStatus(){const el=$("#run-status");if(!el)return;
+ const act=dlQueue.filter(i=>i.status==="downloading"||i.status==="waiting");
+ el.innerHTML="◎ "+t("active")+": "+(act.length?act.map(i=>esc(i.title||i.url)).join(", "):t("none"))+
+  " &nbsp;|&nbsp; ✔ "+t("tasksToday")+": "+usage.monthCount;
+ const ready=$("#run-ready");if(ready)ready.textContent=act.length?t("downloading")+"…":t("ready");
+ const last=$("#run-last");if(last)last.textContent=t("lastRun")+": "+(lastRunAt?fmtDT(lastRunAt):t("noRunYet"))}
+async function downloadWithClips(url,kind,quality,profileName,meta={}){
+ const ov=profileName?overrides[profileName]||{}:{};
+ const clipsOn=!S.originalMode&&kind==="video"&&(ov.clips!=null?ov.clips:S.clips.enabled);
+ if(!clipsOn){enqueue([{url,kind,quality,profileName,...meta}]);return}
+ let duration=meta.duration;
+ if(!duration){try{const info=await api("/api/info?url="+encodeURIComponent(url));
+   duration=info.duration;meta={title:info.title,author:info.author,description:info.description,thumbnail:info.thumbnail}}catch(e){toast(e.message);return}}
+ const count=Math.max(1,Number(ov.clipCount||S.clips.perVideo)||1);
+ const fixed=S.clips.mode==="fixed"?Number(S.clips.fixedSeconds)||60:0;
+ const segLen=fixed||(duration?Math.ceil(duration/count):60);
+ const items=[];
+ if(!S.clips.deleteOriginal)items.push({url,kind,quality,profileName,...meta});
+ for(let i=0;i<count;i++){const start=i*segLen;if(duration&&start>=duration)break;
+   items.push({url,kind,quality,profileName,...meta,
+     title:(meta.title||"CHK")+" — "+t("clip")+" "+(i+1),
+     clip:{start,duration:segLen,ratio:S.clips.ratio==="original"?"":S.clips.ratio}})}
+ enqueue(items);
+}
+function askResolution(cb){
+ if(!S.general.askResolution)return cb(S.quality);
+ const opts=[["best",t("best")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["144","144p"]];
+ modal('<h3>'+esc(t("chooseRes"))+'</h3><div class="res-grid">'+
+  opts.map(o=>'<button class="btn-blue" data-res="'+o[0]+'">'+esc(o[1])+'</button>').join("")+
+  '</div><div style="margin-top:12px"><button class="btn-ghost" id="res-cancel" style="width:100%">'+esc(t("cancel"))+'</button></div>');
+ $$("[data-res]").forEach(b=>b.onclick=()=>{closeModal();cb(b.dataset.res)});
+ $("#res-cancel").onclick=closeModal;
+}
+</script>
+<script>
+/* ---------------- Pages ---------------- */
+const PAGE_RENDER={};
+const WORKERS=[["queue","queue","Scout"],["download","download"],["audio","audioFix"],["clip","clip"],["caption","captionW"],["brand","brandFx"],["original","original"],["docs","docsW"],["dashboard","dashboardW"],["network","networkW"]];
+function workerHtml(){return '<div class="office">'+WORKERS.map(w=>{
+ const color=["#22d3ee","#4ade80","#c084fc","#facc15","#38bdf8","#f472b6","#fb923c","#2dd4bf","#fbbf24","#e879f9"][WORKERS.indexOf(w)];
+ return '<div class="worker" data-worker="'+w[0]+'"><div class="wname">'+esc(t(w[1]))+(w[2]?" / "+w[2]:"")+'</div>'+
+ '<svg viewBox="0 0 44 52"><circle cx="22" cy="10" r="7" fill="none" stroke="'+color+'" stroke-width="3"/><path d="M22 17v14M10 24h24M22 31l-9 16M22 31l9 16" stroke="'+color+'" stroke-width="3" fill="none" stroke-linecap="round"/></svg>'+
+ '<div class="wstate">'+esc(t("ready"))+'</div></div>'}).join("")+
+ '<div class="lead-box"><div style="font-weight:900;color:var(--yellow)">👑 '+esc(t("lead"))+'</div>'+
+ '<svg viewBox="0 0 44 52" style="width:52px;height:60px"><circle cx="22" cy="10" r="7" fill="none" stroke="#ffd21f" stroke-width="3"/><path d="M22 17v14M10 24h24M22 31l-9 16M22 31l9 16" stroke="#ffd21f" stroke-width="3" fill="none" stroke-linecap="round"/></svg>'+
+ '<div class="muted">'+esc(t("officeIdle"))+'</div></div></div>'}
+PAGE_RENDER.run=function(main){
+ main.innerHTML=pageHead("run")+
+ '<div class="row" style="margin-bottom:14px">'+
+ '<button class="btn-cyan big-btn" id="r-connect">🔗 '+esc(t("connectGoogle"))+'</button>'+
+ '<button class="btn-green big-btn" id="r-runall">▶ '+esc(t("runAll"))+'</button>'+
+ '<button class="btn-orange big-btn" id="r-stop">⏹ '+esc(t("stop"))+'</button>'+
+ '<button class="btn-pink big-btn" id="r-resume">⏯ '+esc(t("resume"))+'</button>'+
+ '<button class="btn-orange big-btn" id="r-fresh">↻ '+esc(t("freshStart"))+'</button></div>'+
+ '<p class="muted" style="color:#fbbf24;margin-bottom:12px">ℹ '+esc(t("tip"))+'</p>'+
+ '<div class="row" style="margin-bottom:14px"><label>'+esc(t("testRun"))+'</label>'+
+ '<input type="text" id="r-test-names" style="flex:1;min-width:180px">'+
+ '<button class="btn-cyan" id="r-test">▶ '+esc(t("runTest"))+'</button></div>'+
+ '<div class="tiles">'+
+ [["⬇","download","run"],["🗂","bulkProfiles","bulk"],["📄","googleDocs","docs"],["⚙","settings","settings"],["📊","usage","usage"],["ℹ","about","about"]]
+ .map(x=>'<button class="tile" data-go="'+x[2]+'"><span class="ic">'+x[0]+'</span>'+esc(t(x[1]))+'</button>').join("")+'</div>'+
+ '<div class="panel"><h3>'+esc(t("download"))+'</h3>'+
+ '<div class="row"><input type="text" id="r-url" placeholder="'+esc(t("pasteLink"))+'" style="flex:1;min-width:200px">'+
+ '<button class="btn-ghost" id="r-paste">'+esc(t("paste"))+'</button>'+
+ '<button class="btn-blue" id="r-preview">'+esc(t("preview"))+'</button></div>'+
+ '<div id="r-preview-box" style="margin-top:12px"></div>'+
+ '<div class="row" style="margin-top:12px"><label>'+esc(t("kind"))+'</label>'+
+ sel("r-kind",[["video",t("video")],["audio",t("audio")],["photo",t("photo")],["thumbnail",t("thumbnail")],["profile",t("profilePic")],["captions",t("captions")],["original",t("original")]],"video")+
+ '<label>'+esc(t("quality"))+'</label>'+
+ sel("r-quality",[["best",t("best")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["144","144p"]],S.quality)+
+ '<button class="btn-green big-btn" id="r-download">⬇ '+esc(t("download"))+'</button></div></div>'+
+ '<div class="panel"><h3>'+esc(t("batchDownload"))+'</h3>'+
+ '<textarea class="links" id="r-batch" placeholder="'+esc(t("addLinks"))+'"></textarea>'+
+ '<div class="row" style="margin-top:10px"><button class="btn-ghost" id="r-batch-paste">'+esc(t("paste"))+'</button>'+
+ '<button class="btn-green big-btn" id="r-batch-go">⬇ '+esc(t("downloadAll"))+'</button>'+
+ '<span class="muted" id="r-batch-count"></span></div></div>'+
+ '<div id="dl-queue"></div>'+
+ '<p style="color:var(--yellow);font-weight:700;margin:14px 0 8px" id="run-ready">'+esc(t("ready"))+'</p>'+
+ '<h3 style="color:var(--yellow);margin-bottom:10px">🏢 '+esc(t("virtualOffice"))+'</h3>'+
+ '<div class="row" style="justify-content:flex-end;margin-bottom:10px"><span class="muted" id="run-last"></span></div>'+
+ workerHtml()+
+ '<div class="statusbar" style="margin-top:16px" id="run-status"></div>'+
+ '<div class="panel" style="margin-top:16px"><h3>'+esc(t("history"))+'</h3><div id="r-history"></div>'+
+ '<button class="btn-ghost" id="r-clear-history">'+esc(t("clearHistory"))+'</button></div></div>';
+ $$("[data-go]").forEach(b=>b.onclick=()=>showPage(b.dataset.go));
+ renderQueue();updateRunStatus();renderHistory();
+ $("#r-connect").onclick=async()=>{setWorker("docs","working");
+   try{await connectGoogle();setWorker("docs","done");toast(t("googleConnected"));showPage("docs")}
+   catch(e){setWorker("docs","error");toast(e.message)}};
+ $("#r-runall").onclick=()=>runProfiles(null);
+ $("#r-test").onclick=()=>{const names=val("r-test-names").split(",").map(s=>s.trim()).filter(Boolean);
+   if(!names.length)return toast(t("selectProfilesFirst"));runProfiles(names)};
+ $("#r-stop").onclick=()=>{queuePaused=true;dlQueue.forEach(i=>{if(i.status==="downloading")i.paused=true});
+   setAllWorkers("error");toast(t("stopped"));updateRunStatus()};
+ $("#r-resume").onclick=()=>{queuePaused=false;dlQueue.forEach(i=>i.paused=false);
+   setWorker("download","working");toast(t("resumed"));pumpQueue();renderQueue()};
+ $("#r-fresh").onclick=()=>{dlQueue.forEach(i=>{i.canceled=true;i.paused=false});
+   dlQueue=[];queuePaused=false;setAllWorkers("");renderQueue();updateRunStatus();toast(t("freshDone"))};
+ const pasteInto=async id=>{try{const text=await navigator.clipboard.readText();
+   document.getElementById(id).value=text;updateBatchCount()}catch(e){toast(t("pasteLink"))}};
+ $("#r-paste").onclick=()=>pasteInto("r-url");
+ $("#r-batch-paste").onclick=()=>pasteInto("r-batch");
+ const updateBatchCount=()=>{const n=val("r-batch").split(/\s+/).filter(x=>x.startsWith("http")).length;
+   $("#r-batch-count").textContent=n?n+" links":""};
+ $("#r-batch").oninput=updateBatchCount;
+ let previewMeta={};
+ $("#r-preview").onclick=async()=>{const url=val("r-url").trim();if(!url)return toast(t("enterLink"));
+   $("#r-preview-box").innerHTML='<span class="muted">'+esc(t("previewLoading"))+'</span>';setWorker("queue","working");
+   try{const info=await api("/api/info?url="+encodeURIComponent(url));previewMeta=info;setWorker("queue","done");
+     $("#r-preview-box").innerHTML='<div class="row" style="align-items:flex-start">'+
+      (info.thumbnail?'<img src="'+esc(info.thumbnail)+'" style="width:150px;height:88px;object-fit:cover;border-radius:10px" alt="">':"")+
+      '<div style="flex:1;min-width:200px"><b>'+esc(info.title)+'</b><div class="muted">'+esc(info.author)+
+      (info.duration?" • "+Math.floor(info.duration/60)+":"+String(info.duration%60).padStart(2,"0"):"")+'</div>'+
+      '<div class="muted">'+esc((info.description||"").slice(0,300))+'</div></div></div>'}
+   catch(e){setWorker("queue","error");$("#r-preview-box").innerHTML='<span style="color:#fca5a5">'+esc(e.message)+'</span>'}};
+ $("#r-download").onclick=()=>{const url=val("r-url").trim();if(!url)return toast(t("enterLink"));
+   const kind=val("r-kind");
+   const go=q=>downloadWithClips(url,kind,q,"",previewMeta);
+   if(kind==="video"||kind==="original")askResolution(go);else go(val("r-quality"))};
+ $("#r-batch-go").onclick=async()=>{const links=val("r-batch").split(/\s+/).map(s=>s.trim()).filter(x=>x.startsWith("http"));
+   if(!links.length)return toast(t("enterLinks"));
+   const kind=val("r-kind");
+   const go=q=>{if(links.length>=3){
+      const name=prompt(t("profileNameAsk"),"");
+      if(name){const daily=Number(prompt(t("dailyAsk"),"5"))||5;
+        bulkProfiles.push({name,links,done:[],daily,todayDate:"",todayCount:0,download:true,clips:S.clips.enabled,customSkip:false,videoCount:0,clipCount:S.clips.perVideo,autoDaily:true});
+        saveLocal();downloadBulkToday(bulkProfiles[bulkProfiles.length-1],q);return}}
+     links.forEach(u=>downloadWithClips(u,kind,q,"",{}))};
+   if(kind==="video"||kind==="original")askResolution(go);else go(val("r-quality"))};
+ $("#r-clear-history").onclick=()=>{historyLog=[];saveLocal();renderHistory()};
+};
+function renderHistory(){const host=$("#r-history");if(!host)return;
+ host.innerHTML=historyLog.length?'<div class="table-wrap"><table><tr><th>'+esc(t("time"))+'</th><th>'+esc(t("name"))+'</th><th>'+esc(t("kind"))+'</th><th>'+esc(t("profile"))+'</th></tr>'+
+  historyLog.slice(-30).reverse().map(h=>'<tr><td>'+fmtDT(h.time)+'</td><td>'+esc(h.title||h.url)+'</td><td>'+esc(h.kind)+'</td><td>'+esc(h.profile||"")+'</td></tr>').join("")+'</table></div>'
+  :'<p class="muted">'+esc(t("noHistory"))+'</p>'}
+async function runProfiles(names){
+ usage.runs++;lastRunAt=Math.floor(Date.now()/1000);saveLocal();setWorker("queue","working");
+ const bulks=bulkProfiles.filter(p=>p.download!==false&&(!names||names.includes(p.name)));
+ const directs=directProfiles.filter(p=>p.download!==false&&(!names||names.includes(p.name)));
+ if(!bulks.length&&!directs.length){setWorker("queue","error");return toast(t("selectProfilesFirst"))}
+ for(const p of bulks)downloadBulkToday(p,S.quality);
+ for(const p of directs){
+   try{const d=await api("/api/profile?url="+encodeURIComponent(p.url));
+     const count=p.videoCount>0?p.videoCount:S.general.newPerProfile;
+     d.links.slice(0,count).forEach(l=>downloadWithClips(l.url,"video",S.quality,p.name,{title:l.title}))}
+   catch(e){logError(p.name,e.message);toast(e.message)}}
+ setWorker("queue","done");updateRunStatus();
+}
+function downloadBulkToday(p,quality){
+ const today=new Date().toISOString().slice(0,10);
+ if(p.todayDate!==today){p.todayDate=today;p.todayCount=0}
+ const remaining=p.links.filter(u=>!p.done.includes(u));
+ if(!remaining.length){toast(p.name+": "+t("allDone"));return}
+ const allowance=Math.max(0,(p.daily||5)-p.todayCount);
+ if(!allowance){toast(p.name+": "+t("dailyDone"));return}
+ remaining.slice(0,allowance).forEach(u=>{
+   p.todayCount++;
+   downloadWithClips(u,"video",quality||S.quality,p.name,{});
+   const watcher=setInterval(()=>{const item=dlQueue.find(i=>i.url===u&&i.profileName===p.name&&
+     (i.status==="done"||i.status==="failed"||i.status==="canceled"));
+     if(item){clearInterval(watcher);if(item.status==="done"&&!p.done.includes(u)){p.done.push(u);saveLocal()}}},800);
+ });
+ saveLocal();
+}
+function maybeAutoRun(){
+ if(!S.general.autoRunWhileOpen)return;
+ const check=()=>{const now=new Date();const hhmm=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+   const today=now.toISOString().slice(0,10);
+   if(hhmm===S.general.autoRunTime&&store.get("chk_new_autorun_day","")!==today){
+     store.set("chk_new_autorun_day",today);runProfiles(null)}};
+ check();setInterval(check,30000);
+}
+PAGE_RENDER.profiles=function(main){
+ main.innerHTML=pageHead("profileSettings","profileSettingsSub")+
+ '<div class="row" style="margin-bottom:16px"><label>'+esc(t("profileName"))+':</label>'+
+ '<input type="text" id="p-name" list="p-names" style="flex:1;min-width:180px"><datalist id="p-names">'+
+ [...directProfiles,...bulkProfiles].map(p=>'<option value="'+esc(p.name)+'">').join("")+'</datalist>'+
+ '<button class="btn-cyan" id="p-load">'+esc(t("load"))+'</button></div>'+
+ '<div class="panel"><h3>'+esc(t("perProfile"))+'</h3>'+
+ field(t("outputFormat"),sel("p-format",[["",t("useGlobal")],["mp4","MP4"],["webm","WebM"],["mp3","MP3"],["custom",t("customSeconds")]],""))+
+ field(t("customSeconds"),num("p-custom",60,1,86400))+
+ field(t("captions"),sel("p-captions",[["",t("useGlobal")],["on",t("on")],["off",t("off")]],""))+
+ field(t("brandOverlay"),sel("p-brand",[["",t("useGlobal")],["on",t("on")],["off",t("off")]],""))+
+ field(t("captionSource"),sel("p-capsrc",[["platform",t("platformSubs")],["auto",t("autoCaptions")]],"platform"))+
+ field(t("clips"),sel("p-clips",[["",t("useGlobal")],["on",t("on")],["off",t("off")]],""))+
+ field(t("clipsCount"),'<input type="text" id="p-clipcount" placeholder="'+esc(t("useGlobal"))+'">','')+
+ '<p class="muted" style="color:#4ade80">ℹ '+esc(t("brandNote"))+'</p></div>'+
+ '<button class="btn-pale big-btn" id="p-save">💾 '+esc(t("saveProfileSettings"))+'</button>'+
+ '<div class="panel" style="margin-top:18px"><h3>'+esc(t("savedOverrides"))+'</h3><div id="p-list"></div></div></div>';
+ const renderList=()=>{const names=Object.keys(overrides);
+   $("#p-list").innerHTML=names.length?names.map(n=>{const o=overrides[n];
+     return '<div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(61,111,224,.35);padding:8px 0"><span><b>'+esc(n)+'</b> <span class="muted">| '+(o.outputFormat||t("useGlobal"))+' | '+t("clips")+': '+(o.clips==null?t("useGlobal"):o.clips?t("on")+" ("+(o.clipCount||S.clips.perVideo)+")":t("off"))+'</span></span><button class="btn-red" data-del="'+esc(n)+'">'+esc(t("delete"))+'</button></div>'}).join("")
+     :'<p class="muted">'+esc(t("noOverrides"))+'</p>';
+   $$("[data-del]").forEach(b=>b.onclick=()=>{delete overrides[b.dataset.del];saveLocal();renderList()})};
+ renderList();
+ $("#p-load").onclick=()=>{const o=overrides[val("p-name").trim()]||{};
+   $("#p-format").value=o.outputFormat||"";$("#p-custom").value=o.customSeconds||60;
+   $("#p-captions").value=o.captions==null?"":o.captions?"on":"off";
+   $("#p-brand").value=o.brand==null?"":o.brand?"on":"off";
+   $("#p-capsrc").value=o.captionSource||"platform";
+   $("#p-clips").value=o.clips==null?"":o.clips?"on":"off";
+   $("#p-clipcount").value=o.clipCount||"";toast(t("saved"))};
+ $("#p-save").onclick=()=>{const name=val("p-name").trim();if(!name)return toast(t("profileName"));
+   const tri=v=>v===""?null:v==="on";
+   overrides[name]={outputFormat:val("p-format")||null,customSeconds:Number(val("p-custom"))||60,
+     captions:tri(val("p-captions")),brand:tri(val("p-brand")),captionSource:val("p-capsrc"),
+     clips:tri(val("p-clips")),clipCount:Number(val("p-clipcount"))||null};
+   saveLocal();renderList();toast(t("savedOk"))};
+};
+PAGE_RENDER.direct=function(main){
+ main.innerHTML=pageHead("directTitle","directSub")+
+ '<div class="panel"><h3>+ '+esc(t("addNewProfile"))+'</h3>'+
+ field(t("profileName"),txt("d-name"),t("folderNote"))+
+ field(t("platform"),sel("d-platform",[["TikTok","TikTok"],["Instagram","Instagram"],["YouTube","YouTube"],["Facebook","Facebook"],["X","X (Twitter)"],["Other","Other"]],"TikTok"))+
+ field(t("profileUrl"),txt("d-url","","https://…"))+
+ '<p class="muted">TikTok: @username or full URL | Instagram: @username or URL | YouTube: @channel</p>'+
+ '<div class="row" style="margin-top:12px"><button class="btn-cyan big-btn" id="d-add">+ '+esc(t("addProfile"))+'</button>'+
+ '<button class="btn-pale big-btn" id="d-import">'+esc(t("importCsv"))+'</button>'+
+ '<button class="btn-blue big-btn" id="d-export">'+esc(t("exportCsv"))+'</button>'+
+ '<input type="file" id="d-file" accept=".csv,.txt" style="display:none"></div></div>'+
+ '<div class="panel"><h3>'+esc(t("savedDirect"))+'</h3><div id="d-list"></div></div>'+
+ '<div class="panel"><h3>'+esc(t("linkTools"))+'</h3>'+
+ '<textarea class="links" id="d-text" placeholder="'+esc(t("pasteTextLinks"))+'"></textarea>'+
+ '<div class="row" style="margin-top:10px"><button class="btn-cyan" id="d-extract">'+esc(t("extractLinks"))+'</button>'+
+ '<button class="btn-ghost" id="d-copy">'+esc(t("copyLinks"))+'</button>'+
+ '<button class="btn-green" id="d-send">'+esc(t("sendDownload"))+'</button>'+
+ '<span class="muted" id="d-count"></span></div>'+
+ '<textarea class="links" id="d-found" style="margin-top:10px" readonly></textarea></div></div>';
+ const renderList=()=>{$("#d-list").innerHTML=directProfiles.length?
+   '<div class="table-wrap"><table><tr><th>'+esc(t("profile"))+'</th><th>'+esc(t("platform"))+'</th><th>URL</th><th></th></tr>'+
+   directProfiles.map((p,i)=>'<tr><td><b>'+esc(p.name)+'</b></td><td>'+esc(p.platform)+'</td><td>'+esc(p.url)+'</td>'+
+    '<td><div class="row"><button class="btn-green" data-dl="'+i+'">'+esc(t("downloadProfile"))+'</button>'+
+    '<button class="btn-blue" data-bulk="'+i+'">'+esc(t("sendBulk"))+'</button>'+
+    '<button class="btn-red" data-del="'+i+'">'+esc(t("delete"))+'</button></div></td></tr>').join("")+'</table></div>'
+   :'<p class="muted">'+esc(t("noDirect"))+'</p>';
+  $$("[data-del]").forEach(b=>b.onclick=()=>{directProfiles.splice(+b.dataset.del,1);saveLocal();renderList()});
+  $$("[data-bulk]").forEach(b=>b.onclick=async()=>{const p=directProfiles[+b.dataset.bulk];
+    try{const d=await api("/api/profile?url="+encodeURIComponent(p.url));
+      bulkProfiles.push({name:p.name,links:d.links.map(l=>l.url),done:[],daily:5,todayDate:"",todayCount:0,download:true,clips:S.clips.enabled,customSkip:false,videoCount:0,clipCount:S.clips.perVideo,autoDaily:true});
+      saveLocal();toast(t("addedOk")+" ("+d.links.length+")")}catch(e){toast(e.message)}});
+  $$("[data-dl]").forEach(b=>b.onclick=async()=>{const p=directProfiles[+b.dataset.dl];
+    try{const d=await api("/api/profile?url="+encodeURIComponent(p.url));
+      const count=p.videoCount>0?p.videoCount:S.general.newPerProfile;
+      d.links.slice(0,count).forEach(l=>downloadWithClips(l.url,"video",S.quality,p.name,{title:l.title}));
+      showPage("run")}catch(e){toast(e.message)}})};
+ renderList();
+ $("#d-add").onclick=()=>{const name=val("d-name").trim(),url=val("d-url").trim();
+   if(!name||!url)return toast(t("profileName")+" / URL");
+   directProfiles.push({name,platform:val("d-platform"),url,download:true,clips:false,customSkip:false,videoCount:0,clipCount:S.clips.perVideo});
+   saveLocal();renderList();toast(t("addedOk"))};
+ $("#d-import").onclick=()=>$("#d-file").click();
+ $("#d-file").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+   const text=await f.text();let added=0;
+   text.split(/\r?\n/).forEach(line=>{const parts=line.split(",").map(s=>s.trim());
+     if(parts.length>=3&&parts[2].startsWith("http")){directProfiles.push({name:parts[0],platform:parts[1],url:parts[2],download:true,clips:false,customSkip:false,videoCount:0,clipCount:S.clips.perVideo});added++}
+     else if(parts[0]&&parts[0].startsWith("http")){directProfiles.push({name:"Profile "+(directProfiles.length+1),platform:"Other",url:parts[0],download:true,clips:false,customSkip:false,videoCount:0,clipCount:S.clips.perVideo});added++}});
+   saveLocal();renderList();toast(t("addedOk")+" ("+added+")")};
+ $("#d-export").onclick=()=>{const csv="name,platform,url\n"+directProfiles.map(p=>[p.name,p.platform,p.url].join(",")).join("\n");
+   saveBlob(new Blob([csv],{type:"text/csv"}),"chk-direct-profiles.csv","")};
+ const extract=()=>{const found=[...new Set((val("d-text").match(/https?:\/\/[^\s"'<>\)\]]+/g)||[]).map(u=>u.replace(/[.,;]+$/,"")))];
+   $("#d-found").value=found.join("\n");$("#d-count").textContent=found.length+" "+t("linksFound");return found};
+ $("#d-extract").onclick=extract;
+ $("#d-copy").onclick=async()=>{await navigator.clipboard.writeText($("#d-found").value);toast(t("copied"))};
+ $("#d-send").onclick=()=>{const found=extract();if(!found.length)return toast(t("enterLinks"));
+   found.forEach(u=>downloadWithClips(u,"video",S.quality,"",{}));showPage("run")};
+};
+</script>
+<script>
+PAGE_RENDER.output=function(main){
+ main.innerHTML=pageHead("outputTitle","outputSub")+
+ '<div class="panel"><h3>'+esc(t("formatOptions"))+'</h3>'+
+ field(t("outputFormat"),sel("o-format",[["mp4","MP4"],["webm","WebM"],["mp3","MP3"],["custom",t("customSeconds")]],S.outputFormat))+
+ field(t("customSeconds"),num("o-custom",S.customSeconds,1,86400),t("customSecNote"))+
+ field(t("downloadQuality"),sel("o-quality",[["best",t("best")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["144","144p"]],S.quality))+
+ field(t("concurrent"),num("o-concurrent",S.concurrent,1,8),t("concurrentNote"))+
+ field(t("sizeMode"),sel("o-size",[["balanced","Balanced"],["small","Small"],["turbo","Turbo"],["original","Original"]],S.sizeMode),t("sizeNote"))+
+ '<p class="muted" style="color:#4ade80">ℹ '+esc(t("mp4Note"))+'</p></div>'+
+ '<button class="btn-pale big-btn" id="o-save">💾 '+esc(t("saveSettings"))+'</button></div>';
+ $("#o-save").onclick=()=>{S.outputFormat=val("o-format");S.customSeconds=Number(val("o-custom"))||60;
+   S.quality=val("o-quality");S.concurrent=Math.max(1,Math.min(8,Number(val("o-concurrent"))||2));
+   S.sizeMode=val("o-size");if(S.sizeMode==="original")S.originalMode=true;
+   saveSettings();toast(t("savedOk"))};
+};
+PAGE_RENDER.captions=function(main){
+ const c=S.captions;
+ main.innerHTML=pageHead("captionsTitle")+
+ '<div class="panel"><h3>'+esc(t("captionSettings"))+'</h3>'+
+ checkRow("c-enabled",t("enableCaptions"),c.enabled)+
+ field(t("captionSource"),sel("c-source",[["platform",t("platformSubs")],["auto",t("autoCaptions")]],c.source))+
+ field(t("textColor"),'<input type="color" id="c-text" value="'+esc(c.textColor)+'"> <span id="c-text-hex">'+esc(c.textColor)+'</span>')+
+ field(t("outlineColor"),'<input type="color" id="c-outline" value="'+esc(c.outlineColor)+'"> <span id="c-outline-hex">'+esc(c.outlineColor)+'</span>')+
+ field(t("captionPosition"),sel("c-pos",[["bottom",t("bottom")],["top",t("top")],["middle",t("middle")]],c.position))+
+ field(t("font"),sel("c-font",[["Arial Bold","Arial Bold"],["Arial","Arial"],["Verdana","Verdana"],["Tahoma","Tahoma"]],c.font),t("fontNote"))+
+ field(t("fontSize"),num("c-size",c.fontSize,10,48),t("sizeNote2"))+'</div>'+
+ '<div class="row"><button class="btn-pale big-btn" id="c-save">💾 '+esc(t("saveSettings"))+'</button>'+
+ '<button class="btn-blue big-btn" id="c-file">⬇ '+esc(t("downloadCaptionsFile"))+'</button></div>'+
+ '<div class="panel" style="margin-top:16px"><input type="text" id="c-url" placeholder="'+esc(t("pasteLink"))+'" style="width:100%"></div></div>';
+ $("#c-text").oninput=e=>$("#c-text-hex").textContent=e.target.value.toUpperCase();
+ $("#c-outline").oninput=e=>$("#c-outline-hex").textContent=e.target.value.toUpperCase();
+ $("#c-save").onclick=()=>{S.captions={enabled:chk("c-enabled"),source:val("c-source"),
+   textColor:val("c-text"),outlineColor:val("c-outline"),position:val("c-pos"),
+   font:val("c-font"),fontSize:Number(val("c-size"))||18};saveSettings();toast(t("savedOk"))};
+ $("#c-file").onclick=()=>{const url=val("c-url").trim();if(!url)return toast(t("enterLink"));
+   enqueue([{url,kind:"captions",quality:"best",profileName:""}]);showPage("run")};
+};
+PAGE_RENDER.effects=function(main){
+ const e=S.effects;
+ const slider=(id,label,min,max,step,value)=>'<div class="field"><label>'+esc(label)+'</label><div><div id="'+id+'-v" style="text-align:center;font-weight:700">'+value+'</div><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></div></div>';
+ main.innerHTML=pageHead("effectsTitle")+
+ '<div class="panel"><h3>🎨 '+esc(t("colorGrading"))+'</h3>'+
+ slider("e-bright",t("brightness"),-1,1,0.05,e.brightness)+
+ slider("e-contrast",t("contrast"),0,3,0.05,e.contrast)+
+ slider("e-sat",t("saturation"),0,3,0.05,e.saturation)+'</div>'+
+ '<div class="panel"><h3>'+esc(t("flip"))+'</h3><div class="row" style="gap:34px">'+
+ checkRow("e-fliph",t("flipH"),e.flipH)+checkRow("e-flipv",t("flipV"),e.flipV)+'</div></div>'+
+ '<div class="panel"><h3>'+esc(t("rotate"))+'</h3><div class="row" style="gap:26px"><label>'+esc(t("rotation"))+':</label>'+
+ [0,90,180,270].map(r=>'<label class="check" style="margin:0"><input type="radio" name="e-rot" value="'+r+'"'+(e.rotate===r?" checked":"")+'>'+(r===0?t("noneOpt"):r+"°")+'</label>').join("")+'</div></div>'+
+ '<div class="panel"><h3>✂ '+esc(t("crop"))+'</h3>'+checkRow("e-crop-on",t("enableCrop"),e.crop.enabled)+
+ '<div class="row"><label>'+esc(t("width"))+'</label>'+num("e-cw",e.crop.width,0,7680)+
+ '<label>'+esc(t("height"))+'</label>'+num("e-ch",e.crop.height,0,7680)+
+ '<label>'+esc(t("xOffset"))+'</label>'+num("e-cx",e.crop.x,0,7680)+
+ '<label>'+esc(t("yOffset"))+'</label>'+num("e-cy",e.crop.y,0,7680)+'</div>'+
+ '<p class="muted" style="margin-top:10px">💡 '+esc(t("cropTip"))+'</p></div>'+
+ '<button class="btn-pale big-btn" id="e-save">💾 '+esc(t("saveSettings"))+'</button></div>';
+ ["e-bright","e-contrast","e-sat"].forEach(id=>{document.getElementById(id).oninput=ev=>{
+   document.getElementById(id+"-v").textContent=Number(ev.target.value).toFixed(2)}});
+ $("#e-save").onclick=()=>{S.effects={brightness:Number(val("e-bright")),contrast:Number(val("e-contrast")),
+   saturation:Number(val("e-sat")),flipH:chk("e-fliph"),flipV:chk("e-flipv"),
+   rotate:Number(document.querySelector("[name=e-rot]:checked").value),
+   crop:{enabled:chk("e-crop-on"),width:Number(val("e-cw"))||0,height:Number(val("e-ch"))||0,
+     x:Number(val("e-cx"))||0,y:Number(val("e-cy"))||0}};
+   saveSettings();toast(t("savedOk"))};
+};
+PAGE_RENDER.brand=function(main){
+ const b=S.brand;
+ main.innerHTML=pageHead("brandTitle")+
+ '<div class="panel"><h3>'+esc(t("brandOverlay"))+'</h3>'+
+ checkRow("b-enabled",t("enableBrand"),b.enabled)+
+ checkRow("b-profile",t("useProfileName"),b.useProfileName)+
+ field(t("customText"),txt("b-text",b.customText))+
+ field(t("position"),sel("b-pos",[["bottom-right",t("bottomRight")],["bottom-left",t("bottomLeft")],["top-right",t("topRight")],["top-left",t("topLeft")],["bottom-center",t("bottomCenter")]],b.position))+
+ field(t("opacity"),'<input type="range" id="b-opacity" min="0.1" max="1" step="0.05" value="'+b.opacity+'"> <span id="b-opacity-v">'+b.opacity+'</span>')+
+ field(t("customLogo"),'<div class="row"><button class="btn-blue" id="b-logo-btn">📁 '+esc(t("chooseLogo"))+'</button><button class="btn-red" id="b-logo-clear">✖ '+esc(t("clear"))+'</button><span class="muted" id="b-logo-state">'+(b.logoData?"✔ PNG":"")+'</span><input type="file" id="b-logo" accept="image/png,image/jpeg" style="display:none"></div>')+
+ field(t("logoScale"),'<input type="range" id="b-scale" min="0.05" max="0.5" step="0.01" value="'+b.logoScale+'"> <span id="b-scale-v">'+b.logoScale+'</span>')+
+ '<p class="muted">💡 '+esc(t("brandNote"))+'</p></div>'+
+ '<button class="btn-pale big-btn" id="b-save">💾 '+esc(t("saveBrand"))+'</button></div>';
+ $("#b-opacity").oninput=e=>$("#b-opacity-v").textContent=e.target.value;
+ $("#b-scale").oninput=e=>$("#b-scale-v").textContent=e.target.value;
+ $("#b-logo-btn").onclick=()=>$("#b-logo").click();
+ $("#b-logo").onchange=e=>{const f=e.target.files[0];if(!f)return;
+   const r=new FileReader();r.onload=()=>{S.brand.logoData=r.result;$("#b-logo-state").textContent="✔ PNG";toast(t("savedOk"))};r.readAsDataURL(f)};
+ $("#b-logo-clear").onclick=()=>{S.brand.logoData="";$("#b-logo-state").textContent="";saveSettings()};
+ $("#b-save").onclick=()=>{const logo=S.brand.logoData;
+   S.brand={enabled:chk("b-enabled"),useProfileName:chk("b-profile"),customText:val("b-text"),
+     position:val("b-pos"),opacity:Number(val("b-opacity")),logoScale:Number(val("b-scale")),logoData:logo};
+   saveSettings();toast(t("savedOk"))};
+};
+PAGE_RENDER.clips=function(main){
+ const c=S.clips,w=c.watermark;
+ main.innerHTML=pageHead("clipsTitle","clipsSub")+
+ '<div class="panel"><h3>'+esc(t("general"))+'</h3>'+
+ checkRow("cl-enabled",t("clipsEnabled"),c.enabled)+
+ field(t("clipsPerVideo"),num("cl-per",c.perVideo,1,50))+
+ field(t("clipMode"),sel("cl-mode",[["fixed",t("fixedSecondsMode")],["equal",t("equalParts")]],c.mode))+
+ field(t("fixedDuration"),num("cl-fixed",c.fixedSeconds,1,3600))+
+ field(t("outputRatio"),sel("cl-ratio",[["original",t("originalRatio")],["9:16","9:16"],["16:9","16:9"],["1:1","1:1"],["4:5","4:5"]],c.ratio))+
+ checkRow("cl-delete",t("deleteOriginal"),c.deleteOriginal)+'</div>'+
+ '<div class="panel"><h3>💧 '+esc(t("watermark"))+'</h3>'+
+ checkRow("cl-wm-on",t("enableWatermark"),w.enabled)+
+ field(t("watermarkText"),txt("cl-wm-text",w.text))+
+ field(t("position"),sel("cl-wm-pos",[["bottom-right",t("bottomRight")],["bottom-left",t("bottomLeft")],["top-right",t("topRight")],["top-left",t("topLeft")],["bottom-center",t("bottomCenter")]],w.position))+
+ '<div class="row"><label>'+esc(t("opacity"))+'</label><input type="range" id="cl-wm-opacity" min="0.1" max="1" step="0.05" value="'+w.opacity+'"><span id="cl-wm-opacity-v">'+w.opacity+'</span>'+
+ '<label>'+esc(t("size"))+'</label><input type="range" id="cl-wm-size" min="14" max="80" step="1" value="'+w.size+'"><span id="cl-wm-size-v">'+w.size+'</span></div></div>'+
+ '<div class="panel"><h3>'+esc(t("rotate"))+'</h3><div class="row" style="gap:26px"><label>'+esc(t("rotation"))+':</label>'+
+ [0,90,180,270].map(r=>'<label class="check" style="margin:0"><input type="radio" name="cl-rot" value="'+r+'"'+(S.effects.rotate===r?" checked":"")+'>'+(r===0?t("noneOpt"):r+"°")+'</label>').join("")+'</div></div>'+
+ '<button class="btn-pale big-btn" id="cl-save">💾 '+esc(t("saveSettings"))+'</button></div>';
+ $("#cl-wm-opacity").oninput=e=>$("#cl-wm-opacity-v").textContent=e.target.value;
+ $("#cl-wm-size").oninput=e=>$("#cl-wm-size-v").textContent=e.target.value;
+ $("#cl-save").onclick=()=>{S.clips={enabled:chk("cl-enabled"),perVideo:Number(val("cl-per"))||2,
+   mode:val("cl-mode"),fixedSeconds:Number(val("cl-fixed"))||60,ratio:val("cl-ratio"),
+   deleteOriginal:chk("cl-delete"),
+   watermark:{enabled:chk("cl-wm-on"),text:val("cl-wm-text"),position:val("cl-wm-pos"),
+     opacity:Number(val("cl-wm-opacity")),size:Number(val("cl-wm-size"))}};
+   S.effects.rotate=Number(document.querySelector("[name=cl-rot]:checked").value);
+   saveSettings();toast(t("savedOk"))};
+};
+PAGE_RENDER.original=function(main){
+ main.innerHTML=pageHead("originalTitle","originalSub")+
+ '<div class="panel"><h3>'+esc(t("general"))+'</h3>'+
+ '<label class="check" style="color:#4ade80;font-weight:700"><input type="checkbox" id="or-on"'+(S.originalMode?" checked":"")+'>'+esc(t("originalMode"))+'</label>'+
+ '<p class="muted">'+esc(t("originalNote"))+'</p></div>'+
+ '<button class="btn-pale big-btn" id="or-save">💾 '+esc(t("saveOriginal"))+'</button></div>';
+ $("#or-save").onclick=()=>{S.originalMode=chk("or-on");saveSettings();toast(t("savedOk"))};
+};
+</script>
+<script>
+PAGE_RENDER.bulk=function(main){
+ main.innerHTML=pageHead("bulkTitle","bulkSub")+
+ '<div class="row" style="margin-bottom:14px">'+
+ '<button class="btn-green big-btn" id="bk-add">+ '+esc(t("addProfile"))+'</button>'+
+ '<button class="btn-cyan big-btn" id="bk-download-all">⬇ '+esc(t("downloadAllToday"))+'</button>'+
+ '<button class="btn-blue big-btn" id="bk-folder">📁 '+esc(t("chooseFolder"))+'</button>'+
+ '<button class="btn-orange big-btn" id="bk-save">💾 '+esc(t("saveAll"))+'</button>'+
+ '<button class="btn-red big-btn" id="bk-delete-selected">🗑 '+esc(t("deleteSelected"))+'</button>'+
+ '<input type="text" id="bk-search" placeholder="'+esc(t("searchProfile"))+'" style="flex:1;min-width:150px"></div>'+
+ '<div class="panel"><h3>'+esc(t("bulkProfiles"))+'</h3><div id="bk-list"></div></div>'+
+ '<div class="panel"><h3>'+esc(t("clipSettings"))+'</h3>'+
+ checkRow("bk-clips-on",t("clipsEnabled"),S.clips.enabled)+
+ field(t("clipsPerVideo"),num("bk-clips-per",S.clips.perVideo,1,50))+
+ field(t("fixedDuration"),num("bk-clips-fixed",S.clips.fixedSeconds,1,3600))+
+ field(t("outputRatio"),sel("bk-clips-ratio",[["original",t("originalRatio")],["9:16","9:16"],["16:9","16:9"],["1:1","1:1"],["4:5","4:5"]],S.clips.ratio))+
+ '<button class="btn-pale big-btn" id="bk-clips-save">💾 '+esc(t("saveSettings"))+'</button></div>'+
+ '<p class="muted">ℹ '+esc(t("folderNote2"))+'</p></div>';
+ const renderList=()=>{const q=val("bk-search").toLowerCase();
+  const rows=bulkProfiles.map((p,i)=>({p,i})).filter(x=>!q||x.p.name.toLowerCase().includes(q));
+  $("#bk-list").innerHTML=rows.length?'<div class="table-wrap"><table><tr><th><input type="checkbox" id="bk-all"></th><th>'+esc(t("profile"))+'</th><th>'+esc(t("downloadCol"))+'</th><th>'+esc(t("clips"))+'</th><th>'+esc(t("customSkip"))+'</th><th>'+esc(t("videoCount"))+'</th><th>'+esc(t("clipCount"))+'</th><th>'+esc(t("daily"))+'</th><th>'+esc(t("progress"))+'</th><th></th></tr>'+
+   rows.map(({p,i})=>'<tr><td><input type="checkbox" class="bk-sel" value="'+i+'"></td><td><b>'+esc(p.name)+'</b><div class="muted">'+p.done.length+' / '+p.links.length+'</div></td>'+
+   '<td><input type="checkbox" data-f="download" data-i="'+i+'"'+(p.download!==false?" checked":"")+'></td>'+
+   '<td><input type="checkbox" data-f="clips" data-i="'+i+'"'+(p.clips?" checked":"")+'></td>'+
+   '<td><input type="checkbox" data-f="customSkip" data-i="'+i+'"'+(p.customSkip?" checked":"")+'></td>'+
+   '<td><input type="number" data-f="videoCount" data-i="'+i+'" value="'+(p.videoCount||0)+'" min="0" style="width:70px"></td>'+
+   '<td><input type="number" data-f="clipCount" data-i="'+i+'" value="'+(p.clipCount||S.clips.perVideo)+'" min="1" max="50" style="width:70px"></td>'+
+   '<td><input type="number" data-f="daily" data-i="'+i+'" value="'+(p.daily||5)+'" min="1" style="width:70px"></td>'+
+   '<td><div class="progress" style="width:90px"><div style="width:'+(p.links.length?Math.round(p.done.length/p.links.length*100):0)+'%"></div></div></td>'+
+   '<td><div class="row"><button class="btn-green" data-today="'+i+'">'+esc(t("downloadToday"))+'</button>'+
+   '<button class="btn-blue" data-edit="'+i+'">'+esc(t("edit"))+'</button>'+
+   '<button class="btn-ghost" data-reset="'+i+'">'+esc(t("reset"))+'</button>'+
+   '<button class="btn-red" data-del="'+i+'">'+esc(t("delete"))+'</button></div></td></tr>').join("")+'</table></div>'
+   :'<p class="muted">'+esc(t("noBulk"))+'</p>';
+  const all=$("#bk-all");if(all)all.onchange=e=>$$(".bk-sel").forEach(c=>c.checked=e.target.checked);
+  $$("[data-f]").forEach(el=>el.onchange=()=>{const p=bulkProfiles[+el.dataset.i];
+    p[el.dataset.f]=el.type==="checkbox"?el.checked:Number(el.value)||0;
+    if(el.dataset.f==="clips"||el.dataset.f==="clipCount"){
+      overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=p.clips;overrides[p.name].clipCount=p.clipCount}
+    saveLocal()});
+  $$("[data-today]").forEach(b=>b.onclick=()=>{downloadBulkToday(bulkProfiles[+b.dataset.today],S.quality);showPage("run")});
+  $$("[data-reset]").forEach(b=>b.onclick=()=>{const p=bulkProfiles[+b.dataset.reset];
+    p.done=[];p.todayCount=0;saveLocal();renderList();toast(t("savedOk"))});
+  $$("[data-del]").forEach(b=>b.onclick=()=>confirmModal(t("confirmDelete"),()=>{
+    bulkProfiles.splice(+b.dataset.del,1);saveLocal();renderList()}));
+  $$("[data-edit]").forEach(b=>b.onclick=()=>editBulk(+b.dataset.edit,renderList))};
+ const editBulk=(idx,after)=>{const p=idx!=null?bulkProfiles[idx]:null;
+  modal('<h3>'+esc(p?t("editProfile"):t("addProfile"))+'</h3>'+
+   field(t("profileName"),txt("bk-name",p?p.name:""))+
+   field(t("daily"),num("bk-daily",p?p.daily:5,1,100000))+
+   '<label>'+esc(t("linksOnePerLine"))+'</label><textarea class="links" id="bk-links">'+esc(p?p.links.join("\n"):"")+'</textarea>'+
+   '<div class="row" style="margin-top:12px"><button class="btn-green big-btn" id="bk-ok">'+esc(t("save"))+'</button>'+
+   '<button class="btn-ghost big-btn" id="bk-cancel">'+esc(t("cancel"))+'</button></div>');
+  $("#bk-cancel").onclick=closeModal;
+  $("#bk-ok").onclick=()=>{const name=val("bk-name").trim();
+    const links=[...new Set(val("bk-links").split(/\s+/).filter(x=>x.startsWith("http")))];
+    if(!name||!links.length)return toast(t("enterLinks"));
+    if(p){p.name=name;p.daily=Number(val("bk-daily"))||5;p.links=links;p.done=p.done.filter(u=>links.includes(u))}
+    else bulkProfiles.push({name,links,done:[],daily:Number(val("bk-daily"))||5,todayDate:"",todayCount:0,
+      download:true,clips:S.clips.enabled,customSkip:false,videoCount:0,clipCount:S.clips.perVideo,autoDaily:true});
+    saveLocal();closeModal();after();toast(t("savedOk"))}};
+ renderList();
+ $("#bk-search").oninput=renderList;
+ $("#bk-add").onclick=()=>editBulk(null,renderList);
+ $("#bk-download-all").onclick=()=>{bulkProfiles.filter(p=>p.download!==false)
+   .forEach(p=>downloadBulkToday(p,S.quality));showPage("run")};
+ $("#bk-save").onclick=()=>{saveLocal();toast(t("savedOk"))};
+ $("#bk-delete-selected").onclick=()=>{const selIdx=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);
+   if(!selIdx.length)return toast(t("selectProfilesFirst"));
+   confirmModal(t("confirmDelete"),()=>{bulkProfiles=bulkProfiles.filter((_,i)=>!selIdx.includes(i));
+     saveLocal();renderList()})};
+ $("#bk-folder").onclick=async()=>{if(!window.showDirectoryPicker)return toast(t("folderNote2"));
+   try{folderHandle=await showDirectoryPicker();toast(t("folderChosen"))}catch(e){}};
+ $("#bk-clips-save").onclick=()=>{S.clips.enabled=chk("bk-clips-on");
+   S.clips.perVideo=Number(val("bk-clips-per"))||2;S.clips.fixedSeconds=Number(val("bk-clips-fixed"))||60;
+   S.clips.ratio=val("bk-clips-ratio");saveSettings();toast(t("savedOk"))};
+};
+PAGE_RENDER.settings=function(main){
+ const g=S.general;
+ const langCards=[["en-US","English","English (United States)","🇺🇸"],["ur","اردو","Urdu","🇵🇰"],["roman","Roman Urdu","Roman Urdu","🔤"]];
+ main.innerHTML=pageHead("settings")+
+ '<div class="panel"><h3>🌐 '+esc(t("language"))+'</h3><p class="muted" style="margin-bottom:12px">'+esc(t("languageNote"))+'</p>'+
+ '<div class="lang-grid">'+langCards.map(l=>'<button class="lang-card'+(LANG===l[0]?" active":"")+'" data-lang="'+l[0]+'"><span class="flag">'+l[3]+'</span><b>'+l[1]+'</b><span class="muted">'+l[2]+'</span>'+(LANG===l[0]?'<span class="lang-check">✔</span>':"")+'</button>').join("")+'</div></div>'+
+ '<div class="panel"><h3>'+esc(t("general"))+'</h3>'+
+ checkRow("s-ask-res",t("askResolution"),g.askResolution)+
+ checkRow("s-skip-dup",t("skipDuplicates"),g.skipDuplicates)+
+ checkRow("s-thumbnail",t("saveThumbnail"),g.saveThumbnail)+
+ field(t("newPerProfile"),num("s-new",g.newPerProfile,1,1000))+
+ field(t("scrollSpeed"),'<input type="range" id="s-scroll" min="1" max="5" step="1" value="'+g.scrollSpeed+'"> <span id="s-scroll-v">'+g.scrollSpeed+'</span>')+
+ checkRow("s-smooth",t("smoothScroll"),g.smoothScroll)+'</div>'+
+ '<div class="panel"><h3>⏰ '+esc(t("scheduled"))+'</h3>'+
+ checkRow("s-auto",t("autoWhileOpen"),g.autoRunWhileOpen)+
+ field(t("autoTime"),'<input type="time" id="s-auto-time" value="'+esc(g.autoRunTime)+'">')+
+ '<p class="muted">ℹ '+esc(t("autoNote"))+'</p></div>'+
+ '<div class="panel"><h3>⚡ '+esc(t("speed"))+'</h3>'+
+ field(t("concurrent"),num("s-concurrent",S.concurrent,1,8),t("concurrentNote"))+
+ field(t("sizeMode"),sel("s-size",[["balanced","Balanced"],["small","Small"],["turbo","Turbo"],["original","Original"]],S.sizeMode),t("sizeNote"))+
+ field(t("downloadQuality"),sel("s-quality",[["best",t("best")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["144","144p"]],S.quality))+
+ checkRow("s-datasaver",t("dataSaver"),S.sizeMode==="small")+'</div>'+
+ '<div class="row"><button class="btn-pale big-btn" id="s-save">💾 '+esc(t("saveSettings"))+'</button>'+
+ '<button class="btn-blue big-btn" id="s-install">⬇ '+esc(t("installApp"))+'</button>'+
+ '<button class="btn-red big-btn" id="s-logout">🚪 '+esc(t("logout"))+'</button></div>'+
+ '<div class="panel" style="margin-top:16px"><h3>'+esc(t("privacy"))+'</h3><p class="muted" style="line-height:1.6">'+esc(t("privacyNote"))+'</p></div></div>';
+ $$("[data-lang]").forEach(b=>b.onclick=()=>{setLanguage(b.dataset.lang);showPage("settings");toast(t("savedOk"))});
+ $("#s-scroll").oninput=e=>$("#s-scroll-v").textContent=e.target.value;
+ $("#s-install").onclick=installApp;
+ $("#s-logout").onclick=doLogout;
+ $("#s-save").onclick=()=>{S.general={askResolution:chk("s-ask-res"),skipDuplicates:chk("s-skip-dup"),
+   saveThumbnail:chk("s-thumbnail"),newPerProfile:Number(val("s-new"))||20,
+   scrollSpeed:Number(val("s-scroll"))||3,smoothScroll:chk("s-smooth"),
+   autoRunWhileOpen:chk("s-auto"),autoRunTime:val("s-auto-time")||"09:00"};
+   S.concurrent=Math.max(1,Math.min(8,Number(val("s-concurrent"))||2));
+   S.sizeMode=chk("s-datasaver")?"small":val("s-size");S.quality=val("s-quality");saveSettings();toast(t("savedOk"))};
+};
+PAGE_RENDER.usage=function(main){
+ const max=Math.max(1,...Object.values(usage.byProfile));
+ main.innerHTML=pageHead("usageTitle","usageSub")+
+ '<div class="row" style="justify-content:flex-end;margin-bottom:12px"><button class="btn-cyan" id="u-refresh">↻ '+esc(t("refresh"))+'</button></div>'+
+ '<div class="stat-grid">'+
+ [[t("todayDownloads"),usage.todayCount],[t("monthDownloads"),usage.monthCount],
+  [t("totalDownloads"),usage.totalDownloads],[t("totalRuns"),usage.runs],
+  [t("failedCount"),usage.failed],[t("successRate"),usage.totalDownloads+usage.failed?
+    Math.round(usage.totalDownloads/(usage.totalDownloads+usage.failed)*100)+"%":"—"]]
+ .map(s=>'<div class="stat-card"><div class="num">'+s[1]+'</div><div class="muted">'+esc(s[0])+'</div></div>').join("")+'</div>'+
+ '<div class="panel"><h3>'+esc(t("perProfile"))+'</h3>'+
+ (Object.keys(usage.byProfile).length?Object.entries(usage.byProfile).sort((a,b)=>b[1]-a[1])
+   .map(([n,c])=>'<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span>'+esc(n)+'</span><b>'+c+'</b></div><div class="progress"><div style="width:'+Math.round(c/max*100)+'%"></div></div></div>').join("")
+   :'<p class="muted">'+esc(t("noUsage"))+'</p>')+'</div></div>';
+ $("#u-refresh").onclick=()=>showPage("usage");
+ setWorker("dashboard","done");
+};
+PAGE_RENDER.errors=function(main){
+ main.innerHTML=pageHead("errorsTitle","errorsSub")+
+ '<div class="row" style="margin-bottom:14px"><button class="btn-blue big-btn" id="er-copy">📋 '+esc(t("copyReport"))+'</button>'+
+ '<button class="btn-cyan big-btn" id="er-diag">🩺 '+esc(t("diagnostic"))+'</button>'+
+ '<button class="btn-red big-btn" id="er-clear">'+esc(t("clearErrors"))+'</button></div>'+
+ '<div class="panel"><h3>'+esc(t("currentErrors"))+'</h3><div id="er-current"></div></div>'+
+ '<div class="panel"><h3>'+esc(t("lastRunErrors"))+'</h3><div id="er-last"></div></div>'+
+ '<div class="panel"><h3>'+esc(t("diagnostic"))+'</h3><div id="er-diag-out" class="muted">—</div></div></div>';
+ const renderErr=list=>list.length?'<div class="table-wrap"><table><tr><th>'+esc(t("time"))+'</th><th>'+esc(t("profile"))+'</th><th>'+esc(t("error"))+'</th></tr>'+
+   list.slice().reverse().map(e=>'<tr><td>'+fmtDT(e.time)+'</td><td>'+esc(e.profile||"—")+'</td><td>'+esc(e.message)+'</td></tr>').join("")+'</table></div>'
+   :'<p class="muted">'+esc(t("noErrors"))+'</p>';
+ $("#er-current").innerHTML=renderErr(errorLog.current);
+ $("#er-last").innerHTML=renderErr(errorLog.last);
+ $("#er-copy").onclick=async()=>{const text=errorLog.current.concat(errorLog.last)
+   .map(e=>fmtDT(e.time)+" | "+(e.profile||"-")+" | "+e.message).join("\n");
+   await navigator.clipboard.writeText(text||t("noErrors"));toast(t("copied"))};
+ $("#er-clear").onclick=()=>{errorLog={current:[],last:[]};saveLocal();showPage("errors")};
+ $("#er-diag").onclick=async()=>{const out=$("#er-diag-out");out.textContent="…";
+   const start=performance.now();
+   try{const h=await (await fetch("/api/health",{cache:"no-store"})).json();
+     const ms=Math.round(performance.now()-start);
+     out.innerHTML="✔ "+esc(t("network"))+": "+esc(t("online"))+" ("+ms+" ms)<br>✔ Google: "+(h.google_configured?"✔":"—")+
+      "<br>✔ "+esc(t("permanentStorage"))+": "+(h.permanent_storage?"✔":esc(t("localFallback")))+
+      "<br>✔ "+esc(t("license"))+": "+esc(t("approved"))}
+   catch(e){out.textContent="✖ "+t("offline")}};
+};
+PAGE_RENDER.mobile=function(main){
+ main.innerHTML=pageHead("mobileTitle","mobileSub")+
+ '<div class="panel"><h3>📱 CHK</h3>'+
+ field(t("websiteLink"),'<div class="row"><input type="text" id="m-link" readonly value="'+esc(location.href)+'" style="flex:1;min-width:200px"><button class="btn-cyan" id="m-copy">📋 '+esc(t("copyLink"))+'</button></div>')+
+ '<p class="muted" style="line-height:1.7;margin-top:10px">'+esc(t("mobileSteps"))+'</p>'+
+ '<div class="row" style="margin-top:14px"><button class="btn-green big-btn" id="m-install">⬇ '+esc(t("installApp"))+'</button>'+
+ '<button class="btn-blue big-btn" id="m-open">🌐 '+esc(t("openWebsite"))+'</button></div>'+
+ '<p class="muted" style="margin-top:12px" id="m-status"></p></div></div>';
+ $("#m-copy").onclick=async()=>{await navigator.clipboard.writeText(location.href);toast(t("copied"))};
+ $("#m-install").onclick=installApp;
+ $("#m-open").onclick=()=>window.open(location.href,"_blank","noopener");
+ $("#m-status").textContent=window.matchMedia("(display-mode: standalone)").matches?
+   "✔ "+t("installedMode"):t("browserMode");
+};
+PAGE_RENDER.about=function(main){
+ main.innerHTML=pageHead("about")+
+ '<div class="panel about-card">'+
+ '<img src="/osh-logo.png" alt="Online Service Hub" style="width:120px;height:120px;object-fit:contain;margin:0 auto 8px;display:block">'+
+ '<div class="about-photo-wrap"><img src="/admin-photo.jpg" alt="Hammad Chaudhry"></div>'+
+ '<h2 style="color:#fff;margin:6px 0 2px">Hammad Chaudhry '+TICK+'</h2>'+
+ '<div style="color:var(--yellow);font-weight:800">'+esc(t("founderOwner"))+'</div>'+
+ '<div class="muted" style="margin:8px 0 2px">CHK '+TICK+' — '+esc(t("brandSub"))+'</div>'+
+ '<p class="muted" style="line-height:1.7;max-width:640px;margin:14px auto">'+esc(t("aboutText"))+'</p>'+
+ '<p style="color:#4ade80;font-weight:800">'+esc(t("noAds"))+'</p>'+
+ '<p class="muted" style="line-height:1.6;max-width:640px;margin:10px auto">'+esc(t("privacyNote"))+'</p>'+
+ '<a class="btn-wa big-btn" style="display:inline-block;text-decoration:none;margin-top:14px" href="'+WA_LINK+'" target="_blank" rel="noopener">💬 '+esc(t("chatWhatsApp"))+' — 03704984676</a>'+
+ '</div></div>';
+};
+</script>
+<script>
+/* ---------------- Extra strings + defaults ---------------- */
+Object.assign(I18N.en,{autoNote:"Automatic runs happen only while CHK stays open on this device.",autoTime:"Auto-run time",autoWhileOpen:"Automatic run while CHK is open",browserMode:"CHK is open in the browser. Install it for one-tap opening.",clipSettings:"Clip Settings",confirmDelete:"Are you sure you want to delete this?",copyReport:"Copy Error Report",currentErrors:"Current Run Errors",daily:"Daily",deleteSelected:"Delete Selected",downloadAllToday:"Download All (Today)",downloadCol:"Download?",edit:"Edit",editProfile:"Edit Profile",error:"Error",failedCount:"Failed",folderNote2:"On Chrome/Edge PC you can choose a folder; on phones files save to Downloads with the profile name first.",installedMode:"CHK is running as an installed app.",languageNote:"Choose your language. The complete app changes instantly and your choice is saved on this device.",lastRunErrors:"Last Run Errors",linksOnePerLine:"Links (one per line, unlimited)",localFallback:"local fallback (connect DATABASE_URL for permanent storage)",mobileSteps:"1. Open your CHK link in the phone browser. 2. Tap Install App or Add to Home Screen. 3. Log in with your added Gmail and password. 4. Download and control everything from your phone.",monthDownloads:"This Month",noAds:"No ads — ever.",openWebsite:"Open Website",permanentStorage:"Permanent storage",privacy:"Privacy",privacyNote:"Download history and saved profiles stay on your device. Login records (time, account, device type) are kept on the server for the Admin. Passwords are never recorded.",progress:"Progress",reset:"Reset",save:"Save",saveAll:"Save All",saveThumbnail:"Save thumbnail with video",scrollSpeed:"Scroll speed",searchProfile:"Search profile…",smoothScroll:"Smooth scrolling",successRate:"Success Rate",todayDownloads:"Downloads (This Month)",totalDownloads:"Lifetime Downloaded",websiteLink:"Your CHK Link",usageSub:"Downloads recorded on this device.",remainingDays:"days left",askAdmin:"Ask Admin",orderPlan:"Order on WhatsApp",refreshState:"Refresh",totalLogins:"Total Logins",googleDocsList:"Your Google Docs",loadDoc:"Load Links",docLinks:"Links in this Doc",sendBatch:"Send to Batch",sendProfile:"Send to Bulk Profile",copyLinks2:"Copy Links",pasteDoc:"Paste a public Google Doc or Sheet link",loadPublic:"Load Public Link",autoDetect:"Auto-Detect Profile Docs",disconnectGoogle:"Disconnect Google",connectedAs:"Google connected",quickDays:"Quick duration",dataSaver:"Data Saver (low internet: up to 480p, less data, faster on slow connections)"});
+Object.assign(I18N.ur,{autoNote:"خودکار رن صرف اس وقت ہوتا ہے جب CHK اس ڈیوائس پر کھلا رہے۔",autoTime:"خودکار رن کا وقت",autoWhileOpen:"CHK کھلا ہو تو خودکار رن",browserMode:"CHK براؤزر میں کھلا ہے۔ ایک ٹیپ سے کھولنے کے لیے انسٹال کریں۔",clipSettings:"کلپ سیٹنگز",confirmDelete:"کیا آپ واقعی یہ حذف کرنا چاہتے ہیں؟",copyReport:"خرابی رپورٹ کاپی کریں",currentErrors:"موجودہ رن کی خرابیاں",daily:"روزانہ",deleteSelected:"منتخب حذف کریں",downloadAllToday:"سب ڈاؤن لوڈ کریں (آج)",downloadCol:"ڈاؤن لوڈ؟",edit:"ترمیم",editProfile:"پروفائل ترمیم",error:"خرابی",failedCount:"ناکام",folderNote2:"Chrome/Edge PC پر فولڈر منتخب کر سکتے ہیں؛ فون پر فائلیں پروفائل نام کے ساتھ Downloads میں محفوظ ہوں گی۔",installedMode:"CHK انسٹال شدہ ایپ کے طور پر چل رہا ہے۔",languageNote:"اپنی زبان منتخب کریں۔ مکمل ایپ فوراً بدل جائے گی اور انتخاب اس ڈیوائس پر محفوظ رہے گا۔",lastRunErrors:"آخری رن کی خرابیاں",linksOnePerLine:"لنکس (ہر سطر میں ایک، لامحدود)",localFallback:"مقامی متبادل (مستقل اسٹوریج کے لیے DATABASE_URL جوڑیں)",mobileSteps:"1۔ فون براؤزر میں CHK لنک کھولیں۔ 2۔ ایپ انسٹال کریں یا ہوم اسکرین میں شامل کریں دبائیں۔ 3۔ شامل کردہ Gmail اور پاس ورڈ سے لاگ ان کریں۔ 4۔ فون سے سب ڈاؤن لوڈ اور کنٹرول کریں۔",monthDownloads:"اس مہینے",noAds:"کوئی اشتہار نہیں — کبھی نہیں۔",openWebsite:"ویب سائٹ کھولیں",permanentStorage:"مستقل اسٹوریج",privacy:"پرائیویسی",privacyNote:"ڈاؤن لوڈ ہسٹری اور محفوظ پروفائلز آپ کی ڈیوائس پر رہتے ہیں۔ لاگ ان ریکارڈز (وقت، اکاؤنٹ، ڈیوائس قسم) ایڈمن کے لیے سرور پر رکھے جاتے ہیں۔ پاس ورڈ کبھی درج نہیں ہوتے۔",progress:"پیش رفت",reset:"ری سیٹ",save:"محفوظ کریں",saveAll:"سب محفوظ کریں",saveThumbnail:"ویڈیو کے ساتھ تھمب نیل محفوظ کریں",scrollSpeed:"اسکرول رفتار",searchProfile:"پروفائل تلاش کریں…",smoothScroll:"ہموار اسکرولنگ",successRate:"کامیابی کی شرح",todayDownloads:"ڈاؤن لوڈز (اس مہینے)",totalDownloads:"مجموعی ڈاؤن لوڈ شدہ",websiteLink:"آپ کا CHK لنک",usageSub:"اس ڈیوائس پر درج ڈاؤن لوڈز۔",remainingDays:"دن باقی",askAdmin:"ایڈمن سے پوچھیں",orderPlan:"واٹس ایپ پر آرڈر کریں",refreshState:"تازہ کریں",totalLogins:"کل لاگ انز",googleDocsList:"آپ کے گوگل ڈاکس",loadDoc:"لنکس لوڈ کریں",docLinks:"اس ڈاک کے لنکس",sendBatch:"بیچ میں بھیجیں",sendProfile:"بلک پروفائل میں بھیجیں",copyLinks2:"لنکس کاپی کریں",pasteDoc:"عوامی گوگل ڈاک یا شیٹ لنک پیسٹ کریں",loadPublic:"عوامی لنک لوڈ کریں",autoDetect:"پروفائل ڈاکس خودکار تلاش کریں",disconnectGoogle:"گوگل منقطع کریں",connectedAs:"گوگل کنیکٹ ہو گیا",quickDays:"فوری مدت",dataSaver:"ڈیٹا سیور (کم انٹرنیٹ: 480p تک، کم ڈیٹا، سست کنکشن پر تیز)"});
+Object.assign(I18N.roman,{autoNote:"Khudkar run sirf us waqt hota hai jab CHK is device par khula rahay.",autoTime:"Khudkar run ka waqt",autoWhileOpen:"CHK khula ho to khudkar run",browserMode:"CHK browser mein khula hai. Aik tap se kholnay ke liye install karain.",clipSettings:"Clip Settings",confirmDelete:"Kya aap waqai ye hazf karna chahtay hain?",copyReport:"Kharabi Report Copy karain",currentErrors:"Mojooda Run ki Kharabiyan",daily:"Rozana",deleteSelected:"Muntakhib Hazf karain",downloadAllToday:"Sab Download karain (Aaj)",downloadCol:"Download?",edit:"Tarmeem",editProfile:"Profile Tarmeem",error:"Kharabi",failedCount:"Nakaam",folderNote2:"Chrome/Edge PC par folder muntakhib kar saktay hain; phone par files profile naam ke saath Downloads mein mehfooz hongi.",installedMode:"CHK install shuda app ke tor par chal raha hai.",languageNote:"Apni zuban muntakhib karain. Mukammal app foran badal jayegi aur intikhab is device par mehfooz rahega.",lastRunErrors:"Aakhri Run ki Kharabiyan",linksOnePerLine:"Links (har satar mein aik, lamahdood)",localFallback:"Muqami mutabadil (mustaqil storage ke liye DATABASE_URL jorain)",mobileSteps:"1. Phone browser mein CHK link kholain. 2. App Install karain ya Home Screen mein shamil karain dabain. 3. Shamil karda Gmail aur password se login karain. 4. Phone se sab download aur control karain.",monthDownloads:"Is Mahinay",noAds:"Koi ishtihar nahi — kabhi nahi.",openWebsite:"Website Kholain",permanentStorage:"Mustaqil Storage",privacy:"Privacy",privacyNote:"Download history aur mehfooz profiles aap ki device par rehtay hain. Login records (waqt, account, device qism) Admin ke liye server par rakhay jatay hain. Password kabhi darj nahi hotay.",progress:"Peshraft",reset:"Reset",save:"Mehfooz karain",saveAll:"Sab Mehfooz karain",saveThumbnail:"Video ke saath thumbnail mehfooz karain",scrollSpeed:"Scroll raftaar",searchProfile:"Profile talaash karain…",smoothScroll:"Hamwar scrolling",successRate:"Kamyabi ki Sharah",todayDownloads:"Downloads (Is Mahinay)",totalDownloads:"Majmoi Download Shuda",websiteLink:"Aap ka CHK Link",usageSub:"Is device par darj downloads.",remainingDays:"din baqi",askAdmin:"Admin se poochain",orderPlan:"WhatsApp par Order karain",refreshState:"Taza karain",totalLogins:"Kul Logins",googleDocsList:"Aap ke Google Docs",loadDoc:"Links Load karain",docLinks:"Is Doc ke Links",sendBatch:"Batch mein Bhejain",sendProfile:"Bulk Profile mein Bhejain",copyLinks2:"Links Copy karain",pasteDoc:"Awami Google Doc ya Sheet link paste karain",loadPublic:"Awami Link Load karain",autoDetect:"Profile Docs khudkar talaash karain",disconnectGoogle:"Google Munqata karain",connectedAs:"Google connect ho gaya",quickDays:"Fori Muddat",dataSaver:"Data Saver (kam internet: 480p tak, kam data, sust connection par tez)"});
+S.general=Object.assign({scrollSpeed:3,smoothScroll:true,saveThumbnail:false},S.general);
+function setLanguage(code){LANG=code==="en"?"en-US":code;store.set("chk_new_language",LANG);
+ applyLangAttrs();if(session&&$("#app").style.display!=="none"){enterApp()}else if($("#lock-pw"))showLock();else showLogin()}
+/* usage/errors with real local shapes */
+PAGE_RENDER.usage=function(main){
+ const entries=Object.entries(usage.perProfile||{}).sort((a,b)=>b[1].count-a[1].count);
+ const max=Math.max(1,...entries.map(e=>e[1].count));
+ main.innerHTML=pageHead("usageTitle","usageSub")+
+ '<div class="row" style="justify-content:flex-end;margin-bottom:12px"><button class="btn-cyan" id="u-refresh">↻ '+esc(t("refresh"))+'</button></div>'+
+ '<div class="stat-grid">'+
+ [[t("monthDownloads"),usage.monthCount],[t("totalDownloads"),usage.downloaded],
+  [t("totalRuns"),usage.runs],[t("failedCount"),usage.failed],
+  [t("successRate"),usage.downloaded+usage.failed?Math.round(usage.downloaded/(usage.downloaded+usage.failed)*100)+"%":"—"]]
+ .map(s=>'<div class="stat-card"><div class="num">'+s[1]+'</div><div class="muted">'+esc(s[0])+'</div></div>').join("")+'</div>'+
+ '<div class="panel"><h3>'+esc(t("perProfile"))+'</h3>'+
+ (entries.length?entries.map(([n,v])=>'<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span>'+esc(n)+'</span><b>'+v.count+'</b></div><div class="progress"><div style="width:'+Math.round(v.count/max*100)+'%"></div></div></div>').join("")
+ :'<p class="muted">'+esc(t("noUsage"))+'</p>')+'</div></div>';
+ $("#u-refresh").onclick=()=>showPage("usage");setWorker("dashboard","done")};
+PAGE_RENDER.errors=function(main){
+ main.innerHTML=pageHead("errorsTitle","errorsSub")+
+ '<div class="row" style="margin-bottom:14px"><button class="btn-blue big-btn" id="er-copy">📋 '+esc(t("copyReport"))+'</button>'+
+ '<button class="btn-cyan big-btn" id="er-diag">🩺 '+esc(t("diagnostic"))+'</button>'+
+ '<button class="btn-red big-btn" id="er-clear">'+esc(t("clearErrors"))+'</button></div>'+
+ '<div class="panel"><h3>'+esc(t("currentErrors"))+'</h3>'+
+ (errorLog.length?'<div class="table-wrap"><table><tr><th>'+esc(t("time"))+'</th><th>'+esc(t("profile"))+'</th><th>'+esc(t("error"))+'</th></tr>'+
+  errorLog.slice().reverse().map(e=>'<tr><td>'+fmtDT(e.time)+'</td><td>'+esc(e.profile||"—")+'</td><td>'+esc(e.msg)+'</td></tr>').join("")+'</table></div>'
+  :'<p class="muted">'+esc(t("noErrors"))+'</p>')+'</div>'+
+ '<div class="panel"><h3>'+esc(t("diagnostic"))+'</h3><div id="er-diag-out" class="muted">—</div></div></div>';
+ $("#er-copy").onclick=async()=>{await navigator.clipboard.writeText(
+   errorLog.map(e=>fmtDT(e.time)+" | "+(e.profile||"-")+" | "+e.msg).join("\n")||t("noErrors"));toast(t("copied"))};
+ $("#er-clear").onclick=()=>{errorLog=[];saveLocal();showPage("errors")};
+ $("#er-diag").onclick=async()=>{const out=$("#er-diag-out");out.textContent="…";
+   const start=performance.now();
+   try{const h=await (await fetch("/api/health",{cache:"no-store"})).json();
+     out.innerHTML="✔ "+esc(t("network"))+": "+esc(t("online"))+" ("+Math.round(performance.now()-start)+" ms)<br>✔ Google: "+(h.google_configured?"✔":"—")+
+      "<br>✔ "+esc(t("permanentStorage"))+": "+(h.permanent_storage?"✔":esc(t("localFallback")))+
+      "<br>✔ "+esc(t("license"))+": "+esc(t("approved"))}
+   catch(e){out.textContent="✖ "+t("offline")}}};
+
+/* ---------------- Google Docs ---------------- */
+let gToken="",gDocs=[],gLoadedLinks=[],gLoadedName="";
+function connectGoogle(){return new Promise(async(resolve,reject)=>{
+ const cid=await ensureGoogleConfig();
+ if(!cid)return reject(new Error(t("googleNotConfigured")));
+ const wait=()=>new Promise(r=>{const c=setInterval(()=>{if(window.google&&google.accounts&&google.accounts.oauth2){clearInterval(c);r()}},120);
+   setTimeout(()=>{clearInterval(c);r()},8000)});
+ await wait();
+ if(!(window.google&&google.accounts&&google.accounts.oauth2))return reject(new Error(t("wrongTry")));
+ const client=google.accounts.oauth2.initTokenClient({client_id:cid,
+  scope:"https://www.googleapis.com/auth/drive.readonly",
+  callback:resp=>{if(resp&&resp.access_token){gToken=resp.access_token;resolve()}else reject(new Error(t("wrongTry")))},
+  error_callback:()=>reject(new Error(t("wrongTry")))});
+ client.requestAccessToken()})}
+async function driveFetch(path){const r=await fetch("https://www.googleapis.com/drive/v3/"+path,
+ {headers:{Authorization:"Bearer "+gToken}});
+ if(!r.ok)throw new Error(t("wrongTry"));return r}
+async function listGoogleDocs(){
+ const q=encodeURIComponent("mimeType='application/vnd.google-apps.document' and trashed=false");
+ const r=await driveFetch("files?q="+q+"&orderBy=modifiedTime desc&pageSize=100&fields=files(id,name,modifiedTime)");
+ gDocs=(await r.json()).files||[];return gDocs}
+async function loadDocLinks(id,name){
+ const r=await driveFetch("files/"+id+"/export?mimeType=text/plain");
+ const text=await r.text();
+ gLoadedLinks=[...new Set(text.match(/https?:\/\/[^\s"'<>\)\]]+/g)||[])].map(u=>u.replace(/[.,;]+$/,""));
+ gLoadedName=name||"Google Doc";return gLoadedLinks}
+PAGE_RENDER.docs=function(main){
+ main.innerHTML=pageHead("docsTitle","docsSub")+
+ '<div class="row" style="margin-bottom:14px"><button class="btn-cyan big-btn" id="gd-connect">🔗 '+esc(t("connectGoogle"))+'</button>'+
+ '<button class="btn-blue big-btn" id="gd-refresh">↻ '+esc(t("refreshDocs"))+'</button>'+
+ '<button class="btn-pale big-btn" id="gd-auto">🔎 '+esc(t("autoDetect"))+'</button>'+
+ '<button class="btn-red big-btn" id="gd-disconnect">'+esc(t("disconnectGoogle"))+'</button>'+
+ '<span class="muted" id="gd-state">'+(gToken?"✔ "+esc(t("connectedAs")):"")+'</span></div>'+
+ '<div class="panel"><h3>'+esc(t("googleDocsList"))+'</h3><div id="gd-list"></div></div>'+
+ '<div class="panel"><h3>'+esc(t("pasteDoc"))+'</h3>'+
+ '<div class="row"><input type="text" id="gd-url" placeholder="https://docs.google.com/…" style="flex:1;min-width:200px">'+
+ '<button class="btn-green big-btn" id="gd-public">'+esc(t("loadPublic"))+'</button></div></div>'+
+ '<div class="panel"><h3>'+esc(t("docLinks"))+'</h3>'+
+ '<textarea class="links" id="gd-links" readonly></textarea>'+
+ '<div class="row" style="margin-top:10px"><span class="muted" id="gd-count"></span>'+
+ '<button class="btn-green big-btn" id="gd-download">⬇ '+esc(t("downloadAll"))+'</button>'+
+ '<button class="btn-cyan big-btn" id="gd-batch">'+esc(t("sendBatch"))+'</button>'+
+ '<button class="btn-blue big-btn" id="gd-profile">'+esc(t("sendProfile"))+'</button>'+
+ '<button class="btn-ghost big-btn" id="gd-copy">'+esc(t("copyLinks2"))+'</button></div></div></div>';
+ const renderDocs=()=>{$("#gd-list").innerHTML=gDocs.length?
+   gDocs.map(d=>'<div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(61,111,224,.35);padding:9px 0"><span><b>'+esc(d.name)+'</b></span><button class="btn-cyan" data-doc="'+esc(d.id)+'" data-name="'+esc(d.name)+'">'+esc(t("loadDoc"))+'</button></div>').join("")
+   :'<p class="muted">'+esc(t("noDocs"))+'</p>';
+  $$("[data-doc]").forEach(b=>b.onclick=async()=>{setWorker("docs","working");
+    try{await loadDocLinks(b.dataset.doc,b.dataset.name);showLinks();setWorker("docs","done")}
+    catch(e){setWorker("docs","error");toast(e.message)}})};
+ const showLinks=()=>{$("#gd-links").value=gLoadedLinks.join("\n");
+   $("#gd-count").textContent=gLoadedLinks.length+" "+t("linksFound")};
+ renderDocs();showLinks();
+ $("#gd-connect").onclick=async()=>{setWorker("docs","working");
+   try{await connectGoogle();await listGoogleDocs();renderDocs();
+     $("#gd-state").textContent="✔ "+t("connectedAs");setWorker("docs","done");toast(t("googleConnected"))}
+   catch(e){setWorker("docs","error");toast(e.message)}};
+ $("#gd-refresh").onclick=async()=>{if(!gToken)return $("#gd-connect").click();
+   try{await listGoogleDocs();renderDocs();toast(t("savedOk"))}catch(e){toast(e.message)}};
+ $("#gd-disconnect").onclick=()=>{if(gToken&&window.google&&google.accounts&&google.accounts.oauth2)
+   google.accounts.oauth2.revoke(gToken,()=>{});gToken="";gDocs=[];renderDocs();
+   $("#gd-state").textContent="";toast(t("savedOk"))};
+ $("#gd-auto").onclick=async()=>{if(!gToken)await connectGoogle().catch(e=>toast(e.message));
+   if(!gToken)return;
+   try{await listGoogleDocs();let made=0;
+     for(const d of gDocs){const match=[...directProfiles,...bulkProfiles]
+       .find(p=>p.name.toLowerCase()===d.name.toLowerCase());
+       if(match&&!bulkProfiles.some(p=>p.name===d.name)){
+         const links=await loadDocLinks(d.id,d.name);
+         if(links.length){bulkProfiles.push({name:d.name,links,done:[],daily:5,todayDate:"",todayCount:0,
+           download:true,clips:S.clips.enabled,customSkip:false,videoCount:0,clipCount:S.clips.perVideo,autoDaily:true});made++}}}
+     saveLocal();renderDocs();toast(t("addedOk")+" ("+made+")")}catch(e){toast(e.message)}};
+ $("#gd-public").onclick=async()=>{const url=val("gd-url").trim();if(!url)return toast(t("enterLink"));
+   try{const endpoint=url.includes("spreadsheets")?"/api/gsheet?url=":"/api/gdoc?url=";
+     const d=await api(endpoint+encodeURIComponent(url));
+     gLoadedLinks=d.links||[];gLoadedName="Google Doc";showLinks()}
+   catch(e){toast(e.message)}};
+ $("#gd-download").onclick=()=>{if(!gLoadedLinks.length)return toast(t("enterLinks"));
+   gLoadedLinks.forEach(u=>downloadWithClips(u,"video",S.quality,"",{}));showPage("run")};
+ $("#gd-batch").onclick=()=>{if(!gLoadedLinks.length)return toast(t("enterLinks"));
+   showPage("run");setTimeout(()=>{const el=$("#r-batch");if(el){el.value=gLoadedLinks.join("\n");
+     el.dispatchEvent(new Event("input"))}},60)};
+ $("#gd-profile").onclick=()=>{if(!gLoadedLinks.length)return toast(t("enterLinks"));
+   const name=prompt(t("profileNameAsk"),gLoadedName)||gLoadedName;
+   bulkProfiles.push({name,links:[...gLoadedLinks],done:[],daily:5,todayDate:"",todayCount:0,
+     download:true,clips:S.clips.enabled,customSkip:false,videoCount:0,clipCount:S.clips.perVideo,autoDaily:true});
+   saveLocal();toast(t("addedOk"))};
+ $("#gd-copy").onclick=async()=>{await navigator.clipboard.writeText(gLoadedLinks.join("\n"));toast(t("copied"))};
+};
+
+/* ---------------- Plans (Admin only) ---------------- */
+PAGE_RENDER.plans=async function(main){
+ main.innerHTML=pageHead("plansTitle","plansSub")+'<div id="pl-list"><p class="muted">…</p></div></div>';
+ try{const d=await api("/api/plans");
+  $("#pl-list").innerHTML='<div class="plan-grid">'+d.plans.map(p=>
+   '<div class="plan-card'+(p.name==="Premium"?" hot":"")+'"><h3>'+esc(p.name)+'</h3>'+
+   '<div class="price">'+esc(p.price==="Ask Admin"?t("askAdmin"):p.price)+'</div><ul>'+
+   p.features.map(f=>'<li>'+esc(f)+'</li>').join("")+'</ul>'+
+   (p.price==="Ask Admin"?'<a class="btn-wa" style="display:inline-block;text-decoration:none;margin-top:12px" href="'+WA_LINK+'" target="_blank" rel="noopener">💬 '+esc(t("orderPlan"))+'</a>':"")+
+   '</div>').join("")+'</div>'}
+ catch(e){$("#pl-list").innerHTML='<p style="color:#fca5a5">'+esc(e.message)+'</p>'}};
+
+/* ---------------- Admin Board ---------------- */
+PAGE_RENDER.admin=function(main){
+ main.innerHTML=pageHead("adminTitle")+
+ '<div class="panel"><h3>👥 '+esc(t("members"))+' — <span id="ad-mcount">…</span> ('+esc(t("unlimitedMembers"))+')</h3>'+
+ field(t("gmail"),'<input type="email" id="ad-m-email" placeholder="name@gmail.com" style="min-width:220px">')+
+ '<div class="row"><label>'+esc(t("quickDays"))+'</label>'+
+ [7,30,90,365].map(d=>'<button class="btn-blue" data-days="'+d+'">'+d+' '+esc(t("days"))+'</button>').join("")+
+ '<label class="check" style="margin:0"><input type="checkbox" id="ad-m-life"> '+esc(t("lifetime"))+'</label></div>'+
+ field(t("customDays"),num("ad-m-days",30,1,36500))+
+ field(t("plan"),sel("ad-m-plan",[["Free","Free"],["Basic","Basic"],["Premium","Premium"],["Unlimited","Unlimited"]],"Premium"))+
+ field(t("price"),txt("ad-m-price"))+
+ field(t("note"),txt("ad-m-note"))+
+ '<button class="btn-green big-btn" id="ad-m-add">+ '+esc(t("addGmail"))+'</button>'+
+ '<div class="row" style="margin:14px 0"><input type="text" id="ad-m-search" placeholder="'+esc(t("searchGmail"))+'" style="flex:1;min-width:180px">'+
+ '<button class="btn-cyan" id="ad-refresh">↻ '+esc(t("refreshState"))+'</button></div>'+
+ '<div id="ad-members"></div></div>'+
+ '<div class="panel"><h3>👑 '+esc(t("admins"))+' — <span id="ad-acount">…</span></h3>'+
+ '<p class="muted">'+esc(t("adminFullNote"))+' '+esc(t("limitNote"))+'</p>'+
+ field(t("gmail"),'<input type="email" id="ad-a-email" placeholder="name@gmail.com" style="min-width:220px">')+
+ '<button class="btn-green big-btn" id="ad-a-add">+ '+esc(t("addAdmin"))+'</button>'+
+ '<div class="row" style="margin:14px 0"><label>'+esc(t("adminLimit"))+'</label>'+num("ad-limit",100,2,100000)+
+ '<button class="btn-orange" id="ad-limit-go">'+esc(t("changeLimit"))+'</button></div>'+
+ '<div id="ad-admins"></div></div>'+
+ '<div class="panel"><h3>🗂 '+esc(t("serverRecords"))+'</h3>'+
+ '<p class="muted">'+esc(t("recordsNote"))+'</p>'+
+ '<div class="row" style="margin:12px 0"><button class="btn-cyan big-btn" id="ad-records-load">'+esc(t("loadRecords"))+'</button>'+
+ '<button class="btn-red big-btn" id="ad-records-clear">'+esc(t("clearRecords"))+'</button>'+
+ '<span class="muted" id="ad-records-total"></span></div>'+
+ '<div id="ad-accounts"></div><div id="ad-records" style="margin-top:14px"></div></div></div>';
+ let state=null;
+ const render=()=>{if(!state)return;
+  $("#ad-mcount").textContent=state.member_count;
+  $("#ad-acount").textContent=state.admin_count+" / "+state.admin_limit;
+  $("#ad-limit").value=state.admin_limit;
+  $("#ad-limit-go").disabled=!state.can_change_limit;
+  const q=val("ad-m-search").toLowerCase();
+  const members=state.members.filter(m=>!q||m.email.includes(q));
+  $("#ad-members").innerHTML=members.length?'<div class="table-wrap"><table><tr><th>'+esc(t("gmail"))+'</th><th>'+esc(t("plan"))+'</th><th>'+esc(t("added"))+'</th><th>'+esc(t("expires"))+'</th><th>'+esc(t("status"))+'</th><th></th></tr>'+
+   members.map(m=>{const left=m.expires?Math.max(0,Math.ceil((m.expires-Date.now()/1000)/86400)):null;
+    return '<tr><td><b>'+esc(m.email)+'</b>'+(m.price?'<div class="muted">'+esc(m.price)+'</div>':"")+(m.note?'<div class="muted">'+esc(m.note)+'</div>':"")+'</td>'+
+    '<td>'+esc(m.plan)+'</td><td>'+fmtDate(m.added)+'</td>'+
+    '<td>'+(m.expires?fmtDate(m.expires)+' ('+left+' '+esc(t("remainingDays"))+')':esc(t("lifetime")))+'</td>'+
+    '<td>'+(m.active?'<span style="color:#4ade80">✔ '+esc(t("activeStatus"))+'</span>':'<span style="color:#fca5a5">✖ '+esc(t("expiredStatus"))+'</span>')+'</td>'+
+    '<td><div class="row"><input type="number" min="1" value="30" style="width:76px" id="ext-'+esc(m.email)+'">'+
+    '<button class="btn-blue" data-extend="'+esc(m.email)+'">'+esc(t("extend"))+'</button>'+
+    '<button class="btn-pale" data-life="'+esc(m.email)+'">'+esc(t("convertLifetime"))+'</button>'+
+    '<button class="btn-red" data-remove="'+esc(m.email)+'">'+esc(t("remove"))+'</button></div></td></tr>'}).join("")+'</table></div>'
+   :'<p class="muted">—</p>';
+  $("#ad-admins").innerHTML='<div class="table-wrap"><table><tr><th>'+esc(t("gmail"))+'</th><th>'+esc(t("added"))+'</th><th></th></tr>'+
+   state.admins.map(a=>'<tr><td><b>'+esc(a.main?a.label:a.email)+'</b>'+(a.main?' <span class="muted">('+esc(t("mainAdmin"))+' • '+esc(t("lifetime"))+')</span>':"")+'</td>'+
+    '<td>'+(a.added?fmtDate(a.added):"—")+'</td>'+
+    '<td>'+(a.main?"":'<button class="btn-red" data-adel="'+esc(a.email)+'">'+esc(t("remove"))+'</button>')+'</td></tr>').join("")+'</table></div>';
+  $$("[data-extend]").forEach(b=>b.onclick=async()=>{try{
+    await api("/api/admin/members/extend",{method:"POST",body:JSON.stringify(
+      {email:b.dataset.extend,days:Number(document.getElementById("ext-"+b.dataset.extend).value)||30})});
+    toast(t("savedOk"));load()}catch(e){toast(e.message)}});
+  $$("[data-life]").forEach(b=>b.onclick=async()=>{try{
+    await api("/api/admin/members/extend",{method:"POST",body:JSON.stringify({email:b.dataset.life,lifetime:true})});
+    toast(t("savedOk"));load()}catch(e){toast(e.message)}});
+  $$("[data-remove]").forEach(b=>b.onclick=()=>confirmModal(t("confirmRemove"),async()=>{try{
+    await api("/api/admin/members/remove",{method:"POST",body:JSON.stringify({email:b.dataset.remove})});
+    toast(t("removedOk"));load()}catch(e){toast(e.message)}}));
+  $$("[data-adel]").forEach(b=>b.onclick=()=>confirmModal(t("confirmRemove"),async()=>{try{
+    await api("/api/admin/admins/remove",{method:"POST",body:JSON.stringify({email:b.dataset.adel})});
+    toast(t("removedOk"));load()}catch(e){toast(e.message)}}))};
+ const load=async()=>{try{state=await api("/api/admin/state");render()}catch(e){toast(e.message)}};
+ $$("[data-days]").forEach(b=>b.onclick=()=>{$("#ad-m-days").value=b.dataset.days;$("#ad-m-life").checked=false});
+ $("#ad-m-add").onclick=async()=>{try{
+   await api("/api/admin/members",{method:"POST",body:JSON.stringify({
+     email:val("ad-m-email").trim(),days:Number(val("ad-m-days"))||30,
+     lifetime:chk("ad-m-life"),plan:val("ad-m-plan"),
+     price:val("ad-m-price"),note:val("ad-m-note")})});
+   $("#ad-m-email").value="";toast(t("addedOk"));load()}catch(e){toast(e.message)}};
+ $("#ad-a-add").onclick=async()=>{try{
+   await api("/api/admin/admins",{method:"POST",body:JSON.stringify({email:val("ad-a-email").trim()})});
+   $("#ad-a-email").value="";toast(t("addedOk"));load()}catch(e){toast(e.message)}};
+ $("#ad-limit-go").onclick=async()=>{try{
+   await api("/api/admin/limit",{method:"POST",body:JSON.stringify({limit:Number(val("ad-limit"))})});
+   toast(t("savedOk"));load()}catch(e){toast(e.message)}};
+ $("#ad-m-search").oninput=render;
+ $("#ad-refresh").onclick=load;
+ const loadRecords=async()=>{try{const d=await api("/api/admin/records");
+   $("#ad-records-total").textContent=t("totalLogins")+": "+d.total;
+   $("#ad-accounts").innerHTML='<h4 style="color:var(--yellow)">'+esc(t("accounts"))+'</h4>'+
+    (d.accounts.length?'<div class="table-wrap"><table><tr><th>'+esc(t("name"))+'</th><th>'+esc(t("gmail"))+'</th><th>'+esc(t("role"))+'</th><th>'+esc(t("logins"))+'</th><th>'+esc(t("lastLogin"))+'</th><th></th></tr>'+
+     d.accounts.map(a=>'<tr><td>'+esc(a.name||"—")+'</td><td>'+esc(a.email||a.key)+'</td><td>'+esc(a.role)+'</td><td>'+a.count+'</td><td>'+fmtDT(a.last)+'</td>'+
+      '<td><button class="btn-red" data-accremove="'+esc(a.key)+'">'+esc(t("removeAccount"))+'</button></td></tr>').join("")+'</table></div>':'<p class="muted">—</p>');
+   $("#ad-records").innerHTML='<h4 style="color:var(--yellow)">'+esc(t("recentLogins"))+'</h4>'+
+    (d.records.length?'<div class="table-wrap"><table><tr><th>'+esc(t("time"))+'</th><th>'+esc(t("event"))+'</th><th>'+esc(t("name"))+'</th><th>'+esc(t("gmail"))+'</th><th>'+esc(t("role"))+'</th><th>'+esc(t("device"))+'</th><th></th></tr>'+
+     d.records.map(r=>'<tr><td>'+fmtDT(r.time)+'</td><td>'+esc(r.event)+'</td><td>'+esc(r.name||"—")+'</td><td>'+esc(r.email||"—")+'</td><td>'+esc(r.role)+'</td><td>'+esc(r.device+" • "+r.browser+" • "+r.os)+'</td>'+
+      '<td><button class="btn-red" data-recremove="'+esc(r.id)+'">'+esc(t("remove"))+'</button></td></tr>').join("")+'</table></div>':'<p class="muted">—</p>');
+   $$("[data-accremove]").forEach(b=>b.onclick=()=>confirmModal(t("confirmRemove"),async()=>{
+     await api("/api/admin/records/remove",{method:"POST",body:JSON.stringify({key:b.dataset.accremove})});
+     toast(t("removedOk"));loadRecords()}));
+   $$("[data-recremove]").forEach(b=>b.onclick=()=>confirmModal(t("confirmRemove"),async()=>{
+     await api("/api/admin/records/remove",{method:"POST",body:JSON.stringify({id:b.dataset.recremove})});
+     toast(t("removedOk"));loadRecords()}));
+  }catch(e){toast(e.message)}};
+ $("#ad-records-load").onclick=loadRecords;
+ $("#ad-records-clear").onclick=()=>confirmModal(t("confirmRemove"),async()=>{
+   await api("/api/admin/records/clear",{method:"POST",body:"{}"});
+   toast(t("removedOk"));loadRecords()});
+ load();
+};
+boot();
+</script>
+</body>
+</html>

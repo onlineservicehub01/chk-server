@@ -1,32 +1,17 @@
 {
-  "name": "CHK \u2014 Chaudhry Hammad Khalid",
+  "name": "CHK — Fast Multi-Platform Downloader",
   "short_name": "CHK",
-  "description": "CHK \u2014 All Social Apps Downloading. Online Service Hub.",
+  "description": "CHK by Online Service Hub — fast multi-platform downloader by Hammad Chaudhry.",
+  "lang": "en-US",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#061a3a",
-  "theme_color": "#061a3a",
-  "lang": "en",
+  "orientation": "any",
+  "background_color": "#071233",
+  "theme_color": "#071233",
   "icons": [
-    {
-      "src": "/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ]
 }

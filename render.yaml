@@ -7,12 +7,10 @@ services:
     startCommand: python server.py
     envVars:
       - key: PYTHON_VERSION
-        value: 3.12.7
-      - key: ADMIN_EMAIL
-        sync: false
+        value: "3.12.7"
       - key: GOOGLE_CLIENT_ID
         sync: false
-      - key: ADMIN_EMAILS
-        sync: false
       - key: CHK_SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL
         sync: false
