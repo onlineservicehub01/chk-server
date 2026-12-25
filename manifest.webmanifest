@@ -1,0 +1,32 @@
+{
+  "name": "CHK \u2014 Chaudhry Hammad Khalid",
+  "short_name": "CHK",
+  "description": "CHK \u2014 All Social Apps Downloading, LINK COLLECTER and Services. Online Service Hub.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#061a3a",
+  "theme_color": "#061a3a",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
