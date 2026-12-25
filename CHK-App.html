@@ -207,192 +207,272 @@ body.light .langLabel{color:#8a6500}
 (function(){var w=window.innerWidth||document.documentElement.clientWidth||1024;var coarse=false;try{coarse=window.matchMedia('(pointer:coarse)').matches}catch(e){}var d=w<=767?'mobile':((w<=1024||(coarse&&w<=1180))?'tablet':'pc');document.body.classList.remove('mobile','tablet','pc');document.body.classList.add(d);try{localStorage.removeItem('chk_device')}catch(e){}})();
 </script>
 
-<!-- ===== CHK password gate: one password on every open, like MB.
-     Only a salted SHA-256 hash is stored here; the password itself
-     is never in this file and never shown anywhere. ===== -->
+<!-- ===== CHK Gmail access gate =====
+     Website sirf Admin ki added Gmail se chalti hai. Google ka secure
+     login hai; password CHK ko nahi milta. Admin Login sirf Full
+     Adminship ke liye hai. Server har check par whitelist/expiry
+     dobara verify karta hai, is liye muddat khatam ya remove hotay
+     hi active session bhi lock ho jata hai. ===== -->
 <style>
 body.chk-locked{overflow:hidden}
 body.chk-locked header,body.chk-locked main,body.chk-locked #chkDrawer,body.chk-locked #waChatBtn{visibility:hidden}
-#chkGate{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;background:radial-gradient(900px 600px at 20% 0%,rgba(29,155,240,.28),transparent 60%),radial-gradient(800px 600px at 90% 100%,rgba(245,197,66,.16),transparent 60%),linear-gradient(160deg,#061a33,#0a2a52 55%,#061a33);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-#chkGateCard{width:100%;max-width:420px;box-sizing:border-box;background:rgba(10,38,71,.92);border:1.5px solid rgba(245,197,66,.65);border-radius:22px;padding:34px 30px 28px;text-align:center;color:#fff;box-shadow:0 24px 70px rgba(0,0,0,.55);animation:chkGatePop .45s cubic-bezier(.2,1.4,.4,1)}
+#chkGate{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;overflow:auto;background:radial-gradient(900px 600px at 20% 0%,rgba(29,155,240,.28),transparent 60%),radial-gradient(800px 600px at 90% 100%,rgba(245,197,66,.16),transparent 60%),linear-gradient(160deg,#061a33,#0a2a52 55%,#061a33);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+#chkGateCard{width:100%;max-width:440px;box-sizing:border-box;background:rgba(10,38,71,.94);border:1.5px solid rgba(245,197,66,.65);border-radius:22px;padding:32px 28px 26px;text-align:center;color:#fff;box-shadow:0 24px 70px rgba(0,0,0,.55);animation:chkGatePop .45s cubic-bezier(.2,1.4,.4,1)}
 @keyframes chkGatePop{from{opacity:0;transform:translateY(26px) scale(.96)}to{opacity:1;transform:none}}
 #chkGateCard.shake{animation:chkGateShake .4s}
 @keyframes chkGateShake{0%,100%{transform:none}20%{transform:translateX(-9px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
-#chkGateLogo{width:92px;height:92px;margin:0 auto 14px;border-radius:50%;border:3px solid #f5c542;background:linear-gradient(145deg,#0d3a6e,#082544);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;letter-spacing:1px;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#chkGateLogo{width:92px;height:92px;margin:0 auto 14px;border-radius:50%;border:3px solid #f5c542;background:linear-gradient(145deg,#0d3a6e,#082544);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;letter-spacing:1px;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.45);animation:chkGateFloat 2.6s ease-in-out infinite}
+@keyframes chkGateFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 #chkGateCard h1{margin:0;font-size:34px;font-weight:900;letter-spacing:.5px}
 #chkGateCard .vtick{display:inline-block;width:24px;height:24px;vertical-align:-3px;margin-left:6px}
 #chkGateCard .vtick svg{width:100%;height:100%;display:block}
-#chkGateCard p{margin:6px 0 22px;color:#c9dcf5;font-size:15px}
-#chkGateCard label{display:block;text-align:left;font-weight:700;font-size:14px;margin:0 0 8px;color:#eaf2ff}
+#chkGateCard p{margin:6px 0 16px;color:#c9dcf5;font-size:15px}
+#chkGateMsg{min-height:22px;margin:12px 0;color:#ffd9d9;font-size:14.5px;font-weight:650;line-height:1.45}
+#chkGateMsg.ok{color:#b7f4c7}
+.chkGateBtn{width:100%;padding:15px;border:0;border-radius:13px;background:linear-gradient(90deg,#1d9bf0,#0b6fc4);color:#fff;font-size:18px;font-weight:850;cursor:pointer;box-shadow:0 12px 28px rgba(29,155,240,.35);margin:6px 0}
+.chkGateBtn:active{transform:scale(.98)}
+.chkGateBtn:disabled{opacity:.6;cursor:wait}
+.chkGateWa{display:block;width:100%;box-sizing:border-box;padding:13px;border-radius:13px;background:#128c4a;color:#fff;font-size:16px;font-weight:800;text-decoration:none;margin:8px 0}
+#chkAdminToggle{background:transparent;border:0;color:#9fb9d9;font-size:13.5px;font-weight:700;cursor:pointer;padding:10px;margin-top:6px}
+#chkAdminForm{display:none;text-align:left;margin-top:8px;border-top:1px solid rgba(255,255,255,.16);padding-top:14px}
+#chkAdminForm.on{display:block}
+#chkAdminForm label{display:block;font-weight:700;font-size:14px;margin:0 0 8px;color:#eaf2ff}
 #chkGatePassWrap{position:relative}
 #chkGatePass{width:100%;box-sizing:border-box;padding:15px 52px 15px 16px;border-radius:13px;border:1.5px solid rgba(255,255,255,.28);background:#071f3d;color:#fff;font-size:17px;outline:none}
 #chkGatePass:focus{border-color:#f5c542;box-shadow:0 0 0 3px rgba(245,197,66,.25)}
 #chkGateShow{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:#c9dcf5;font-size:20px;cursor:pointer;padding:8px}
-#chkGateErr{min-height:22px;margin:10px 0 4px;color:#ff8f8f;font-size:14.5px;font-weight:600}
-#chkGateBtn{width:100%;padding:15px;border:0;border-radius:13px;background:linear-gradient(90deg,#1d9bf0,#0b6fc4);color:#fff;font-size:18px;font-weight:800;cursor:pointer;box-shadow:0 12px 28px rgba(29,155,240,.35)}
-#chkGateBtn:active{transform:scale(.98)}
-#chkGateBtn:disabled{opacity:.6;cursor:wait}
-#chkGateCard small{display:block;margin-top:16px;color:#9fb9d9;font-size:13px}
-@media (prefers-reduced-motion:reduce){#chkGateCard{animation:none}}
+#chkGateCard small{display:block;margin-top:14px;color:#9fb9d9;font-size:12.5px;line-height:1.5;text-align:left}
+@media (prefers-reduced-motion:reduce){#chkGateCard,#chkGateLogo{animation:none}}
 #chkAdminBadge{display:none;margin-left:8px;padding:4px 10px;border-radius:999px;background:linear-gradient(90deg,#f5c542,#ffdf7e);color:#061a33;font-size:12px;font-weight:900;vertical-align:middle;white-space:nowrap}
 body.chk-admin #chkAdminBadge{display:inline-block}
-#chkAdminMenu{display:none}body.chk-admin #chkAdminMenu{display:block}
+#chkAdminMenu,#chkPlansMenu{display:none}body.chk-admin #chkAdminMenu,body.chk-admin #chkPlansMenu{display:block}
 .adminStatGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
 .adminStat{background:rgba(29,155,240,.12);border:1px solid rgba(245,197,66,.45);border-radius:14px;padding:14px;text-align:center}
 .adminStat b{display:block;font-size:22px}
 .adminBtnRow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 </style>
 <div id="chkGate" role="dialog" aria-modal="true" aria-labelledby="chkGateTitle">
- <form id="chkGateCard" autocomplete="off">
+ <div id="chkGateCard">
   <div id="chkGateLogo" aria-hidden="true">CHK</div>
   <h1 id="chkGateTitle">CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h1>
   <p>Chaudhry Hammad Khalid &bull; Worldwide</p>
-  <label for="chkGatePass">Password</label>
-  <div id="chkGatePassWrap">
-   <input id="chkGatePass" type="password" autocomplete="current-password" placeholder="Password likhein" aria-describedby="chkGateErr">
-   <button type="button" id="chkGateShow" title="Show / hide password" aria-label="Show or hide password">&#128065;</button>
-  </div>
-  <div id="chkGateErr" aria-live="polite"></div>
-  <button type="submit" id="chkGateBtn">Unlock CHK</button>
-  <small>Password likh kar CHK kholein. 💎 Premium 1 Month — Rs 500, sirf apni Gmail se login, koi code nahi.</small>
- </form>
+  <p><b>Website sirf Admin ki added Gmail se chalegi.</b><br>Apni added Gmail se login karein — jitni muddat Admin ne di hai, website sirf utni der chalegi. Member sirf aik device par chala sakta hai; doosri device par login se pehli device logout ho jayegi. Admin har device par chala sakta hai.</p>
+  <button type="button" class="chkGateBtn" id="chkGmailBtn">🔐 Login with Gmail</button>
+  <div id="chkGateMsg" aria-live="polite"></div>
+  <a class="chkGateWa" href="https://wa.me/923704984676?text=Hello%21%20Meri%20Gmail%20CHK%20mein%20add%20kar%20dein." target="_blank" rel="noopener">💬 Admin WhatsApp — 03704984676</a>
+  <button type="button" id="chkAdminToggle">👑 Admin Login</button>
+  <form id="chkAdminForm" autocomplete="off">
+   <label for="chkGatePass">Admin Password</label>
+   <div id="chkGatePassWrap">
+    <input id="chkGatePass" type="password" autocomplete="current-password" placeholder="Admin password likhein">
+    <button type="button" id="chkGateShow" title="Show / hide password" aria-label="Show or hide password">&#128065;</button>
+   </div>
+   <button type="submit" class="chkGateBtn" id="chkAdminBtn">👑 Unlock Full Adminship</button>
+  </form>
+  <small>🔒 <b>Login record notice:</b> Login karne par sirf aap ka naam, Gmail, login time, role aur device type CHK server record mein Admin ko dikhega. Aap ka password, Google token, Docs ka content aur download links/history record nahi hote. Google login Google ki apni secure window mein hota hai — password CHK ko nahi milta.</small>
+ </div>
 </div>
 <script>
-/* One password on every open, like MB. Hash check only. */
-window.__chkLocked=true;
+/* Gmail-only access: server verifies Google login + Admin whitelist
+   and expiry on every check. No normal/work password opens CHK. */
+window.__chkLocked=true;window.__chkAdmin=false;window.__chkRole="locked";
+window.__chkSub=null;window.__chkAuth=null;
 document.body.classList.add('chk-locked');
 (function(){
- var SALT="OnlineServiceHub-AutoDownloader-v3.5",HASH="daf86ea00376e90beb5207aeffb55c6b5a56607b21a15d8534846f60e45d132d";
- var ADMIN_SALT="CHK-FullAdmin-v1",ADMIN_HASH="f3d6e3843417eb55658158fa311bd2333d2e1ced8cb1c4142ab897fb9fe8e407";
- /* Premium subscription is Gmail-based (Rs 500 / 1 month):
-    no code. Customer logs in with their Gmail inside CHK and the
-    server verifies that Gmail. */
- window.__chkSub=null;
- window.__chkAdmin=false;window.__chkRole="locked";
- function rotr(x,n){return (x>>>n)|(x<<(32-n))}
- function sha256Bytes(bytes){
-  var primes=[],n=2;
-  while(primes.length<64){var ok=true;for(var i=0;i<primes.length&&primes[i]*primes[i]<=n;i++){if(n%primes[i]===0){ok=false;break}}if(ok)primes.push(n);n++}
-  var K=primes.map(function(p){return Math.floor((Math.cbrt(p)%1)*4294967296)|0});
-  var H=primes.slice(0,8).map(function(p){return Math.floor((Math.sqrt(p)%1)*4294967296)|0});
-  var msg=bytes.slice(),bitLen=msg.length*8;
-  msg.push(0x80);while(msg.length%64!==56)msg.push(0);
-  msg.push(0,0,0,0,(bitLen>>>24)&255,(bitLen>>>16)&255,(bitLen>>>8)&255,bitLen&255);
-  var w=new Array(64);
-  for(var chunk=0;chunk<msg.length;chunk+=64){
-   for(var t=0;t<16;t++){var j=chunk+t*4;w[t]=(msg[j]<<24)|(msg[j+1]<<16)|(msg[j+2]<<8)|msg[j+3]}
-   for(t=16;t<64;t++){var s0=rotr(w[t-15],7)^rotr(w[t-15],18)^(w[t-15]>>>3);var s1=rotr(w[t-2],17)^rotr(w[t-2],19)^(w[t-2]>>>10);w[t]=(w[t-16]+s0+w[t-7]+s1)|0}
-   var a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
-   for(t=0;t<64;t++){
-    var S1=rotr(e,6)^rotr(e,11)^rotr(e,25);
-    var ch=(e&f)^(~e&g);
-    var t1=(h+S1+ch+K[t]+w[t])|0;
-    var S0=rotr(a,2)^rotr(a,13)^rotr(a,22);
-    var maj=(a&b)^(a&c)^(b&c);
-    var t2=(S0+maj)|0;
-    h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
-   }
-   H[0]=(H[0]+a)|0;H[1]=(H[1]+b)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;
-   H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0;
+ var clientId='',configLoaded=false,lastCheck=0,checking=false;
+ var gate=document.getElementById('chkGate'),card=document.getElementById('chkGateCard');
+ var msg=document.getElementById('chkGateMsg'),gmailBtn=document.getElementById('chkGmailBtn');
+ function device(){var w=window.innerWidth||1024;return w<=767?'mobile':(w<=1180?'tablet':'pc')}
+ function setMsg(t,ok){msg.textContent=t||'';msg.className=ok?'ok':''}
+ function shake(){card.classList.remove('shake');void card.offsetWidth;card.classList.add('shake')}
+ function storedClientId(){try{return (localStorage.getItem('chk_google_client_id')||'').trim()}catch(e){return ''}}
+ async function loadConfig(){
+  if(configLoaded)return clientId;
+  try{var r=await fetch('/api/google-config',{cache:'no-store'});
+   if(r.ok){var j=await r.json();clientId=(j.clientId||'').trim()}}catch(e){}
+  if(!clientId)clientId=storedClientId();
+  configLoaded=true;
+  if(!clientId)setMsg('⚠️ Gmail login setup abhi baqi hai (server par GOOGLE_CLIENT_ID set nahi). Admin password se Full Adminship khul sakti hai; customer ke liye setup hotay hi Gmail login chalega. Admin WhatsApp: 03704984676');
+  return clientId;
+ }
+ function loadGis(){return new Promise(function(res,rej){
+  if(window.google&&google.accounts&&google.accounts.oauth2)return res();
+  var sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';
+  sc.onload=function(){res()};sc.onerror=function(){rej(new Error('Google login load nahi hua — internet check karein.'))};
+  document.head.appendChild(sc)})}
+ window.chkAuthHeaders=function(extra){
+  var h=Object.assign({},extra||{});
+  try{var t=sessionStorage.getItem('chk_session')||'';
+   if(t)h.Authorization='Bearer '+t}catch(e){}
+  return h};
+ window.chkRecordLogin=function(){/* server records verified logins itself */};
+ function applyAuth(data){
+  window.__chkAuth=data;window.__chkAdmin=data.role==='admin';
+  window.__chkRole=data.role;window.__chkSub=data.role==='admin'?null:data;
+  document.body.classList.toggle('chk-admin',!!window.__chkAdmin);
+  try{
+   if(data.plan)localStorage.setItem('chk_plan',data.plan);
+   if(data.expires_ts)localStorage.setItem('chk_sub_expires',String(data.expires_ts*1000));
+   else localStorage.removeItem('chk_sub_expires');
+  }catch(e){}
+  var badge=document.getElementById('chkAccessBadge');
+  if(badge){
+   badge.textContent=data.role==='admin'?'👑 FULL ADMIN — Lifetime':
+    ('💎 '+(data.plan||'Premium')+(data.lifetime?' — Lifetime':
+     (' — '+(data.days_left!=null?data.days_left+' din baqi':'active')+
+      (data.expires_ts?' • expiry '+new Date(data.expires_ts*1000).toLocaleDateString():''))));
   }
-  return H.map(function(x){return ('0000000'+(x>>>0).toString(16)).slice(-8)}).join('');
+  try{if(typeof chkApplyAdmin==='function')chkApplyAdmin()}catch(e){}
  }
- function utf8(str){
-  if(window.TextEncoder)return Array.from(new TextEncoder().encode(str));
-  var s=unescape(encodeURIComponent(str)),out=[];
-  for(var i=0;i<s.length;i++)out.push(s.charCodeAt(i)&255);
-  return out;
+ function unlock(data){
+  applyAuth(data);
+  window.__chkLocked=false;document.body.classList.remove('chk-locked');
+  gate.style.display='none';setMsg('');
+  setTimeout(function(){
+   try{if(typeof chkApplyAdmin==='function')chkApplyAdmin()}catch(e){}
+   try{if(typeof gdInit==='function')gdInit()}catch(e){}
+   try{if(typeof bpDailyCheck==='function')bpDailyCheck()}catch(e){}
+   try{if(typeof chkAutoUpdate==='function')chkAutoUpdate()}catch(e){}
+  },250);
  }
- async function digest(str){
-  if(window.crypto&&crypto.subtle&&window.TextEncoder){
+ window.chkLock=function(message){
+  window.__chkLocked=true;window.__chkAdmin=false;window.__chkRole='locked';
+  window.__chkAuth=null;window.__chkSub=null;
+  document.body.classList.add('chk-locked');document.body.classList.remove('chk-admin');
+  try{sessionStorage.removeItem('chk_session');sessionStorage.removeItem('chk_gd_token')}catch(e){}
+  try{if(typeof gdToken!=='undefined'){gdToken='';gdTokenExp=0}}catch(e){}
+  try{if(typeof closeMenu==='function')closeMenu()}catch(e){}
+  gate.style.display='flex';
+  setMsg(message||'Website band hai — apni added Gmail se login karein. Admin WhatsApp: 03704984676');
+  shake();
+ };
+ window.chkCheckAccess=async function(force){
+  if(window.__chkLocked)return false;
+  var now=Date.now();
+  if(checking||(!force&&now-lastCheck<5000))return true;
+  checking=true;lastCheck=now;
+  try{
+   var token='';try{token=sessionStorage.getItem('chk_session')||''}catch(e){}
+   if(!token){window.chkLock();return false}
+   var r=await fetch('/api/auth/check',{method:'POST',cache:'no-store',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({session:token})});
+   var j=await r.json().catch(function(){return{}});
+   if(r.ok&&j.ok&&j.active){applyAuth(j);return true}
+   window.chkLock(j.error);return false;
+  }catch(e){return true /* offline: server APIs still enforce on next call */}
+  finally{checking=false}
+ };
+ async function authGoogle(token){
+  setMsg('⏳ Gmail check ho rahi hai — Admin ne add ki hai ya nahi…',true);
+  var existing='';try{existing=sessionStorage.getItem('chk_session')||''}catch(e){}
+  var r=await fetch('/api/auth/google',{method:'POST',cache:'no-store',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({google_token:token,device:device(),session:existing})});
+  var j=await r.json().catch(function(){return{}});
+  if(r.ok&&j.ok&&j.active&&j.session){
+   try{sessionStorage.setItem('chk_session',j.session)}catch(e){}
+   unlock(j);return true;
+  }
+  try{sessionStorage.removeItem('chk_session');sessionStorage.removeItem('chk_gd_token')}catch(e){}
+  window.__chkLocked=true;document.body.classList.add('chk-locked');
+  document.body.classList.remove('chk-admin');window.__chkAdmin=false;window.__chkRole='locked';
+  gate.style.display='flex';
+  setMsg((j.error||'Ye Gmail Admin ne add nahi ki — website band hai.')+' Doosri Gmail se login karne ke liye dobara Login with Gmail dabayein.');
+  shake();return false;
+ }
+ window.chkAuthGoogle=authGoogle;
+ window.chkGmailLogin=async function(){
+  gmailBtn.disabled=true;
+  try{
+   var cid=await loadConfig();
+   if(!cid){setMsg('⚠️ Gmail login setup abhi baqi hai (server par GOOGLE_CLIENT_ID set nahi). Admin WhatsApp: 03704984676');shake();return}
+   await loadGis();
+   setMsg('⏳ Google login window khul rahi hai…',true);
+   var client=google.accounts.oauth2.initTokenClient({
+    client_id:cid,
+    scope:'openid profile email https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/documents.readonly',
+    callback:async function(resp){
+     gmailBtn.disabled=false;
+     if(!resp||!resp.access_token){setMsg('⚠️ Google login complete nahi hua. Dobara try karein.');return}
+     try{sessionStorage.setItem('chk_gd_token',JSON.stringify({
+      token:resp.access_token,exp:Date.now()+((resp.expires_in||3600)-60)*1000}))}catch(e){}
+     try{if(typeof gdToken!=='undefined'){gdToken=resp.access_token;gdTokenExp=Date.now()+((resp.expires_in||3600)-60)*1000}}catch(e){}
+     try{await authGoogle(resp.access_token)}
+     catch(e){setMsg('⚠️ Server se Gmail check nahi hua. Internet check karke dobara try karein.')}
+    },
+    error_callback:function(){gmailBtn.disabled=false;
+     setMsg('⚠️ Google login band ho gaya ya allow nahi hua. Dobara Login with Gmail dabayein.')}
+   });
+   client.requestAccessToken({prompt:'select_account'});
+  }catch(e){gmailBtn.disabled=false;setMsg('⚠️ '+(e.message||'Google login nahi khula.'))}
+ };
+ gmailBtn.addEventListener('click',window.chkGmailLogin);
+ var adminForm=document.getElementById('chkAdminForm');
+ document.getElementById('chkAdminToggle').addEventListener('click',function(){
+  adminForm.classList.toggle('on');
+  if(adminForm.classList.contains('on'))document.getElementById('chkGatePass').focus();
+ });
+ document.getElementById('chkGateShow').addEventListener('click',function(){
+  var i=document.getElementById('chkGatePass');
+  i.type=i.type==='password'?'text':'password';i.focus();
+ });
+ adminForm.addEventListener('submit',async function(ev){
+  ev.preventDefault();
+  var btn=document.getElementById('chkAdminBtn'),input=document.getElementById('chkGatePass');
+  if(btn.disabled)return;btn.disabled=true;setMsg('⏳ Admin check ho raha hai…',true);
+  try{
+   var r=await fetch('/api/auth/admin',{method:'POST',cache:'no-store',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({password:input.value,device:device()})});
+   var j=await r.json().catch(function(){return{}});
+   input.value='';
+   if(r.ok&&j.ok&&j.session){
+    try{sessionStorage.setItem('chk_session',j.session)}catch(e){}
+    unlock(j);
+   }else{setMsg('Wrong admin password. Please enter the correct admin password.');shake();input.focus()}
+  }catch(e){setMsg('⚠️ Server se admin check nahi hua. Internet check karke dobara try karein.')}
+  btn.disabled=false;
+ });
+ setInterval(function(){window.chkCheckAccess(false)},30000);
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)window.chkCheckAccess(true)});
+ window.addEventListener('focus',function(){window.chkCheckAccess(false)});
+ /* Restore this tab's session only after a fresh server check:
+    expiry/removal since last open locks CHK again. */
+ (async function(){
+  await loadConfig();
+  var token='';try{token=sessionStorage.getItem('chk_session')||''}catch(e){}
+  if(token){
    try{
-    var buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));
-    return Array.from(new Uint8Array(buf)).map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('');
+    var r=await fetch('/api/auth/check',{method:'POST',cache:'no-store',
+     headers:{'Content-Type':'application/json'},body:JSON.stringify({session:token})});
+    var j=await r.json().catch(function(){return{}});
+    if(r.ok&&j.ok&&j.active){unlock(j);return}
+    try{sessionStorage.removeItem('chk_session');sessionStorage.removeItem('chk_gd_token')}catch(e){}
+    if(j.error)setMsg(j.error+' Doosri Gmail se login karein.');
    }catch(e){}
   }
-  return sha256Bytes(utf8(str));
- }
- function sameHash(a,b){
-  if(a.length!==b.length)return false;
-  var diff=0;for(var i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
-  return diff===0;
- }
- /* Server login record (privacy-safe): only time/event/role/device and,
-    for a Google login, the account name/email go to the CHK server for
-    the Admin Panel record. The password is NEVER sent. Standalone file
-    use simply skips recording. */
- window.chkRecordLogin=function(event,extra){
-  try{
-   var w=window.innerWidth||1024;
-   var payload={event:event,role:window.__chkRole||'user',
-    device:w<=767?'mobile':(w<=1180?'tablet':'pc')};
-   if(extra){if(extra.account)payload.account=String(extra.account).slice(0,120);
-    if(extra.name)payload.name=String(extra.name).slice(0,80)}
-   fetch('/api/record/login',{method:'POST',keepalive:true,
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(payload)}).catch(function(){});
-  }catch(e){}
- };
- var form=document.getElementById('chkGateCard');
- var input=document.getElementById('chkGatePass');
- var err=document.getElementById('chkGateErr');
- var btn=document.getElementById('chkGateBtn');
- document.getElementById('chkGateShow').addEventListener('click',function(){
-  input.type=input.type==='password'?'text':'password';input.focus();
- });
- form.addEventListener('submit',async function(ev){
-  ev.preventDefault();
-  if(btn.disabled)return;
-  btn.disabled=true;err.textContent='';
-  var ok=false,isAdmin=false;
-  try{
-   var entered=input.value;
-   isAdmin=sameHash(await digest(ADMIN_SALT+entered),ADMIN_HASH);
-   ok=isAdmin||sameHash(await digest(SALT+entered),HASH);
-  }catch(e){ok=false;isAdmin=false}
-  if(ok){
-   window.__chkAdmin=!!isAdmin;window.__chkRole=isAdmin?'admin':'user';
-   document.body.classList.toggle('chk-admin',!!isAdmin);
-   input.value='';
-   var gate=document.getElementById('chkGate');
-   if(gate)gate.remove();
-   document.body.classList.remove('chk-locked');
-   window.__chkLocked=false;
-   try{window.chkRecordLogin('gate')}catch(e){}
-   setTimeout(function(){
-    try{chkApplyAdmin()}catch(e){}
-    try{bpDailyCheck()}catch(e){}
-    try{chkAutoUpdate()}catch(e){}
-   },300);
-  }else{
-   await new Promise(function(r){setTimeout(r,400)});
-   err.textContent='Wrong password. Please enter the correct password.';
-   form.classList.remove('shake');void form.offsetWidth;form.classList.add('shake');
-   input.select();btn.disabled=false;
-  }
- });
- setTimeout(function(){try{input.focus()}catch(e){}},60);
+ })();
 })();
 </script>
-
 <header><button type="button" id="menuBtn" onclick="toggleMenu()" title="Menu" aria-label="Open menu" aria-expanded="false" aria-controls="chkDrawer">☰</button><img class="chklogo" src="" alt="CHK"><div><h1>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h1><small>Chaudhry Hammad Khalid • Worldwide</small><span id="chkAdminBadge">👑 FULL ADMIN</span></div>
 <button type="button" class="refreshbtn" id="refreshBtn" onclick="refreshApp()" title="Refresh" aria-label="Refresh"><span class="refreshIcon">🔄</span> <span class="refreshLabel">Refresh</span></button>
 </header>
 <div id="menuOverlay" onclick="closeMenu()"></div>
 <aside id="chkDrawer" aria-label="Menu" aria-hidden="true">
-<h2>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h2><p class="menuSub">Chaudhry Hammad Khalid</p>
+<h2>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h2><p class="menuSub">Chaudhry Hammad Khalid<br><b id="chkAccessBadge"></b></p>
 <button type="button" class="menuItem" onclick="menuGo('home')">🏠 Home</button>
 <button type="button" class="menuItem" onclick="menuGo('download')">⬇️ Download</button>
 <button type="button" class="menuItem" onclick="menuGo('bulkprofiles')">📦 Bulk Profiles</button>
 <button type="button" class="menuItem" onclick="menuGo('googledocs')">📄 Google Docs</button>
-<button type="button" class="menuItem" onclick="menuGo('plans')">💎 Plans</button>
-<button type="button" class="menuItem" id="chkAdminMenu" onclick="menuGo('admin')">👑 Admin Panel — Full Adminship</button>
+<button type="button" class="menuItem" id="chkPlansMenu" onclick="menuGo('plans')">💎 Plans</button>
+<button type="button" class="menuItem" id="chkAdminMenu" onclick="menuGo('admin')">👑 Admin Board / Panel — Full Adminship</button>
 <button type="button" class="menuItem" onclick="menuGo('settings')">⚙️ Settings</button>
 <button type="button" class="menuItem" onclick="menuGo('about')">ℹ️ About</button>
 <button type="button" class="menuItem" onclick="closeMenu();chkInstall()">📲 Install App</button>
 <button type="button" class="menuItem" onclick="closeMenu();refreshApp()">🔄 Refresh App</button>
 <button type="button" class="menuItem" onclick="document.body.classList.toggle('light')">🌙 Dark / Light Mode</button>
 <a class="menuItem" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20to%20chat%20with%20CHK%20app%20%2F%20Online%20Service%20Hub." target="_blank" rel="noopener" onclick="closeMenu()">💬 Chat on WhatsApp</a>
+<button type="button" class="menuItem" onclick="chkLogout()">🚪 Logout / Lock CHK</button>
 <button type="button" class="menuItem menuClose" onclick="closeMenu()">✖ Close Menu</button>
 </aside>
 
@@ -574,7 +654,7 @@ document.body.classList.add('chk-locked');
 
 
 <section class="page" id="p-admin"><div class="card">
-<h2>👑 Admin Panel — Full Adminship</h2>
+<h2>👑 Admin Board / Panel — Full Adminship</h2>
 <p><b>Admin mode is ON for this open session.</b> Everything in CHK is unlocked for you: <b>Unlimited plan</b>, unlimited downloads, unlimited Bulk Profiles, best quality, unlimited clips, Google Docs and all settings — no plan limit applies while Admin mode is on.</p>
 <div class="adminStatGrid">
 <div class="adminStat"><b>👑 Admin</b>Role</div>
@@ -603,30 +683,55 @@ document.body.classList.add('chk-locked');
 <button type="button" class="btn" onclick="chkAdminBackup()">💾 Download Backup</button>
 <button type="button" class="btn" onclick="chkAdminClearHistory()">🗑️ Clear Download History</button>
 <button type="button" class="btn" onclick="chkAdminRefreshStats()">🔄 Refresh Counts</button>
-<button type="button" class="btn" onclick="location.reload()">🔒 Lock CHK</button>
+<button type="button" class="btn" onclick="chkLogout()">🔒 Lock CHK</button>
 </div>
-<h3>📧 Gmail Subscriptions — Premium 1 Month, Rs 500 (No Code)</h3>
-<p><small>Customer se <b>Rs 500</b> le kar us ki <b>Gmail</b> yahan add karein — <b>koi code nahi banta</b>. Customer usi Gmail se CHK mein Google login karega to Premium khud active ho jayega. Dobara add karne se month aage barh jata hai (extend). Admin jis Gmail ki subscription chahe <b>Remove</b> kar sakta hai.</small></p>
+<h3>📧 Admin Board — Gmail Add / Remove</h3>
+<p><small><b>Website sirf yahan added Gmail se chalegi.</b> Customer ki Gmail likhein, muddat select karein — <b>Custom din</b> apni marzi se likhein ya <b>Lifetime</b> select karein. Jitni muddat likhi hai sirf utni der website chalegi; muddat khatam ya Remove hotay hi us banday ke paas website band/lock ho jayegi, dobara login bhi nahi hoga jab tak Admin extend/add na kare. Lifetime kabhi khatam nahi hota, lekin Admin Remove kare to band ho jata hai. Do main Admin Gmails permanent Full Admin hain — Lifetime, remove nahi hotin. Members unlimited hain, lekin har member sirf aik device par; admins har device par aik saath login reh sakte hain.</small></p>
 <input id="chkSubEmail" type="email" placeholder="Customer Gmail — example@gmail.com" autocomplete="off">
 <div class="adminBtnRow">
-<label>Months <input id="chkSubMonths" type="number" min="1" max="120" value="1" style="width:70px"></label>
-<label>Plan <select id="chkSubPlan"><option>Premium</option><option>Basic</option><option>Unlimited</option></select></label>
-<label>Rs <input id="chkSubPrice" type="number" min="0" value="500" style="width:90px"></label>
+<label>Muddat <select id="chkSubDuration" onchange="chkSubDurationUI()"><option value="custom">Custom din</option><option value="lifetime">♾️ Lifetime</option></select></label>
+<label id="chkSubDaysWrap">Din <input id="chkSubDays" type="number" min="1" max="36500" value="30" style="width:90px"></label>
+<label>Plan <select id="chkSubPlan"><option>Premium</option><option>Unlimited</option></select></label>
+<label>Rs (optional) <input id="chkSubPrice" type="number" min="0" value="500" style="width:90px"></label>
 </div>
+<div class="adminBtnRow" id="chkSubQuick">
+<button type="button" class="btn" onclick="chkSubQuickDays(1)">1 din</button>
+<button type="button" class="btn" onclick="chkSubQuickDays(7)">7 din</button>
+<button type="button" class="btn" onclick="chkSubQuickDays(30)">30 din</button>
+<button type="button" class="btn" onclick="chkSubQuickDays(90)">90 din</button>
+<button type="button" class="btn" onclick="chkSubQuickDays(365)">365 din</button>
+<button type="button" class="btn" onclick="chkSubQuickDays(0)">♾️ Lifetime</button>
+</div>
+<input id="chkSubNote" placeholder="Note (optional) — e.g. payment / customer naam" autocomplete="off">
 <div class="adminBtnRow">
-<button type="button" class="btn" onclick="chkAdminAddSub()">➕ Add / Extend Gmail Subscription</button>
-<button type="button" class="btn" onclick="chkAdminListSubs()">📋 Subscription List</button>
+<button type="button" class="btn" onclick="chkAdminAddSub()">➕ Add Gmail</button>
+<button type="button" class="btn" onclick="chkAdminListSubs()">📋 Added Gmails List</button>
 </div>
+<p><b>Members: <span id="chkMembersCount">unlimited</span></b> — members ki koi tadaad limit nahi hai.</p>
+<input id="chkSubSearch" type="search" placeholder="🔍 Member Gmail search karein" oninput="chkRenderSubs(window.__chkSubs||[])">
 <div id="chkSubsOut"></div>
+<h3>👑 Admins — <span id="chkAdminsCount">2/100</span></h3>
+<p><small>Kul admins ki default limit <b>100</b> hai, jin mein <b>2 main Admin Gmails</b> shamil hain — yani mazeed <b>98</b> admin Gmails add ho sakti hain. Added admin ko bhi <b>Full Adminship</b> milti hai: Admin Board, Plans, member Gmail add/remove/Lifetime/custom, Server Records sab. Admin jab chahe added admin ko Remove kar sakta hai; remove hotay hi us ki adminship/website access band ho jayegi. <b>2 main Admin Gmails remove nahi hotin.</b></small></p>
+<input id="chkAdminEmail" type="email" placeholder="Admin bananay ke liye Gmail — example@gmail.com" autocomplete="off">
+<div class="adminBtnRow">
+<button type="button" class="btn" onclick="chkAdminAddAdmin()">👑 Add Admin Gmail</button>
+<button type="button" class="btn" onclick="chkAdminListAdmins()">📋 Admins List</button>
+</div>
+<p><small><b>Admin Limit setting:</b> sirf <b>main admin</b> (2 main Admin Gmails ya admin password) limit barha sakta hai — maslan 200, 500 ya apni marzi ki tadaad. Added admin limit change nahi kar sakta. Limit maujooda admins se kam set ho to existing admins remove nahi hotay, sirf naye add ruk jatay hain.</small></p>
+<div class="adminBtnRow">
+<label>Admin Limit <input id="chkAdminLimit" type="number" min="2" max="100000" value="100" style="width:100px"></label>
+<button type="button" class="btn" onclick="chkAdminSetLimit()">💾 Save Admin Limit</button>
+</div>
+<div id="chkAdminsOut"></div>
 <h3>🗄️ Server Records — Kis Kis Account Par Login Hua</h3>
-<p><small>Tamam login record CHK <b>server</b> par save hota hai: password gate unlock (Admin/User) aur Google login (account naam + Gmail, time, device). Password, token, Docs aur downloads record nahi hote. Record sirf <b>Admin Gmail</b> se Google login karke, ya <b>admin password</b> server par verify karke khulta hai. <b>Admin jis account ko chahe, us ka record Remove kar sakta hai</b> — ye sirf server record remove karta hai, Google account delete/block nahi hota; dobara login par naya record ban jayega.</small></p>
+<p><small>Tamam login record CHK <b>server</b> par save hota hai: Admin password unlock aur Gmail login (account naam + Gmail, time, role, device). Password, token, Docs aur downloads record nahi hote. Record sirf <b>Admin Gmail</b> se Google login karke, ya <b>admin password</b> server par verify karke khulta hai. <b>Admin jis account ko chahe, us ka record Remove kar sakta hai</b> — ye sirf server record remove karta hai, Google account delete/block nahi hota; dobara login par naya record ban jayega.</small></p>
 <div class="adminBtnRow">
 <button type="button" class="btn" onclick="chkAdminLoadRecords()">📋 Load Server Records</button>
 <button type="button" class="btn" onclick="chkAdminClearRecords()">🗑️ Clear Server Records</button>
 </div>
 <div id="chkRecordsOut"></div>
 <p id="adminOut"></p>
-<p><small>Admin mode stays only for this open session — closing or refreshing CHK asks for the password again. This is full adminship inside the CHK website/app on this device; it does not change other users' devices or the server.</small></p>
+<p><small>Admin session server par verify hota hai; muddat/remove par customer session foran lock ho jata hai. This is full adminship inside the CHK website/app on this device; it does not change other users' devices or the server.</small></p>
 </div></section>
 
 <section class="page" id="p-settings"><div class="card"><h2>⚙️ Settings / About</h2>
@@ -669,7 +774,7 @@ Founder &amp; Owner of <b>Online Service Hub</b>.<br>
 For help or any problem in the app, contact the admin on WhatsApp: <b>03704984676</b>.</p>
 <div class="row"><a class="btn" style="text-align:center;text-decoration:none" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20to%20chat%20with%20CHK%20app%20admin%20%2F%20Online%20Service%20Hub." target="_blank" rel="noopener">💬 Contact Admin on WhatsApp</a></div></div>
 <div class="card" style="margin:12px 0"><h3>🔒 Privacy</h3>
-<p>Your download history and saved Bulk Profiles stay only in this device's browser/app storage. For the Admin record, the CHK server keeps only login events — time, role, device type and, if you log in with Google, your account name and Gmail. Passwords, Google tokens, Doc contents, download links and history are never recorded.</p></div>
+<p>Your download history and saved Bulk Profiles stay only in this device's browser/app storage. For the Admin record, the CHK server keeps only login events — time, role, device type and, if you log in with Google, your account name and account. Passwords, Google tokens, Doc contents, download links and history are never recorded.</p></div>
 </div></section>
 </main></div>
 <a id="waChatBtn" class="wachat" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20to%20chat%20with%20CHK%20app%20%2F%20Online%20Service%20Hub." target="_blank" rel="noopener" title="Contact WhatsApp" aria-label="Contact WhatsApp 03704984676">💬 <span>Contact WhatsApp</span></a>
@@ -700,34 +805,24 @@ function userKey(name){return name+'_guest'}
 function userGet(name,d){return store.get(userKey(name),d)}
 function userSet(name,v){store.set(userKey(name),v)}
 const pages=[['home','🏠 Home'],['download','⬇️ Download'],['bulkprofiles','📦 Bulk Profiles'],['googledocs','📄 Google Docs'],['plans','💎 Plans'],['admin','👑 Admin Panel'],['settings','⚙️ Settings'],['about','ℹ️ About']];
-function go(id){if(id==='admin'&&!chkIsAdmin())id='home';document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));let pg=$('p-'+id);if(pg)pg.classList.add('on');if(id==='admin')chkAdminRefreshStats();scrollTo(0,0)}
+function go(id){if(window.__chkLocked)return;if((id==='admin'||id==='plans')&&!chkIsAdmin()){id='home'}try{chkCheckAccess(false)}catch(e){}document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));let pg=$('p-'+id);if(pg)pg.classList.add('on');if(id==='admin')chkAdminRefreshStats();scrollTo(0,0)}
 function toggleMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(!d)return;let open=!d.classList.contains('on');d.classList.toggle('on',open);if(o)o.classList.toggle('on',open);d.setAttribute('aria-hidden',open?'false':'true');if(b)b.setAttribute('aria-expanded',open?'true':'false')}
 function closeMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(d){d.classList.remove('on');d.setAttribute('aria-hidden','true')}if(o)o.classList.remove('on');if(b)b.setAttribute('aria-expanded','false')}
 function menuGo(id){closeMenu();go(id)}
 function chkIsAdmin(){return window.__chkAdmin===true}
+async function chkLogout(){try{let t=sessionStorage.getItem('chk_session')||'';
+ await fetch('/api/auth/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:t})})}catch(e){}
+ chkLock('Logout ho gaya — website band hai. Apni added Gmail se dobara login karein.')}
 function chkSubExpiry(){try{return parseInt(localStorage.getItem('chk_sub_expires')||'0',10)||0}catch(e){return 0}}
 function chkSubActive(){return chkSubExpiry()>Date.now()}
 function chkPlanInit(){try{let el=$('chkCurrentPlan');if(!el)return;if(chkIsAdmin()){el.textContent='👑 Admin — Unlimited (Full Adminship)';return}if(chkSubActive()){let d=new Date(chkSubExpiry());el.textContent='💎 '+(localStorage.getItem('chk_plan')||'Premium')+' — Gmail Subscription (Rs 500 / 1 Month) • expires '+d.toLocaleDateString();return}el.textContent=localStorage.getItem('chk_plan')||'Free'}catch(e){}}
 async function chkCheckSubscription(manual){
  let out=$('chkSubStatus');
- let token='';try{if(typeof gdToken!=='undefined'&&gdToken&&Date.now()<gdTokenExp)token=gdToken}catch(e){}
- if(!token){if(manual&&out)out.innerHTML='⚠️ Pehle <b>Login with Gmail</b> se apni Gmail login karein — subscription usi Gmail par hai, koi code nahi.';return}
- if(manual&&out)out.innerHTML='⏳ Gmail subscription check ho rahi hai…';
- try{
-  let r=await fetch('/api/subscription/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({google_token:token})});
-  let j=await r.json().catch(()=>({}));
-  if(r.ok&&j.ok&&j.active){
-   window.__chkSub=j;
-   try{localStorage.setItem('chk_plan',j.plan||'Premium');localStorage.setItem('chk_sub_expires',String((j.expires_ts||0)*1000))}catch(e){}
-   chkPlanInit();
-   if(out)out.innerHTML='✅ <b>'+escDl(j.plan||'Premium')+' active hai — Gmail Subscription (Rs '+(j.price_rs||500)+' / 1 Month).</b> Gmail: <b>'+escDl(j.email||'')+'</b> • Expiry: <b>'+escDl(new Date((j.expires_ts||0)*1000).toLocaleDateString())+'</b> ('+(j.days_left||0)+' din baqi).';
-  }else if(r.ok&&j.ok){
-   window.__chkSub=null;
-   try{localStorage.removeItem('chk_sub_expires');if((localStorage.getItem('chk_plan')||'')==='Premium')localStorage.setItem('chk_plan','Free')}catch(e){}
-   chkPlanInit();
-   if(out)out.innerHTML='ℹ️ Is Gmail (<b>'+escDl(j.email||'')+'</b>) par abhi koi active subscription nahi hai. Premium 1 Month Rs 500 ke liye Admin ko apni Gmail dein — koi code nahi hota.';
-  }else if(out)out.innerHTML='⚠️ '+escDl(j.error||'Subscription check nahi hua. Dobara Gmail login karein.');
- }catch(e){if(manual&&out)out.innerHTML='⚠️ Server se subscription check nahi hua. Internet check karke dobara try karein.'}}
+ if(chkIsAdmin()){if(out)out.innerHTML='👑 <b>Full Admin — Lifetime.</b>';chkPlanInit();return}
+ let ok=false;try{ok=await chkCheckAccess(true)}catch(e){}
+ let a=window.__chkAuth||{};
+ if(ok&&out)out.innerHTML='✅ <b>'+escDl(a.plan||'Premium')+' active hai</b>'+(a.lifetime?' — <b>Lifetime</b>.':(' — '+(a.days_left!=null?a.days_left+' din baqi':'')+(a.expires_ts?', expiry <b>'+escDl(new Date(a.expires_ts*1000).toLocaleDateString())+'</b>':'')+'.'));
+ chkPlanInit()}
 
 function chkChooseFree(){if(chkIsAdmin()){alert('👑 Admin mode is ON — Unlimited plan is active. No limit applies.');return}if(chkSubActive()){alert('💎 Premium subscription active hai — expiry '+new Date(chkSubExpiry()).toLocaleDateString()+'.');return}try{localStorage.setItem('chk_plan','Free')}catch(e){}chkPlanInit();alert('Free Plan is now active on this device.')}
 function chkApplyAdmin(){document.body.classList.toggle('chk-admin',chkIsAdmin());let setup=$('gdSetup');if(setup)setup.style.display=chkIsAdmin()?'':'none';chkPlanInit();chkAdminRefreshStats()}
@@ -742,7 +837,7 @@ async function chkAdminRecordsFetch(path,extra){
  let body=Object.assign({},extra||{});
  try{if(typeof gdToken!=='undefined'&&gdToken&&Date.now()<gdTokenExp)body.google_token=gdToken}catch(e){}
  let send=async b=>{
-  let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+  let r=await fetch(path,{method:'POST',headers:chkAuthHeaders({'Content-Type':'application/json'}),body:JSON.stringify(b)});
   let j=await r.json().catch(()=>({}));
   return {r,j}};
  let first=await send(body);
@@ -754,39 +849,136 @@ async function chkAdminRecordsFetch(path,extra){
  let second=await send(Object.assign({},extra||{},{password:pw}));
  if(second.r.ok&&second.j.ok)return second.j;
  throw new Error(second.j.error||'Record load nahi hua.')}
+function chkSubDurationUI(){let lt=($('chkSubDuration')||{}).value==='lifetime';
+ let w=$('chkSubDaysWrap');if(w)w.style.display=lt?'none':'';
+ let q=$('chkSubQuick');if(q)q.style.opacity=lt?'.45':'1'}
+function chkSubQuickDays(d){if(d===0){$('chkSubDuration').value='lifetime'}
+ else{$('chkSubDuration').value='custom';$('chkSubDays').value=d}chkSubDurationUI()}
+function chkSubDate(ts){return ts?new Date(ts*1000).toLocaleDateString():'—'}
 function chkRenderSubs(subs,msg){
  let out=$('chkSubsOut');if(!out)return;
- let rows=(subs||[]).map(x=>{
-  let st=x.active?'✅ Active — '+(x.days_left||0)+' din baqi, expiry '+chkRecordTime(x.expires_ts):'⌛ Khatam — expiry '+chkRecordTime(x.expires_ts);
-  let who=x.email?'📧 '+escDl(x.email):'📧 Customer Gmail (built-in, naam server code mein nahi)';
-  return '<div class="gdDoc"><span><b>'+who+'</b><br><small>💎 '+escDl(x.plan||'Premium')+' — Rs '+(x.price_rs||500)+' / 1 month • '+st+'</small></span>'+(x.email?'<button type="button" class="btn" data-sub-email="'+escDl(x.email)+'" onclick="chkAdminRemoveSub(this)">🗑️ Remove</button>':'')+'</div>'}).join('');
- out.innerHTML=(msg?'<p>'+msg+'</p>':'')+(rows||'<p>Abhi koi Gmail subscription nahi hai.</p>')}
+ window.__chkSubs=subs||[];
+ let members=(subs||[]).filter(x=>!x.protected);
+ let mc=$('chkMembersCount');if(mc)mc.textContent=members.length+' members (unlimited)';
+ let q=(($('chkSubSearch')||{}).value||'').trim().toLowerCase();
+ let shown=q?(subs||[]).filter(x=>x.protected||(x.email||'').toLowerCase().includes(q)):(subs||[]);
+ let rows=shown.map(x=>{
+  let st=x.protected?'👑 <b>Full Admin — Lifetime</b> (remove nahi ho sakti)':
+   x.lifetime?'♾️ <b>Lifetime</b> — kabhi khatam nahi hoga':
+   x.active?'✅ Active — '+(x.days_left||0)+' din baqi':'⌛ Khatam — website band hai';
+  let who=x.protected?'👑 Admin Gmail':(x.email?'📧 '+escDl(x.email):'📧 Added Gmail');
+  let dates=x.protected?'Permanent admin':'Add: '+chkSubDate(x.added_ts||x.start_ts)+' • Expiry: '+(x.lifetime?'Lifetime ♾️':chkSubDate(x.expires_ts));
+  let actions='';
+  if(!x.protected){
+   actions='<span style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">'
+   +'<input type="number" min="1" max="36500" value="30" style="width:76px" aria-label="Extend din" id="ext-'+escDl(x.email_hash||'')+'">'
+   +'<button type="button" class="btn" data-sub-email="'+escDl(x.email||'')+'" data-sub-hash="'+escDl(x.email_hash||'')+'" onclick="chkAdminExtendSub(this)">➕ Extend din</button>'
+   +(x.lifetime?'':'<button type="button" class="btn" data-sub-email="'+escDl(x.email||'')+'" data-sub-hash="'+escDl(x.email_hash||'')+'" onclick="chkAdminLifetimeSub(this)">♾️ Lifetime karo</button>')
+   +'<button type="button" class="btn" data-sub-email="'+escDl(x.email||'')+'" data-sub-hash="'+escDl(x.email_hash||'')+'" onclick="chkAdminRemoveSub(this)">🗑️ Remove</button></span>';
+  }
+  return '<div class="gdDoc"><span><b>'+who+'</b><br><small>💎 '+escDl(x.plan||'Premium')
+   +(x.price_rs?' — Rs '+x.price_rs:'')+(x.note?' • '+escDl(x.note):'')
+   +'<br>'+dates+'<br>'+st+'</small></span>'+actions+'</div>'}).join('');
+ out.innerHTML=(msg?'<p>'+msg+'</p>':'')+(rows||'<p>Abhi koi Gmail add nahi hai.</p>')}
 async function chkAdminAddSub(){
  if(!chkIsAdmin())return;
  let email=($('chkSubEmail')||{}).value||'';email=email.trim().toLowerCase();
  let out=$('chkSubsOut');
  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){if(out)out.innerHTML='<p>⚠️ Customer ki sahi Gmail likhein.</p>';return}
- let months=parseFloat(($('chkSubMonths')||{}).value||'1')||1;
+ let lifetime=($('chkSubDuration')||{}).value==='lifetime';
+ let days=parseInt(($('chkSubDays')||{}).value||'30',10);
+ if(!lifetime&&(!days||days<1||days>36500)){if(out)out.innerHTML='<p>⚠️ Din 1 se 36500 ke darmiyan likhein, ya Lifetime select karein.</p>';return}
  let plan=($('chkSubPlan')||{}).value||'Premium';
- let price=parseInt(($('chkSubPrice')||{}).value||'500',10)||500;
- if(out)out.innerHTML='<p>⏳ Gmail subscription add ho rahi hai…</p>';
+ let price=parseInt(($('chkSubPrice')||{}).value||'0',10)||0;
+ let note=(($('chkSubNote')||{}).value||'').trim();
+ if(out)out.innerHTML='<p>⏳ Gmail add ho rahi hai…</p>';
  try{
-  let j=await chkAdminRecordsFetch('/api/admin/subscriptions/add',{email:email,months:months,plan:plan,price_rs:price});
-  chkRenderSubs(j.subscriptions,'✅ <b>'+escDl(email)+'</b> ki '+escDl(plan)+' subscription active hai — expiry <b>'+escDl(chkRecordTime((j.subscription||{}).expires_ts))+'</b>. Customer ko koi code nahi dena, woh isi Gmail se login karega.');
- }catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'Subscription add nahi hui.')+'</p>'}}
+  let j=await chkAdminRecordsFetch('/api/admin/subscriptions/add',
+   {email:email,days:lifetime?undefined:days,lifetime:lifetime,plan:plan,price_rs:price,note:note});
+  let sub=j.subscription||{};
+  chkRenderSubs(j.subscriptions,'✅ <b>'+escDl(email)+'</b> add ho gayi — '+escDl(plan)
+   +(sub.lifetime?', <b>Lifetime ♾️</b>':(', expiry <b>'+escDl(chkSubDate(sub.expires_ts))+'</b>'))
+   +'. Ab ye Gmail login karke website chala sakegi.');
+ }catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'Gmail add nahi hui.')+'</p>'}}
 async function chkAdminListSubs(){
  if(!chkIsAdmin())return;
- let out=$('chkSubsOut');if(out)out.innerHTML='<p>⏳ Subscription list load ho rahi hai…</p>';
+ let out=$('chkSubsOut');if(out)out.innerHTML='<p>⏳ Added Gmails list load ho rahi hai…</p>';
  try{let j=await chkAdminRecordsFetch('/api/admin/subscriptions');chkRenderSubs(j.subscriptions)}
  catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'List load nahi hui.')+'</p>'}}
+async function chkAdminExtendSub(btn){
+ if(!chkIsAdmin()||!btn)return;
+ let email=btn.getAttribute('data-sub-email')||'',hash=btn.getAttribute('data-sub-hash')||'';
+ let inp=document.getElementById('ext-'+hash);
+ let days=parseInt(inp?inp.value:'30',10);
+ if(!days||days<1||days>36500){alert('Din 1 se 36500 ke darmiyan likhein.');return}
+ btn.disabled=true;btn.textContent='⏳…';
+ try{let j=await chkAdminRecordsFetch('/api/admin/subscriptions/extend',
+   {email:email,email_hash:hash,days:days,plan:'Premium',price_rs:0});
+  chkRenderSubs(j.subscriptions,'✅ Muddat '+days+' din barha di gayi — nayi expiry <b>'+escDl(chkSubDate((j.subscription||{}).expires_ts))+'</b>.')}
+ catch(e){btn.disabled=false;btn.textContent='➕ Extend din';alert(e.message||'Extend nahi hua.')}}
+async function chkAdminLifetimeSub(btn){
+ if(!chkIsAdmin()||!btn)return;
+ let email=btn.getAttribute('data-sub-email')||'',hash=btn.getAttribute('data-sub-hash')||'';
+ if(!confirm('Is Gmail ko Lifetime kar dein?\n\n'+(email||'Added Gmail')+'\n\nPhir expiry kabhi khatam nahi hogi — Admin Remove kare to band ho jayegi.'))return;
+ btn.disabled=true;btn.textContent='⏳…';
+ try{let j=await chkAdminRecordsFetch('/api/admin/subscriptions/extend',
+   {email:email,email_hash:hash,lifetime:true,plan:'Premium',price_rs:0});
+  chkRenderSubs(j.subscriptions,'✅ Gmail <b>Lifetime ♾️</b> ho gayi hai.')}
+ catch(e){btn.disabled=false;btn.textContent='♾️ Lifetime karo';alert(e.message||'Lifetime nahi hua.')}}
 async function chkAdminRemoveSub(btn){
  if(!chkIsAdmin()||!btn)return;
- let email=btn.getAttribute('data-sub-email')||'';if(!email)return;
- if(!confirm('Is Gmail ki subscription remove kar dein?\n\n'+email))return;
+ let email=btn.getAttribute('data-sub-email')||'',hash=btn.getAttribute('data-sub-hash')||'';
+ if(!confirm('Is Gmail ka access remove kar dein?\n\n'+(email||'Added Gmail')+'\n\nRemove hotay hi us ke paas website band/lock ho jayegi.'))return;
  btn.disabled=true;btn.textContent='⏳…';
- try{let j=await chkAdminRecordsFetch('/api/admin/subscriptions/remove',{email:email});chkRenderSubs(j.subscriptions,'✅ Subscription remove ho gayi.')}
+ try{let j=await chkAdminRecordsFetch('/api/admin/subscriptions/remove',{email:email,email_hash:hash});
+  chkRenderSubs(j.subscriptions,'✅ Gmail remove ho gayi — us ka access band hai.')}
  catch(e){btn.disabled=false;btn.textContent='🗑️ Remove';alert(e.message||'Remove nahi hua.')}}
 
+function chkRenderAdmins(j,msg){
+ let out=$('chkAdminsOut');if(!out)return;
+ let count=j.count!=null?j.count:(j.admins||[]).length,limit=j.limit||100;
+ let c=$('chkAdminsCount');if(c)c.textContent=count+'/'+limit;
+ let li=$('chkAdminLimit');if(li&&document.activeElement!==li)li.value=limit;
+ let rows=(j.admins||[]).map(x=>{
+  let who=x.main?'👑 Main Admin Gmail':'👑 '+escDl(x.email||'Admin Gmail');
+  let detail=x.main?'Permanent Full Admin — Lifetime, remove nahi ho sakti':
+   'Full Admin — add: '+chkSubDate(x.added_ts);
+  return '<div class="gdDoc"><span><b>'+who+'</b><br><small>'+detail+'</small></span>'
+   +(x.main?'':'<button type="button" class="btn" data-admin-email="'+escDl(x.email||'')+'" data-admin-hash="'+escDl(x.email_hash||'')+'" onclick="chkAdminRemoveAdmin(this)">🗑️ Remove Admin</button>')
+   +'</div>'}).join('');
+ out.innerHTML=(msg?'<p>'+msg+'</p>':'')
+  +'<p><b>Admins: '+count+'/'+limit+'</b> — '+(j.remaining!=null?j.remaining:Math.max(0,limit-count))+' mazeed admin add ho sakte hain.</p>'
+  +(rows||'<p>Abhi koi admin nahi hai.</p>')}
+async function chkAdminListAdmins(){
+ if(!chkIsAdmin())return;
+ let out=$('chkAdminsOut');if(out)out.innerHTML='<p>⏳ Admins list load ho rahi hai…</p>';
+ try{chkRenderAdmins(await chkAdminRecordsFetch('/api/admin/admins'))}
+ catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'Admins list load nahi hui.')+'</p>'}}
+async function chkAdminAddAdmin(){
+ if(!chkIsAdmin())return;
+ let email=(($('chkAdminEmail')||{}).value||'').trim().toLowerCase();
+ let out=$('chkAdminsOut');
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){if(out)out.innerHTML='<p>⚠️ Sahi Gmail likhein.</p>';return}
+ if(out)out.innerHTML='<p>⏳ Admin add ho raha hai…</p>';
+ try{let j=await chkAdminRecordsFetch('/api/admin/admins/add',{email:email});
+  chkRenderAdmins(j,'✅ <b>'+escDl(email)+'</b> Admin ban gayi — Full Adminship mil gayi.')}
+ catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'Admin add nahi hua.')+'</p>';chkAdminListAdmins()}}
+async function chkAdminRemoveAdmin(btn){
+ if(!chkIsAdmin()||!btn)return;
+ let email=btn.getAttribute('data-admin-email')||'',hash=btn.getAttribute('data-admin-hash')||'';
+ if(!confirm('Is admin ko remove kar dein?\n\n'+email+'\n\nRemove hotay hi us ki adminship/website access band ho jayegi.'))return;
+ btn.disabled=true;btn.textContent='⏳…';
+ try{let j=await chkAdminRecordsFetch('/api/admin/admins/remove',{email:email,email_hash:hash});
+  chkRenderAdmins(j,'✅ Admin remove ho gaya — us ki adminship band hai.')}
+ catch(e){btn.disabled=false;btn.textContent='🗑️ Remove Admin';alert(e.message||'Admin remove nahi hua.')}}
+async function chkAdminSetLimit(){
+ if(!chkIsAdmin())return;
+ let limit=parseInt(($('chkAdminLimit')||{}).value||'100',10);
+ let out=$('chkAdminsOut');
+ if(!limit||limit<2||limit>100000){if(out)out.innerHTML='<p>⚠️ Admin limit 2 se 100000 ke darmiyan likhein.</p>';return}
+ try{let j=await chkAdminRecordsFetch('/api/admin/admins/limit',{limit:limit});
+  chkRenderAdmins(j,'✅ Admin limit <b>'+limit+'</b> save ho gayi — ab <b>'+j.count+'/'+j.limit+'</b> admins hain.')}
+ catch(e){if(out)out.innerHTML='<p>⚠️ '+escDl(e.message||'Admin limit save nahi hui.')+'</p>'}}
 function chkRecordTime(ts){try{return new Date(ts*1000).toLocaleString()}catch(e){return ''}}
 function chkRenderRecords(j,msg){
  let out=$('chkRecordsOut');if(!out)return;
@@ -1267,11 +1459,11 @@ async function fetchBlobProgress(url,name,out){
  let c=window.__chkDl;c.controller=new AbortController();
  let timer=setTimeout(()=>{if(!c.cancelled)try{c.controller.abort()}catch(e){}},900000);
  let r;
- try{r=await fetch(url,{signal:c.controller.signal})}catch(e){
+ try{let _h=/\/api\/(download|info|gdoc)/.test(url)?chkAuthHeaders():{};r=await fetch(url,{signal:c.controller.signal,headers:_h})}catch(e){
   clearTimeout(timer);
   if(c.cancelled){let err=new Error('Download cancelled.');err.cancelled=true;throw err}
   throw e}
- if(!r.ok){clearTimeout(timer);throw new Error('HTTP '+r.status)}
+ if(!r.ok){clearTimeout(timer);if(r.status===401||r.status===403){let _j=await r.clone().json().catch(()=>({}));try{chkLock(_j.error)}catch(e){}let _e=new Error(_j.error||'Access band hai.');_e.access=true;throw _e}throw new Error('HTTP '+r.status)}
  let total=+r.headers.get('content-length')||0,got=0,chunks=[],startedAt=Date.now();
  dlProgressUI(out,0,total,startedAt,false);
  c.total=total;c.got=0;
@@ -1314,11 +1506,14 @@ async function saveMediaFile(file,name,out,info,res){
     routes and saved directly to the device as a blob, so the user needs
     no extra step and no other app opens. Pause holds the download,
     Resume continues it, and Cancel stops it without saving. */
+ let isChkApi=/\/api\/download/.test(file.url);
  let routes=[file.url];
- if(/googlevideo\.com/i.test(file.url)&&!/yt\.chocolatemoo53\.com/i.test(file.url))
-  routes.unshift(ytProxyUrl(file.url));
- routes.push(file.url,
-  'https://api.allorigins.win/raw?url='+encodeURIComponent(file.url));
+ if(!isChkApi){
+  if(/googlevideo\.com/i.test(file.url)&&!/yt\.chocolatemoo53\.com/i.test(file.url))
+   routes.unshift(ytProxyUrl(file.url));
+  routes.push(file.url,
+   'https://api.allorigins.win/raw?url='+encodeURIComponent(file.url));
+ }
  let lastErr=null;
  for(let i=0;i<routes.length;i++){
   if(c.cancelled)break;
@@ -1331,12 +1526,13 @@ async function saveMediaFile(file,name,out,info,res){
    saveBlobToDevice(blob,name);
    out.innerHTML='<div class="dlprogbox">'+titleHtml+'<span class="dlprog">✅ <b>Download complete:</b> '+escDl(name)+' ('+dlMB(blob.size)+') — saved directly to your device <b>Downloads</b>. The video/photo will also appear in the gallery Downloads album.</span><div class="chkDlBarWrap"><div class="chkDlBarFill" style="width:100%"></div></div><div><span class="chkDlPct">100%</span></div><div class="chkDlMeta">Complete</div></div>';
    return true;
-  }catch(e){if(e.cancelled||c.cancelled)break;lastErr=e}}
+  }catch(e){if(e.cancelled||c.cancelled)break;if(e.access)throw e;lastErr=e}}
  if(c.cancelled){
   out.innerHTML='<div class="dlprogbox">'+titleHtml+'<span class="dlprog">✖ <b>Download cancelled.</b> The file was not saved.</span><div class="chkDlMeta">Cancelled</div></div>';
   return 'cancelled'}
  /* Last route: start the real media file download in this same tab.
     The platform app/page does not open, and neither does a new tab. */
+ if(isChkApi)throw (lastErr||new Error('Download failed, please try again'));
  let a=document.createElement('a');a.href=file.url;a.download=name;a.rel='noopener';
  a.style.display='none';document.body.appendChild(a);a.click();a.remove();
  out.innerHTML='<div class="dlprogbox">'+titleHtml+'<span class="dlprog">⬇️ <b>Download started</b> ('+escDl(name)+') — the file will save to your device <b>Downloads</b>. No other app will open.</span><div class="chkDlBarWrap"><div class="chkDlBarFill indeterminate"></div></div><div class="chkDlMeta">Downloading — check your browser download notification for progress.</div></div>';
@@ -1360,7 +1556,7 @@ async function chkBackendDownload(u,out){
  if(kind!=='video'&&kind!=='audio')return null;
  let res=$('dlRes').value,q=(res.match(/\d+/)||[''])[0];
  let info={title:'CHK Video',description:'',author:'',note:''};
- try{let r=await fetch(base+'/api/info?url='+encodeURIComponent(u));
+ try{let r=await fetch(base+'/api/info?url='+encodeURIComponent(u),{headers:chkAuthHeaders()});if(r.status===401||r.status===403){let j=await r.json().catch(()=>({}));try{chkLock(j.error)}catch(e){}let er=new Error(j.error||'Access band hai.');er.access=true;throw er}
   if(r.ok){let j=await r.json();if(j&&j.title)info={title:j.title,description:j.description||'',author:j.author||'',thumbnail:j.thumbnail||'',note:''}}}catch(e){}
  if(out.id==='dlOut'&&info.title!=='CHK Video')$('dlInfo').innerHTML=dlInfoHtml(info);
  let file={url:base+'/api/download?url='+encodeURIComponent(u)+'&q='+encodeURIComponent(q)+'&kind='+kind,
@@ -1371,7 +1567,8 @@ async function chkBackendDownload(u,out){
  return ok}
 async function downloadOne(rawUrl,out){
  let u=dlNorm(rawUrl);if(!u){out.textContent='Paste a link first.';return false}
- try{let bk=await chkBackendDownload(u,out);if(bk!==null&&bk!==false){saveHist(u);return bk}}catch(e){if(e.cancelled)return 'cancelled'}
+ try{if(!(await chkCheckAccess(true))){out.textContent='🔒 Access band hai — added Gmail se login karein.';return false}}catch(e){}
+ try{let bk=await chkBackendDownload(u,out);if(bk!==null&&bk!==false){saveHist(u);return bk}}catch(e){if(e.cancelled)return 'cancelled';if(e.access){out.textContent='🔒 '+(e.message||'Access band hai.');return false}}
  out.innerHTML='<div class="dlprogbox"><span class="dlprog">⏳ <b>Preparing your download…</b> No other app will open.</span><div class="chkDlBarWrap"><div class="chkDlBarFill indeterminate"></div></div><div class="chkDlMeta">Getting the video title, description, and file…</div></div>';out.scrollIntoView({behavior:'smooth',block:'center'});
  let info=(window.__chkInfoCache||{})[u];
  if(!(info&&info.files&&info.files.some(f=>f.kind==='video')&&Date.now()-(info.ts||0)<600000)){
@@ -1706,17 +1903,18 @@ function gdUpdateUI(){
  if($('gdLoginBtn'))$('gdLoginBtn').style.display=logged?'none':'';
  if($('gdRefreshBtn'))$('gdRefreshBtn').style.display=logged?'':'none';
  if($('gdLogoutBtn'))$('gdLogoutBtn').style.display=logged?'':'none';
- if(!logged&&!gdClientId())gdStatus('⚠️ Google login setup abhi baqi hai: neeche <b>Admin Setup</b> mein Google OAuth Client ID save karein. Tab tak “Anyone with the link” wala Doc link paste karke load kar sakte hain.');
+ if(!logged&&!gdClientId())gdStatus('⚠️ Google login setup abhi baqi hai: Admin server par GOOGLE_CLIENT_ID set kare ya neeche <b>Admin Setup</b> mein Client ID save kare.');
  else if(!logged)gdStatus('Google login ready hai — <b>Login with Google</b> dabayein, login CHK ke andar hi hoga.');
 }
 async function gdInit(){
+ if(window.__chkLocked)return;
  try{let t=JSON.parse(sessionStorage.getItem('chk_gd_token')||'null');
   if(t&&t.token&&Date.now()<t.exp){gdToken=t.token;gdTokenExp=t.exp}}catch(e){}
  try{let r=await fetch('/api/google-config');if(r.ok){let j=await r.json();gdServerClientId=(j.clientId||'').trim()}}catch(e){}
  try{let saved=(localStorage.getItem('chk_google_client_id')||'').trim();
   if(saved&&$('gdClientId'))$('gdClientId').value=saved}catch(e){}
  gdUpdateUI();
- if(gdToken){gdStatus('✅ Google login hai. Aap ke Docs load ho rahe hain…');gdListDocs();try{chkCheckSubscription(false)}catch(e){}}
+ if(gdToken){gdStatus('✅ Google login hai. Aap ke Docs load ho rahe hain…');gdListDocs()}
 }
 function gdLoadGis(){return new Promise((res,rej)=>{
  if(window.google&&google.accounts&&google.accounts.oauth2)return res();
@@ -1724,30 +1922,17 @@ function gdLoadGis(){return new Promise((res,rej)=>{
  sc.onload=()=>res();sc.onerror=()=>rej(new Error('Google login load nahi hua — internet check karein.'));
  document.head.appendChild(sc)})}
 async function gdLogin(){
- let cid=gdClientId();
- if(!cid){let d=$('gdSetup');if(d)d.open=true;
-  gdStatus('⚠️ Pehle neeche <b>Admin Setup</b> mein Google OAuth Client ID save karein — us ke baghair Google login nahi khulta. “Anyone with the link” wala Doc link paste karke abhi bhi load kar sakte hain.');
-  if($('gdClientId'))$('gdClientId').focus();return}
+ /* Same Gmail login as the opening screen: server checks Admin
+    whitelist/expiry. Admin session se doosri Gmail Docs ke liye
+    login ho sakti hai, adminship barkarar rehti hai. */
  gdStatus('⏳ Google login window khul rahi hai…');
- try{await gdLoadGis()}catch(e){gdStatus('⚠️ '+escDl(e.message));return}
- let client=google.accounts.oauth2.initTokenClient({
-  client_id:cid,
-  scope:'openid profile email https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/documents.readonly',
-  callback:async resp=>{
-   if(!resp||!resp.access_token){gdStatus('⚠️ Google login complete nahi hua. Dobara try karein.');return}
-   gdToken=resp.access_token;gdTokenExp=Date.now()+((resp.expires_in||3600)-60)*1000;
-   try{sessionStorage.setItem('chk_gd_token',JSON.stringify({token:gdToken,exp:gdTokenExp}))}catch(e){}
-   gdUpdateUI();
-   let who='',whoEmail='';
-   try{let r=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+gdToken}});
-    if(r.ok){let u=await r.json();who=u.name||'';whoEmail=u.email||''}}catch(e){}
-   try{if(window.chkRecordLogin)window.chkRecordLogin('google',{account:whoEmail,name:who})}catch(e){}
-    try{chkCheckSubscription(false)}catch(e){}
-   gdStatus('✅ Google login ho gaya'+(who?' — <b>'+escDl(who)+'</b>':'')+'. Aap ke Docs load ho rahe hain…');
-   gdListDocs()},
-  error_callback:err=>{gdStatus('⚠️ Google login band ho gaya ya allow nahi hua. Dobara <b>Login with Google</b> dabayein.')}
- });
- client.requestAccessToken({prompt:'select_account'});
+ let before=window.__chkAuth;
+ await chkGmailLogin();
+ if(window.__chkLocked){gdStatus('🔒 Ye Gmail Admin ne add nahi ki / muddat khatam hai — website band hai.');return}
+ try{let t=JSON.parse(sessionStorage.getItem('chk_gd_token')||'null');
+  if(t&&t.token){gdToken=t.token;gdTokenExp=t.exp}}catch(e){}
+ gdUpdateUI();
+ if(gdToken){gdStatus('✅ Google login ho gaya. Aap ke Docs load ho rahe hain…');gdListDocs()}
 }
 function gdLogout(){
  if(gdToken&&window.google&&google.accounts&&google.accounts.oauth2){
@@ -1755,7 +1940,8 @@ function gdLogout(){
  gdToken='';gdTokenExp=0;
  try{sessionStorage.removeItem('chk_gd_token')}catch(e){}
  if($('gdList'))$('gdList').innerHTML='';
- gdUpdateUI();gdStatus('Google logout ho gaya. Dobara login ke liye <b>Login with Google</b> dabayein.')}
+ if(!chkIsAdmin()){chkLock('Google logout ho gaya — website band hai. Apni added Gmail se dobara login karein.');return}
+ gdUpdateUI();gdStatus('Google Docs logout ho gaya. Adminship barkarar hai.')}
 async function gdApi(url){
  let r=await fetch(url,{headers:{Authorization:'Bearer '+gdToken}});
  if(r.status===401){gdToken='';gdTokenExp=0;
@@ -1811,7 +1997,7 @@ async function gdLoadPasted(){
  if(id&&gdToken){gdLoadDocById(id,'Google Doc');return}
  gdOut('⏳ Doc link load ho raha hai…');
  try{
-  let r=await fetch('/api/gdoc?url='+encodeURIComponent(u));
+  let r=await fetch('/api/gdoc?url='+encodeURIComponent(u),{headers:chkAuthHeaders()});if(r.status===401||r.status===403){let j=await r.json().catch(()=>({}));chkLock(j.error);return}
   let j=await r.json().catch(()=>({}));
   if(!r.ok||!j.ok)throw new Error(j.error||'Doc load nahi hua.');
   gdShowLinks(j.links||[],j.title||'Google Doc');

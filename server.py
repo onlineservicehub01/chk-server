@@ -11,14 +11,17 @@ Speed design (free hosting):
 - Split video+audio (720p/1080p) downloads 16 fragments in parallel.
 - App HTML is gzipped + cached in memory; HTTP/1.1 keep-alive.
 """
-import collections, gzip, hashlib, hmac, ipaddress, json, os, re, socket, subprocess, tempfile, threading, time, uuid
+import base64, collections, gzip, hashlib, hmac, ipaddress, json, os, re, secrets, socket, subprocess, tempfile, threading, time, uuid
 import urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PORT", "8080"))
-ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "")  # set in Render env, never in code/repo
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "")  # legacy single admin, Render env
+ADMIN_EMAILS = [e.strip().lower() for e in
+                (os.environ.get("ADMIN_EMAILS", "") + "," + ADMIN_EMAIL).split(",")
+                if e.strip()]  # Render env only, never in code/repo
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")  # OAuth web client ID (not a secret)
 # --- Server login records (privacy-safe) ---
 # Only login events are recorded: time, event, role, device type and, for a
@@ -49,19 +52,24 @@ _records_lock = threading.Lock()
 # active until expiry. Admin adds / extends / removes Gmail
 # subscriptions from the Admin Panel; those rows live in a small
 # JSON file (ephemeral on free hosting, like login records).
-# The first sold subscription (Premium, 1 month, Rs 500, ordered
-# 2026-12-25) is built in with ONLY a salted hash of the customer
-# Gmail, so the plain Gmail never sits in the public repo; it
-# survives redeploys and expires automatically after 30 days.
+# No customer Gmail is built in. The initial record contains only
+# the two permanent Admin Gmails (salted hashes below); every other
+# Gmail opens CHK only after Admin adds it from the Admin Board.
 SUBSCRIPTIONS_FILE = os.environ.get("SUBSCRIPTIONS_FILE") or os.path.join(
     tempfile.gettempdir(), "chk-subscriptions.json")
 _subscriptions_lock = threading.Lock()
-BUILTIN_SUBSCRIPTIONS = [{
-    "email_hash": "d444b3101a31bca1b845dabbb810a29110a74046dfc102f26384a04964663507",
-    "plan": "Premium", "price_rs": 500,
-    "start_ts": 1798233180,      # 2026-12-25 (order day)
-    "expires_ts": 1800825180,    # start + 30 days = 1 month
-}]
+BUILTIN_SUBSCRIPTIONS = []  # initial record: only the two Admin Gmails
+# The owner Admin Gmail is always Full Admin and can never be removed.
+# Only its salted hash is in code; ADMIN_EMAIL env may also name it.
+BUILTIN_ADMIN_EMAIL_HASHES = {
+    "6f056df9b25785f1923d89cee5cb98fe27e0c3e875ecd480531bf9769bcfaa90",
+    "a7c8d99e915b3f3ceb90f68eb1edff9bf203b5857348066bf09702b52e257f75",
+}
+# Signed CHK sessions. Set CHK_SESSION_SECRET on Render for sessions
+# that survive restarts; otherwise a fresh random secret per process
+# simply means users log in again after a restart/redeploy.
+SESSION_SECRET = (os.environ.get("CHK_SESSION_SECRET") or "").encode() or secrets.token_bytes(32)
+SESSION_TTL = 12 * 3600
 
 try:
     import yt_dlp
@@ -78,8 +86,8 @@ MAX_URL_LEN = 2048
 MAX_PATH_LEN = 4096
 # Per-IP sliding-window rate limits: (max requests, window seconds)
 RATE_LIMITS = {"api": (120, 60), "download": (30, 60),
-               "record": (20, 60), "admin": (10, 60),
-               "subscription": (20, 60)}
+               "record": (20, 60), "admin": (600, 60),
+               "subscription": (60, 60), "auth": (300, 60)}
 _rate = collections.defaultdict(list)
 _rate_lock = threading.Lock()
 _download_sem = threading.BoundedSemaphore(4)   # max concurrent heavy downloads
@@ -428,27 +436,29 @@ def google_userinfo(token):
 def verify_admin(body):
     """Admin proof for reading records. Returns (ok, method, message).
     Google path: the access token is checked with Google once and never
-    stored; its verified email must match ADMIN_EMAIL. Password path:
-    the admin gate password is checked against its salted hash here and
-    never stored or logged."""
+    stored; its verified email must be the Admin Gmail. Password path:
+    the admin password is checked against its salted hash here and
+    never stored or logged. A valid admin CHK session also proves it."""
+    session, state = validate_session(body.get("session") or body.get("chk_session"))
+    if session and session.get("role") == "admin":
+        is_main = session.get("method") == "password" or is_main_admin_email(session.get("email"))
+        return True, "session", "", bool(is_main)
     token = body.get("google_token")
     if token:
-        if not ADMIN_EMAIL:
-            return False, "", "Admin Gmail server par set nahi hai."
         email, _name = google_userinfo(token)
         if not email:
-            return False, "", "Google login verify nahi hua."
-        if hmac.compare_digest(email, ADMIN_EMAIL.strip().lower()):
-            return True, "google", ""
-        return False, "", "Ye admin Gmail nahi hai."
+            return False, "", "Google login verify nahi hua.", False
+        if is_admin_email(email):
+            return True, "google", "", is_main_admin_email(email)
+        return False, "", "Ye admin Gmail nahi hai.", False
     password = body.get("password")
     if password:
         digest = hashlib.sha256(
             (CHK_ADMIN_SALT + str(password)[:200]).encode()).hexdigest()
         if hmac.compare_digest(digest, CHK_ADMIN_HASH):
-            return True, "password", ""
-        return False, "", "Admin password ghalat hai."
-    return False, "", "Admin Gmail login ya admin password chahiye."
+            return True, "password", "", True
+        return False, "", "Admin password ghalat hai.", False
+    return False, "", "Admin Gmail login ya admin password chahiye.", False
 
 def records_summary(records):
     accounts = {}
@@ -513,11 +523,18 @@ def _load_subscriptions():
         with open(SUBSCRIPTIONS_FILE, encoding="utf-8") as fh:
             data = json.load(fh)
         if isinstance(data, dict):
+            try:
+                limit = int(data.get("admin_limit") or 100)
+            except Exception:
+                limit = 100
             return {"subs": data.get("subs") or [],
-                    "revoked": data.get("revoked") or []}
+                    "revoked": data.get("revoked") or [],
+                    "admins": data.get("admins") or [],
+                    "member_sessions": data.get("member_sessions") or {},
+                    "admin_limit": min(100000, max(2, limit))}
     except Exception:
         pass
-    return {"subs": [], "revoked": []}
+    return {"subs": [], "revoked": [], "admins": [], "member_sessions": {}, "admin_limit": 100}
 
 def _save_subscriptions(store):
     tmp = SUBSCRIPTIONS_FILE + ".tmp"
@@ -528,110 +545,380 @@ def _save_subscriptions(store):
 
 def _sub_public(row, email, source):
     now = int(time.time())
-    expires = int(row.get("expires_ts") or 0)
-    return {"active": expires > now, "email": email,
+    lifetime = bool(row.get("lifetime"))
+    expires = 0 if lifetime else int(row.get("expires_ts") or 0)
+    return {"active": lifetime or expires > now, "email": email,
+            "email_hash": row.get("email_hash") or (_email_hash(email) if email else ""),
             "plan": row.get("plan") or "Premium",
-            "price_rs": row.get("price_rs") or 500,
-            "start_ts": int(row.get("start_ts") or 0),
-            "expires_ts": expires,
-            "days_left": max(0, (expires - now + 86399) // 86400),
+            "price_rs": row.get("price_rs") if row.get("price_rs") is not None else 500,
+            "note": row.get("note") or "",
+            "start_ts": int(row.get("start_ts") or row.get("added_ts") or 0),
+            "added_ts": int(row.get("added_ts") or row.get("start_ts") or 0),
+            "expires_ts": None if lifetime else expires,
+            "lifetime": lifetime,
+            "days_left": None if lifetime else max(0, (expires - now + 86399) // 86400),
+            "status": "lifetime" if lifetime else ("active" if expires > now else "expired"),
+            "protected": bool(row.get("protected")),
             "source": source}
 
-def subscription_for_email(email):
-    """Subscription for a Google-verified Gmail, or None."""
+def is_main_admin_email(email):
+    """Only the two permanent main Admin Gmails (hash-seeded)."""
     email = (email or "").strip().lower()
     if not email:
-        return None
-    digest = _email_hash(email)
+        return False
+    digest = hashlib.sha256(("CHK-admin-v1" + email).encode()).hexdigest()
+    return any(hmac.compare_digest(digest, h) for h in BUILTIN_ADMIN_EMAIL_HASHES)
+
+def _is_main_admin_hash(digest):
+    return any(hmac.compare_digest(digest or "", h)
+               for h in BUILTIN_ADMIN_EMAIL_HASHES)
+
+def _added_admins():
+    with _subscriptions_lock:
+        return list(_load_subscriptions().get("admins") or [])
+
+def is_admin_email(email):
+    """Main admins, env admins, or Admin-Board-added admins."""
+    email = (email or "").strip().lower()
+    if not email:
+        return False
+    if is_main_admin_email(email):
+        return True
+    if any(hmac.compare_digest(email, e) for e in ADMIN_EMAILS):
+        return True
+    return any((r.get("email") or "").lower() == email for r in _added_admins())
+
+def _is_admin_hash(digest):
+    if _is_main_admin_hash(digest):
+        return True
+    if any(hmac.compare_digest(
+            digest or "", hashlib.sha256(("CHK-admin-v1" + e).encode()).hexdigest())
+            for e in ADMIN_EMAILS):
+        return True
+    return any(hmac.compare_digest(
+        digest or "", r.get("email_hash") or _email_hash(r.get("email") or ""))
+        for r in _added_admins())
+
+def admin_limit_and_count(store=None):
+    if store is None:
+        with _subscriptions_lock:
+            store = _load_subscriptions()
+    limit = min(100000, max(2, int(store.get("admin_limit") or 100)))
+    count = len(BUILTIN_ADMIN_EMAIL_HASHES) + len(store.get("admins") or [])
+    return limit, count
+
+def list_admins():
+    with _subscriptions_lock:
+        store = _load_subscriptions()
+    limit, count = admin_limit_and_count(store)
+    rows = [{"email": "", "email_hash": h, "main": True, "protected": True,
+             "added_ts": 0, "lifetime": True, "status": "main_admin"}
+            for h in sorted(BUILTIN_ADMIN_EMAIL_HASHES)]
+    rows += [{"email": r.get("email") or "",
+              "email_hash": r.get("email_hash") or _email_hash(r.get("email") or ""),
+              "main": False, "protected": False,
+              "added_ts": int(r.get("added_ts") or 0),
+              "lifetime": True, "status": "admin"}
+             for r in (store.get("admins") or [])]
+    return {"admins": rows, "count": count, "limit": limit,
+            "remaining": max(0, limit - count)}
+
+def add_admin(body):
+    email = _clean_text(body.get("email"), 120).lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return None, "Sahi Gmail likhein."
+    if is_main_admin_email(email):
+        return None, "Ye main Admin Gmail hai — pehle se Full Admin hai."
+    with _subscriptions_lock:
+        store = _load_subscriptions()
+        if any((r.get("email") or "").lower() == email for r in store["admins"]):
+            return None, "Ye Gmail pehle se Admin hai."
+        limit, count = admin_limit_and_count(store)
+        if count >= limit:
+            return None, ("Admin limit poori ho gayi hai (%d/%d). "
+                          "Main admin limit barhaye to mazeed admin add ho sakenge."
+                          % (count, limit))
+        store["admins"].append({"email": email, "email_hash": _email_hash(email),
+                                 "added_ts": int(time.time())})
+        _save_subscriptions(store)
+    return list_admins(), ""
+
+def remove_admin(body):
+    email = _clean_text(body.get("email"), 120).lower()
+    email_hash = _clean_text(body.get("email_hash"), 64).lower()
+    if is_main_admin_email(email) or _is_main_admin_hash(email_hash):
+        return None, "Main Admin Gmail remove nahi ho sakti."
+    digest = _email_hash(email) if email else email_hash
+    with _subscriptions_lock:
+        store = _load_subscriptions()
+        before = len(store["admins"])
+        store["admins"] = [r for r in store["admins"]
+                           if not hmac.compare_digest(
+                               r.get("email_hash") or _email_hash(r.get("email") or ""), digest)]
+        _save_subscriptions(store)
+        removed = len(store["admins"]) != before
+    if not removed:
+        return None, "Ye Gmail added admins mein nahi mili."
+    return list_admins(), ""
+
+def set_admin_limit(body):
+    """Main admin only (caller checks). Lowering below the current
+    count never removes existing admins; new adds just pause."""
+    try:
+        limit = int(float(body.get("limit")))
+    except Exception:
+        return None, "Admin limit number likhein, maslan 200 ya 500."
+    if limit < 2 or limit > 100000:
+        return None, "Admin limit 2 se 100000 ke darmiyan rakhein."
+    with _subscriptions_lock:
+        store = _load_subscriptions()
+        store["admin_limit"] = limit
+        _save_subscriptions(store)
+    return list_admins(), ""
+
+def subscription_for_hash(digest, email=""):
+    """(subscription_or_None, state) for an email hash.
+    state: admin / active / expired / removed / not_added."""
+    if _is_admin_hash(digest) or (email and is_admin_email(email)):
+        return {"active": True, "email": email, "email_hash": digest,
+                "plan": "Unlimited", "price_rs": 0, "note": "Full Admin",
+                "start_ts": 0, "added_ts": 0, "expires_ts": None,
+                "lifetime": True, "days_left": None, "status": "lifetime",
+                "protected": True, "source": "admin"}, "admin"
     with _subscriptions_lock:
         store = _load_subscriptions()
     if digest in store["revoked"]:
-        return None
+        return None, "removed"
     best = None
     for row in store["subs"]:
-        if (row.get("email") or "").lower() == email:
-            cand = _sub_public(row, email, "admin")
-            if best is None or cand["expires_ts"] > best["expires_ts"]:
+        row_hash = row.get("email_hash") or _email_hash(row.get("email") or "")
+        if hmac.compare_digest(row_hash, digest):
+            cand = _sub_public(row, email or row.get("email") or "", "admin")
+            if best is None or cand["lifetime"] or (
+                    not best["lifetime"] and (cand["expires_ts"] or 0) > (best["expires_ts"] or 0)):
                 best = cand
     for row in BUILTIN_SUBSCRIPTIONS:
         if hmac.compare_digest(digest, row["email_hash"]):
             cand = _sub_public(row, email, "builtin")
-            if best is None or cand["expires_ts"] > best["expires_ts"]:
+            if best is None or cand["lifetime"] or (
+                    not best["lifetime"] and (cand["expires_ts"] or 0) > (best["expires_ts"] or 0)):
                 best = cand
-    return best
+    if best is None:
+        return None, "not_added"
+    return best, ("active" if best["active"] else "expired")
+
+def subscription_for_email(email):
+    email = (email or "").strip().lower()
+    if not email:
+        return None
+    sub, _state = subscription_for_hash(_email_hash(email), email)
+    return sub
 
 def list_subscriptions():
-    """Admin list: admin-added rows plus built-in rows shown
-    without the customer Gmail (only its hash is in the code)."""
+    """Admin Board list: protected Admin row, admin-added rows and
+    built-in rows (customer Gmail shown only if admin added it)."""
     with _subscriptions_lock:
         store = _load_subscriptions()
-    rows = [_sub_public(r, r.get("email") or "", "admin")
-            for r in store["subs"]]
+    rows = [{"active": True, "email": "",
+             "email_hash": h, "plan": "Unlimited",
+             "price_rs": 0, "note": "Full Admin Gmail — Lifetime, remove nahi ho sakti",
+             "start_ts": 0, "added_ts": 0, "expires_ts": None,
+             "lifetime": True, "days_left": None, "status": "lifetime",
+             "protected": True, "source": "admin"}
+            for h in sorted(BUILTIN_ADMIN_EMAIL_HASHES)]
+    _admin_hashes = {r.get("email_hash") or _email_hash(r.get("email") or "")
+                     for r in (store.get("admins") or [])}
+    rows += [_sub_public(r, r.get("email") or "", "admin")
+             for r in store["subs"]
+             if (r.get("email_hash") or _email_hash(r.get("email") or "")) not in _admin_hashes]
     for row in BUILTIN_SUBSCRIPTIONS:
         if row["email_hash"] not in store["revoked"]:
+            # Skip duplicate display if admin extended this Gmail by name.
+            if any((r.get("email_hash") or _email_hash(r.get("email") or "")) == row["email_hash"]
+                   for r in store["subs"]):
+                continue
             rows.append(_sub_public(row, "", "builtin"))
-    return sorted(rows, key=lambda x: -x["expires_ts"])
+    return sorted(rows, key=lambda x: (0 if x.get("protected") else 1,
+                                       0 if x.get("lifetime") else 1,
+                                       -(x.get("expires_ts") or 0)))
 
 def add_subscription(body):
-    """Admin-only (caller verifies admin first): add or extend a
-    Gmail subscription. Default Premium, 1 month, Rs 500.
-    Extending continues from the current expiry if still active,
-    including the built-in first subscription."""
+    """Admin-only: add / extend / convert-to-lifetime a Gmail.
+    Duration is custom days (quick 1/7/30/90/365 in UI) or Lifetime.
+    Extending an active Gmail continues from its current expiry;
+    an expired Gmail restarts from now. Re-adding a removed Gmail
+    restores access. The protected Admin Gmail is never changed."""
     email = _clean_text(body.get("email"), 120).lower()
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+    email_hash = _clean_text(body.get("email_hash"), 64).lower()
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         return None, "Sahi Gmail likhein."
+    if not email and not re.fullmatch(r"[0-9a-f]{64}", email_hash):
+        return None, "Sahi Gmail likhein."
+    digest = _email_hash(email) if email else email_hash
+    if is_admin_email(email) or _is_admin_hash(digest):
+        return None, "Admin Gmail hamesha Full Admin hai — isay add/remove nahi karna parta."
+    lifetime = body.get("lifetime") in (True, "true", "1", 1) or str(body.get("duration") or "").lower() == "lifetime"
+    days = None
+    if not lifetime:
+        try:
+            days = int(float(body.get("days") if body.get("days") is not None
+                             else float(body.get("months") or 1) * 30))
+        except Exception:
+            days = 30
+        if days < 1 or days > 36500:
+            return None, "Din 1 se 36500 ke darmiyan likhein, ya Lifetime select karein."
+    plan = body.get("plan") if body.get("plan") in ("Premium", "Unlimited") else "Premium"
     try:
-        months = float(body.get("months") or 1)
+        price = max(0, int(body.get("price_rs") or 0))
     except Exception:
-        months = 1
-    months = min(120, max(0.1, months))
-    plan = body.get("plan") if body.get("plan") in (
-        "Basic", "Premium", "Unlimited") else "Premium"
-    try:
-        price = int(body.get("price_rs") or 500)
-    except Exception:
-        price = 500
+        price = 0
+    note = _clean_text(body.get("note"), 120)
     now = int(time.time())
     with _subscriptions_lock:
         store = _load_subscriptions()
-        digest = _email_hash(email)
         if digest in store["revoked"]:
             store["revoked"].remove(digest)
-        base, existing = now, None
+        existing = None
         for row in store["subs"]:
-            if (row.get("email") or "").lower() == email:
+            row_hash = row.get("email_hash") or _email_hash(row.get("email") or "")
+            if hmac.compare_digest(row_hash, digest):
                 existing = row
-                base = max(base, int(row.get("expires_ts") or 0))
+                break
+        base = now
+        was_lifetime = bool(existing and existing.get("lifetime"))
+        if existing is not None and not was_lifetime:
+            base = max(base, int(existing.get("expires_ts") or 0))
         for row in BUILTIN_SUBSCRIPTIONS:
             if hmac.compare_digest(digest, row["email_hash"]):
                 base = max(base, int(row.get("expires_ts") or 0))
+                if existing is None:
+                    existing = {"email": email, "email_hash": digest,
+                                "start_ts": int(row.get("start_ts") or now),
+                                "added_ts": int(row.get("start_ts") or now),
+                                "plan": row.get("plan") or "Premium",
+                                "price_rs": row.get("price_rs") or 500}
+                    store["subs"].append(existing)
         if existing is None:
-            existing = {"email": email, "start_ts": now}
+            existing = {"email": email, "email_hash": digest,
+                        "start_ts": now, "added_ts": now}
             store["subs"].append(existing)
-        existing.update({"plan": plan, "price_rs": price,
-                         "expires_ts": base + int(months * 30 * 86400)})
+        if email:
+            existing["email"] = email
+        existing["email_hash"] = digest
+        existing.setdefault("added_ts", existing.get("start_ts") or now)
+        existing.setdefault("start_ts", existing["added_ts"])
+        existing.update({"plan": plan, "price_rs": price, "note": note})
+        if lifetime or was_lifetime:
+            existing["lifetime"] = True
+            existing["expires_ts"] = 0
+        else:
+            existing["lifetime"] = False
+            existing["expires_ts"] = base + days * 86400
         _save_subscriptions(store)
-    return subscription_for_email(email), ""
+    sub, _state = subscription_for_hash(digest, email)
+    return sub, ""
 
 def remove_subscription(body):
-    """Admin-only: remove a Gmail subscription (built-in rows are
-    revoked by hash). The Google account itself is untouched."""
+    """Admin-only: remove a Gmail's access immediately (built-in rows
+    are revoked by hash). Admin Gmail can never be removed.
+    Returns (removed, error)."""
     email = _clean_text(body.get("email"), 120).lower()
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        return False
+    email_hash = _clean_text(body.get("email_hash"), 64).lower()
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return False, "Sahi Gmail likhein."
+    if not email and not re.fullmatch(r"[0-9a-f]{64}", email_hash):
+        return False, "Remove karne ke liye Gmail select karein."
+    digest = _email_hash(email) if email else email_hash
+    if is_admin_email(email) or _is_admin_hash(digest):
+        return False, "Admin Gmail remove nahi ho sakti — woh hamesha Full Admin hai."
     with _subscriptions_lock:
         store = _load_subscriptions()
         before = len(store["subs"])
         store["subs"] = [r for r in store["subs"]
-                         if (r.get("email") or "").lower() != email]
-        digest = _email_hash(email)
+                         if not hmac.compare_digest(
+                             r.get("email_hash") or _email_hash(r.get("email") or ""), digest)]
         revoked_builtin = any(
             hmac.compare_digest(digest, r["email_hash"])
             for r in BUILTIN_SUBSCRIPTIONS)
-        if revoked_builtin and digest not in store["revoked"]:
+        if digest not in store["revoked"]:
             store["revoked"].append(digest)
+        (store.get("member_sessions") or {}).pop(digest, None)
         _save_subscriptions(store)
-    return len(store["subs"]) != before or revoked_builtin
+    return True, ""
+
+# --- Signed CHK sessions (server-side access enforcement) ---
+def _b64e(raw):
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+def _b64d(text):
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+def issue_session(role, email, plan, method, jti=""):
+    now = int(time.time())
+    payload = {"v": 1, "role": role, "method": method,
+               "email": (email or "").strip().lower(),
+               "email_hash": _email_hash(email) if email else "",
+               "plan": plan or ("Unlimited" if role == "admin" else "Premium"), "jti": jti,
+               "iat": now, "exp": now + SESSION_TTL}
+    body = _b64e(json.dumps(payload, separators=(",", ":")).encode())
+    sig = _b64e(hmac.new(SESSION_SECRET, body.encode(), hashlib.sha256).digest())
+    return body + "." + sig, payload
+
+def validate_session(token):
+    """Returns (session_dict, state). Every call re-checks the
+    whitelist, so expiry/removal locks an active session at once."""
+    try:
+        body, sig = str(token or "").split(".", 1)
+        expected = _b64e(hmac.new(SESSION_SECRET, body.encode(), hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, expected):
+            return None, "invalid"
+        payload = json.loads(_b64d(body).decode())
+    except Exception:
+        return None, "invalid"
+    if int(payload.get("exp") or 0) <= int(time.time()):
+        return None, "session_expired"
+    if payload.get("role") == "admin":
+        if payload.get("method") == "password" or is_admin_email(payload.get("email")):
+            return {"role": "admin", "email": payload.get("email") or "",
+                    "plan": "Unlimited", "lifetime": True,
+                    "expires_ts": None, "days_left": None,
+                    "method": payload.get("method") or ""}, "admin"
+        return None, "invalid"
+    sub, state = subscription_for_hash(payload.get("email_hash") or "",
+                                       payload.get("email") or "")
+    if state != "active" or not sub:
+        return None, state
+    # Members: single active device. A newer login replaces the
+    # stored session id, so the old device locks on its next check.
+    # Admins have no such limit and may use every device at once.
+    with _subscriptions_lock:
+        current = (_load_subscriptions().get("member_sessions") or {}).get(
+            payload.get("email_hash") or "")
+    if not current or not payload.get("jti") or not hmac.compare_digest(
+            str(current), str(payload.get("jti"))):
+        return None, "other_device"
+    return {"role": "user", "email": payload.get("email") or sub.get("email") or "",
+            "plan": sub.get("plan") or "Premium",
+            "lifetime": bool(sub.get("lifetime")),
+            "expires_ts": sub.get("expires_ts"),
+            "days_left": sub.get("days_left"),
+            "price_rs": sub.get("price_rs"), "note": sub.get("note") or "",
+            "method": "google"}, "active"
+
+def access_error(state, email=""):
+    if state == "expired":
+        msg = "Is Gmail ki muddat khatam ho gayi hai — website band hai. Admin WhatsApp 03704984676 par rabta karein, ya doosri added Gmail se login karein."
+    elif state == "removed":
+        msg = "Admin ne is Gmail ka access remove kar diya hai — website band hai. Admin WhatsApp 03704984676 par rabta karein, ya doosri added Gmail se login karein."
+    elif state == "other_device":
+        msg = "Ye Gmail doosri device par login ho gayi hai, is liye is device se logout ho gaya hai. Member sirf aik device par website chala sakta hai."
+    elif state == "session_expired":
+        msg = "Login session khatam ho gaya hai — dobara apni added Gmail se login karein."
+    else:
+        msg = "Ye Gmail Admin ne add nahi ki — website sirf Admin ki added Gmail se chalti hai. Admin WhatsApp 03704984676 par rabta karein, ya doosri added Gmail se login karein."
+    return {"ok": False, "active": False, "code": state or "not_added",
+            "email": email, "error": msg,
+            "whatsapp": "03704984676"}
 
 
 class H(BaseHTTPRequestHandler):
@@ -677,6 +964,22 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "*")
         self.send_header("Access-Control-Expose-Headers",
                          "Content-Length, Content-Disposition, Content-Range")
+
+    def request_session(self, qs=None):
+        auth = self.headers.get("Authorization") or ""
+        token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not token:
+            token = self.headers.get("X-CHK-Session") or ""
+        if not token and qs:
+            token = (qs.get("session") or [""])[0]
+        return validate_session(token)
+
+    def require_access(self, qs=None):
+        session, state = self.request_session(qs)
+        if not session:
+            self.send_json(access_error(state), 403)
+            return None
+        return session
 
     def do_OPTIONS(self):
         self.send_response(204); self.cors()
@@ -913,15 +1216,20 @@ class H(BaseHTTPRequestHandler):
         if len(self.path) > MAX_PATH_LEN:
             self.send_json({"error": "Link too long"}, 414); return
         p = urlparse(self.path)
-        if p.path not in ("/api/record/login", "/api/admin/records",
+        if p.path not in ("/api/auth/google", "/api/auth/admin",
+                          "/api/auth/check", "/api/auth/logout",
+                          "/api/admin/records",
                           "/api/admin/records/clear",
                           "/api/admin/records/remove",
                           "/api/subscription/check",
                           "/api/admin/subscriptions",
                           "/api/admin/subscriptions/add",
-                          "/api/admin/subscriptions/remove"):
+                          "/api/admin/subscriptions/extend",
+                          "/api/admin/subscriptions/remove",
+                          "/api/admin/admins", "/api/admin/admins/add",
+                          "/api/admin/admins/remove", "/api/admin/admins/limit"):
             self.send_json({"error": "Method not allowed"}, 405); return
-        bucket = ("record" if p.path == "/api/record/login" else
+        bucket = ("auth" if p.path.startswith("/api/auth/") else
                   "subscription" if p.path == "/api/subscription/check"
                   else "admin")
         if not rate_ok(self.client_key() + ":" + bucket, bucket):
@@ -940,33 +1248,145 @@ class H(BaseHTTPRequestHandler):
         except Exception:
             self.send_json({"error": "Bad request"}, 400); return
         try:
-            if p.path == "/api/record/login":
-                ok = add_login_record(body, self.client_key(),
-                                      self.headers.get("User-Agent") or "")
-                self.send_json({"ok": bool(ok)}, 200 if ok else 400); return
+            if p.path == "/api/auth/logout":
+                try:
+                    _b, _sig = str(body.get("session") or "").split(".", 1)
+                    _pl = json.loads(_b64d(_b).decode())
+                    if _pl.get("role") == "user":
+                        with _subscriptions_lock:
+                            store = _load_subscriptions()
+                            cur = (store.get("member_sessions") or {}).get(_pl.get("email_hash") or "")
+                            if cur and hmac.compare_digest(str(cur), str(_pl.get("jti") or "")):
+                                store["member_sessions"].pop(_pl.get("email_hash"), None)
+                                _save_subscriptions(store)
+                except Exception:
+                    pass
+                self.send_json({"ok": True}); return
+            if p.path == "/api/auth/check":
+                token = body.get("session") or ""
+                if not token:
+                    auth = self.headers.get("Authorization") or ""
+                    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+                session, state = validate_session(token)
+                if not session:
+                    self.send_json(access_error(state), 403); return
+                session.update({"ok": True, "active": True})
+                self.send_json(session); return
+            if p.path == "/api/auth/admin":
+                ok, method, message, _is_main = verify_admin({"password": body.get("password")})
+                if not ok:
+                    self.send_json({"ok": False, "error": "Admin password ghalat hai."}, 401); return
+                token, _payload = issue_session("admin", "", "Unlimited", "password")
+                add_login_record({"event": "gate", "role": "admin",
+                                  "device": body.get("device")},
+                                 self.client_key(), self.headers.get("User-Agent") or "")
+                self.send_json({"ok": True, "active": True, "role": "admin",
+                                "plan": "Unlimited", "lifetime": True,
+                                "expires_ts": None, "days_left": None,
+                                "session": token}); return
+            if p.path == "/api/auth/google":
+                email, name = google_userinfo(body.get("google_token"))
+                if not email:
+                    self.send_json({"ok": False, "active": False,
+                                    "error": "Google login verify nahi hua. Dobara Login with Gmail karein."}, 401); return
+                # Admin already signed in (password/Admin Gmail) may open
+                # Google Docs with another Gmail without losing adminship;
+                # the login is still recorded for the Admin Board.
+                existing, _st = validate_session(body.get("session") or "")
+                if existing and existing.get("role") == "admin":
+                    add_login_record({"event": "google", "role": "admin",
+                                      "account": email, "name": name,
+                                      "device": body.get("device")},
+                                     self.client_key(), self.headers.get("User-Agent") or "")
+                    existing.update({"ok": True, "active": True,
+                                     "email": existing.get("email") or email,
+                                     "name": name, "session": body.get("session")})
+                    self.send_json(existing); return
+                if is_admin_email(email):
+                    token, _payload = issue_session("admin", email, "Unlimited", "google")
+                    add_login_record({"event": "google", "role": "admin",
+                                      "account": email, "name": name,
+                                      "device": body.get("device")},
+                                     self.client_key(), self.headers.get("User-Agent") or "")
+                    self.send_json({"ok": True, "active": True, "role": "admin",
+                                    "email": email, "name": name,
+                                    "plan": "Unlimited", "lifetime": True,
+                                    "expires_ts": None, "days_left": None,
+                                    "session": token}); return
+                sub, state = subscription_for_hash(_email_hash(email), email)
+                if state != "active" or not sub:
+                    self.send_json(access_error(state, email), 403); return
+                jti = uuid.uuid4().hex
+                with _subscriptions_lock:
+                    store = _load_subscriptions()
+                    store.setdefault("member_sessions", {})[_email_hash(email)] = jti
+                    _save_subscriptions(store)
+                token, _payload = issue_session("user", email, sub.get("plan"), "google", jti)
+                add_login_record({"event": "google", "role": "user",
+                                  "account": email, "name": name,
+                                  "device": body.get("device")},
+                                 self.client_key(), self.headers.get("User-Agent") or "")
+                self.send_json({"ok": True, "active": True, "role": "user",
+                                "email": email, "name": name,
+                                "plan": sub.get("plan") or "Premium",
+                                "price_rs": sub.get("price_rs"),
+                                "lifetime": bool(sub.get("lifetime")),
+                                "expires_ts": sub.get("expires_ts"),
+                                "days_left": sub.get("days_left"),
+                                "session": token}); return
             if p.path == "/api/subscription/check":
-                # No code: customer logs in with their Gmail, Google
-                # verifies it, server answers plan + expiry only.
                 email, name = google_userinfo(body.get("google_token"))
                 if not email:
                     self.send_json({"ok": False, "active": False,
                                     "error": "Google login verify nahi hua."}, 401); return
-                sub = subscription_for_email(email)
-                if not sub:
-                    self.send_json({"ok": True, "active": False,
+                if is_admin_email(email):
+                    self.send_json({"ok": True, "active": True, "role": "admin",
                                     "email": email, "name": name,
-                                    "plan": "Free"}); return
-                sub.update({"ok": True, "name": name})
-                if not sub["active"]:
-                    sub["plan"] = "Free"
+                                    "plan": "Unlimited", "lifetime": True,
+                                    "expires_ts": None, "days_left": None}); return
+                sub, state = subscription_for_hash(_email_hash(email), email)
+                if state != "active" or not sub:
+                    err = access_error(state, email); err["name"] = name
+                    self.send_json(err, 403); return
+                sub.update({"ok": True, "name": name, "role": "user"})
                 self.send_json(sub); return
-            ok, method, message = verify_admin(body)
+            if not body.get("session"):
+                auth = self.headers.get("Authorization") or ""
+                if auth.lower().startswith("bearer "):
+                    body["session"] = auth[7:].strip()
+            ok, method, message, is_main = verify_admin(body)
             if not ok:
                 self.send_json({"ok": False, "error": message}, 401); return
+            if p.path == "/api/admin/admins":
+                out = list_admins(); out.update({"ok": True, "method": method, "is_main": is_main})
+                self.send_json(out); return
+            if p.path == "/api/admin/admins/add":
+                out, err = add_admin(body)
+                if err:
+                    self.send_json({"ok": False, "error": err, **list_admins()}, 400); return
+                out.update({"ok": True, "method": method, "is_main": is_main})
+                self.send_json(out); return
+            if p.path == "/api/admin/admins/remove":
+                out, err = remove_admin(body)
+                if err:
+                    self.send_json({"ok": False, "error": err, **list_admins()}, 400); return
+                out.update({"ok": True, "method": method, "is_main": is_main})
+                self.send_json(out); return
+            if p.path == "/api/admin/admins/limit":
+                if not is_main:
+                    self.send_json({"ok": False,
+                                    "error": "Admin limit sirf main admin barha sakta hai. Added admin limit change nahi kar sakta.",
+                                    **list_admins()}, 403); return
+                out, err = set_admin_limit(body)
+                if err:
+                    self.send_json({"ok": False, "error": err, **list_admins()}, 400); return
+                out.update({"ok": True, "method": method, "is_main": is_main})
+                self.send_json(out); return
             if p.path == "/api/admin/subscriptions":
                 self.send_json({"ok": True, "method": method,
                                 "subscriptions": list_subscriptions()}); return
-            if p.path == "/api/admin/subscriptions/add":
+            if p.path in ("/api/admin/subscriptions/add",
+                          "/api/admin/subscriptions/extend"):
                 sub, err = add_subscription(body)
                 if not sub:
                     self.send_json({"ok": False, "error": err}, 400); return
@@ -974,7 +1394,10 @@ class H(BaseHTTPRequestHandler):
                                 "subscription": sub,
                                 "subscriptions": list_subscriptions()}); return
             if p.path == "/api/admin/subscriptions/remove":
-                removed = remove_subscription(body)
+                removed, err = remove_subscription(body)
+                if err:
+                    self.send_json({"ok": False, "error": err,
+                                    "subscriptions": list_subscriptions()}, 400); return
                 self.send_json({"ok": True, "method": method,
                                 "removed": bool(removed),
                                 "subscriptions": list_subscriptions()}); return
@@ -1061,8 +1484,12 @@ class H(BaseHTTPRequestHandler):
                                 "engine": "yt-dlp", "version": "5.1"}); return
             if p.path == "/api/google-config":
                 self.send_json({"ok": True, "clientId": GOOGLE_CLIENT_ID,
-                                "docsLogin": bool(GOOGLE_CLIENT_ID)}); return
+                                "docsLogin": bool(GOOGLE_CLIENT_ID),
+                                "gmailLogin": bool(GOOGLE_CLIENT_ID),
+                                "adminLogin": True,
+                                "whatsapp": "03704984676"}); return
             if p.path == "/api/gdoc":
+                if not self.require_access(qs): return
                 url = (qs.get("url") or [""])[0]
                 links, err = google_doc_links(url)
                 if links is None:
@@ -1070,11 +1497,13 @@ class H(BaseHTTPRequestHandler):
                 self.send_json({"ok": True, "title": "Google Doc",
                                 "count": len(links), "links": links}); return
             if p.path == "/api/info":
+                if not self.require_access(qs): return
                 url = (qs.get("url") or [""])[0]
                 if not valid_url(url):
                     self.send_json({"error": "Invalid link"}, 400); return
                 self.send_json(public_info(get_full(url))); return
             if p.path == "/api/download":
+                if not self.require_access(qs): return
                 if not _download_sem.acquire(timeout=10):
                     self.send_json({"error": "Server busy, please try again"}, 503); return
                 try:
