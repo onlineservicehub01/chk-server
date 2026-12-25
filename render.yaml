@@ -10,3 +10,5 @@ services:
         value: 3.12.7
       - key: ADMIN_EMAIL
         sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false

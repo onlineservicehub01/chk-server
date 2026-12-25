@@ -101,6 +101,19 @@ header>div{flex:1;min-width:0}
 @media(max-width:640px){.vprow{flex-wrap:wrap}.vpthumb{flex-basis:100%;width:100%}.vpfmt{flex-basis:100%;text-align:left}.vpaw-urlbar{flex-wrap:wrap}.vpaw-urlbar select{flex:1 1 140px}.vpaw-import{flex:1;padding:13px}.vpaw-queue{min-height:260px}}
 body.light .vpaw{color:#e8ecf1}
 
+
+/* ===== Plans (MB-style tiers, CHK design) ===== */
+.planGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:12px}
+.planCard{background:#0d2f66;border:2px solid #1e4a8a;border-radius:16px;padding:16px;color:#eaf2ff;box-shadow:0 8px 22px #0006}
+.planCard.hot{border-color:#ffd34d;background:linear-gradient(160deg,#123a7d,#0d2f66)}
+.planCard h3{margin:0 0 4px;font-size:21px}
+.planPrice{font-size:17px;font-weight:900;color:#ffd34d;margin:2px 0 10px}
+.planCard ul{margin:0 0 14px;padding-left:19px;line-height:1.65;font-size:14.5px}
+.planBtn{display:block;width:100%;box-sizing:border-box;text-align:center;padding:12px;border:0;border-radius:12px;background:linear-gradient(90deg,#1e6bff,#19b36b);color:#fff;font-weight:900;cursor:pointer;text-decoration:none;font-size:15.5px}
+.planBtn:active{transform:scale(.98)}
+.planBadge{display:inline-block;background:#ffd34d;color:#111;font-weight:900;border-radius:999px;padding:3px 11px;font-size:13px;margin-left:6px;vertical-align:middle}
+body.light .planCard{background:#eaf2ff;color:#0a1f44;border-color:#b9d2f5}
+body.light .planCard.hot{background:linear-gradient(160deg,#fff7dd,#eaf2ff);border-color:#e3b800}
 /* ===== Top 3-lines menu (added; front screen/icons unchanged) ===== */
 #menuBtn{flex:0 0 auto;width:46px;height:46px;border:2px solid #ffd34d;border-radius:12px;background:#0d2f66;color:#fff;font-size:24px;line-height:1;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center}
 #menuBtn:active{background:#1e6bff}
@@ -158,10 +171,142 @@ header small{display:inline-block;animation:chkSlideIn .45s .19s ease-out both}
 @keyframes chkWhatsPulse{0%,100%{box-shadow:0 8px 24px #0008,0 0 0 0 #25d36666}50%{box-shadow:0 8px 24px #0008,0 0 0 9px #25d36600}}
 @keyframes chkMenuIn{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+.gdDoc{display:flex;gap:8px;align-items:center;justify-content:space-between;background:#0d2f66;border-radius:12px;padding:10px 12px;margin:8px 0}.gdDoc b{word-break:break-word}.gdDoc .btn{width:auto;flex:0 0 auto;padding:9px 14px}body.light .gdDoc{background:#e8f0ff}.gdBtns{display:flex;flex-wrap:wrap;gap:8px}.gdBtns .btn{flex:1;min-width:150px}
 .bpGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.bpBtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.bpBtns .btn{width:auto;flex:1;min-width:130px}
 </style></head><body>
 <script>/* Auto-detect layout — no device selection screen. Runs before the header paints so there is no layout flash. */
 (function(){var w=window.innerWidth||document.documentElement.clientWidth||1024;var coarse=false;try{coarse=window.matchMedia('(pointer:coarse)').matches}catch(e){}var d=w<=767?'mobile':((w<=1024||(coarse&&w<=1180))?'tablet':'pc');document.body.classList.remove('mobile','tablet','pc');document.body.classList.add(d);try{localStorage.removeItem('chk_device')}catch(e){}})();
+</script>
+
+<!-- ===== CHK password gate: one password on every open, like MB.
+     Only a salted SHA-256 hash is stored here; the password itself
+     is never in this file and never shown anywhere. ===== -->
+<style>
+body.chk-locked{overflow:hidden}
+body.chk-locked header,body.chk-locked main,body.chk-locked #chkDrawer,body.chk-locked #waChatBtn{visibility:hidden}
+#chkGate{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;background:radial-gradient(900px 600px at 20% 0%,rgba(29,155,240,.28),transparent 60%),radial-gradient(800px 600px at 90% 100%,rgba(245,197,66,.16),transparent 60%),linear-gradient(160deg,#061a33,#0a2a52 55%,#061a33);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+#chkGateCard{width:100%;max-width:420px;box-sizing:border-box;background:rgba(10,38,71,.92);border:1.5px solid rgba(245,197,66,.65);border-radius:22px;padding:34px 30px 28px;text-align:center;color:#fff;box-shadow:0 24px 70px rgba(0,0,0,.55);animation:chkGatePop .45s cubic-bezier(.2,1.4,.4,1)}
+@keyframes chkGatePop{from{opacity:0;transform:translateY(26px) scale(.96)}to{opacity:1;transform:none}}
+#chkGateCard.shake{animation:chkGateShake .4s}
+@keyframes chkGateShake{0%,100%{transform:none}20%{transform:translateX(-9px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+#chkGateLogo{width:92px;height:92px;margin:0 auto 14px;border-radius:50%;border:3px solid #f5c542;background:linear-gradient(145deg,#0d3a6e,#082544);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;letter-spacing:1px;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#chkGateCard h1{margin:0;font-size:34px;font-weight:900;letter-spacing:.5px}
+#chkGateCard .vtick{display:inline-block;width:24px;height:24px;vertical-align:-3px;margin-left:6px}
+#chkGateCard .vtick svg{width:100%;height:100%;display:block}
+#chkGateCard p{margin:6px 0 22px;color:#c9dcf5;font-size:15px}
+#chkGateCard label{display:block;text-align:left;font-weight:700;font-size:14px;margin:0 0 8px;color:#eaf2ff}
+#chkGatePassWrap{position:relative}
+#chkGatePass{width:100%;box-sizing:border-box;padding:15px 52px 15px 16px;border-radius:13px;border:1.5px solid rgba(255,255,255,.28);background:#071f3d;color:#fff;font-size:17px;outline:none}
+#chkGatePass:focus{border-color:#f5c542;box-shadow:0 0 0 3px rgba(245,197,66,.25)}
+#chkGateShow{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:#c9dcf5;font-size:20px;cursor:pointer;padding:8px}
+#chkGateErr{min-height:22px;margin:10px 0 4px;color:#ff8f8f;font-size:14.5px;font-weight:600}
+#chkGateBtn{width:100%;padding:15px;border:0;border-radius:13px;background:linear-gradient(90deg,#1d9bf0,#0b6fc4);color:#fff;font-size:18px;font-weight:800;cursor:pointer;box-shadow:0 12px 28px rgba(29,155,240,.35)}
+#chkGateBtn:active{transform:scale(.98)}
+#chkGateBtn:disabled{opacity:.6;cursor:wait}
+#chkGateCard small{display:block;margin-top:16px;color:#9fb9d9;font-size:13px}
+@media (prefers-reduced-motion:reduce){#chkGateCard{animation:none}}
+</style>
+<div id="chkGate" role="dialog" aria-modal="true" aria-labelledby="chkGateTitle">
+ <form id="chkGateCard" autocomplete="off">
+  <div id="chkGateLogo" aria-hidden="true">CHK</div>
+  <h1 id="chkGateTitle">CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h1>
+  <p>Chaudhry Hammad Khalid &bull; Worldwide</p>
+  <label for="chkGatePass">Password</label>
+  <div id="chkGatePassWrap">
+   <input id="chkGatePass" type="password" autocomplete="current-password" placeholder="Enter password" aria-describedby="chkGateErr">
+   <button type="button" id="chkGateShow" title="Show / hide password" aria-label="Show or hide password">&#128065;</button>
+  </div>
+  <div id="chkGateErr" aria-live="polite"></div>
+  <button type="submit" id="chkGateBtn">Unlock CHK</button>
+  <small>Enter the password to open CHK.</small>
+ </form>
+</div>
+<script>
+/* One password on every open, like MB. Hash check only. */
+window.__chkLocked=true;
+document.body.classList.add('chk-locked');
+(function(){
+ var SALT="OnlineServiceHub-AutoDownloader-v3.5",HASH="daf86ea00376e90beb5207aeffb55c6b5a56607b21a15d8534846f60e45d132d";
+ function rotr(x,n){return (x>>>n)|(x<<(32-n))}
+ function sha256Bytes(bytes){
+  var primes=[],n=2;
+  while(primes.length<64){var ok=true;for(var i=0;i<primes.length&&primes[i]*primes[i]<=n;i++){if(n%primes[i]===0){ok=false;break}}if(ok)primes.push(n);n++}
+  var K=primes.map(function(p){return Math.floor((Math.cbrt(p)%1)*4294967296)|0});
+  var H=primes.slice(0,8).map(function(p){return Math.floor((Math.sqrt(p)%1)*4294967296)|0});
+  var msg=bytes.slice(),bitLen=msg.length*8;
+  msg.push(0x80);while(msg.length%64!==56)msg.push(0);
+  msg.push(0,0,0,0,(bitLen>>>24)&255,(bitLen>>>16)&255,(bitLen>>>8)&255,bitLen&255);
+  var w=new Array(64);
+  for(var chunk=0;chunk<msg.length;chunk+=64){
+   for(var t=0;t<16;t++){var j=chunk+t*4;w[t]=(msg[j]<<24)|(msg[j+1]<<16)|(msg[j+2]<<8)|msg[j+3]}
+   for(t=16;t<64;t++){var s0=rotr(w[t-15],7)^rotr(w[t-15],18)^(w[t-15]>>>3);var s1=rotr(w[t-2],17)^rotr(w[t-2],19)^(w[t-2]>>>10);w[t]=(w[t-16]+s0+w[t-7]+s1)|0}
+   var a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+   for(t=0;t<64;t++){
+    var S1=rotr(e,6)^rotr(e,11)^rotr(e,25);
+    var ch=(e&f)^(~e&g);
+    var t1=(h+S1+ch+K[t]+w[t])|0;
+    var S0=rotr(a,2)^rotr(a,13)^rotr(a,22);
+    var maj=(a&b)^(a&c)^(b&c);
+    var t2=(S0+maj)|0;
+    h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
+   }
+   H[0]=(H[0]+a)|0;H[1]=(H[1]+b)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;
+   H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0;
+  }
+  return H.map(function(x){return ('0000000'+(x>>>0).toString(16)).slice(-8)}).join('');
+ }
+ function utf8(str){
+  if(window.TextEncoder)return Array.from(new TextEncoder().encode(str));
+  var s=unescape(encodeURIComponent(str)),out=[];
+  for(var i=0;i<s.length;i++)out.push(s.charCodeAt(i)&255);
+  return out;
+ }
+ async function digest(str){
+  if(window.crypto&&crypto.subtle&&window.TextEncoder){
+   try{
+    var buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));
+    return Array.from(new Uint8Array(buf)).map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('');
+   }catch(e){}
+  }
+  return sha256Bytes(utf8(str));
+ }
+ function sameHash(a,b){
+  if(a.length!==b.length)return false;
+  var diff=0;for(var i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
+  return diff===0;
+ }
+ var form=document.getElementById('chkGateCard');
+ var input=document.getElementById('chkGatePass');
+ var err=document.getElementById('chkGateErr');
+ var btn=document.getElementById('chkGateBtn');
+ document.getElementById('chkGateShow').addEventListener('click',function(){
+  input.type=input.type==='password'?'text':'password';input.focus();
+ });
+ form.addEventListener('submit',async function(ev){
+  ev.preventDefault();
+  if(btn.disabled)return;
+  btn.disabled=true;err.textContent='';
+  var ok=false;
+  try{ok=sameHash(await digest(SALT+input.value),HASH)}catch(e){ok=false}
+  if(ok){
+   input.value='';
+   var gate=document.getElementById('chkGate');
+   if(gate)gate.remove();
+   document.body.classList.remove('chk-locked');
+   window.__chkLocked=false;
+   setTimeout(function(){
+    try{bpDailyCheck()}catch(e){}
+    try{chkAutoUpdate()}catch(e){}
+   },300);
+  }else{
+   await new Promise(function(r){setTimeout(r,400)});
+   err.textContent='Wrong password. Please enter the correct password.';
+   form.classList.remove('shake');void form.offsetWidth;form.classList.add('shake');
+   input.select();btn.disabled=false;
+  }
+ });
+ setTimeout(function(){try{input.focus()}catch(e){}},60);
+})();
 </script>
 
 <header><button type="button" id="menuBtn" onclick="toggleMenu()" title="Menu" aria-label="Open menu" aria-expanded="false" aria-controls="chkDrawer">☰</button><img class="chklogo" src="" alt="CHK"><div><h1>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span></h1><small>Chaudhry Hammad Khalid • Worldwide</small></div>
@@ -173,6 +318,8 @@ header small{display:inline-block;animation:chkSlideIn .45s .19s ease-out both}
 <button type="button" class="menuItem" onclick="menuGo('home')">🏠 Home</button>
 <button type="button" class="menuItem" onclick="menuGo('download')">⬇️ Download</button>
 <button type="button" class="menuItem" onclick="menuGo('bulkprofiles')">📦 Bulk Profiles</button>
+<button type="button" class="menuItem" onclick="menuGo('googledocs')">📄 Google Docs</button>
+<button type="button" class="menuItem" onclick="menuGo('plans')">💎 Plans</button>
 <button type="button" class="menuItem" onclick="menuGo('settings')">⚙️ Settings</button>
 <button type="button" class="menuItem" onclick="menuGo('about')">ℹ️ About</button>
 <button type="button" class="menuItem" onclick="closeMenu();chkInstall()">📲 Install App</button>
@@ -294,6 +441,64 @@ header small{display:inline-block;animation:chkSlideIn .45s .19s ease-out both}
 
 
 
+
+<section class="page" id="p-googledocs"><div class="card">
+<h2>📄 Google Docs</h2>
+<p><b>Google login CHK ke andar hi hoga.</b> Login button dabayein, Google ki apni secure window mein apna account select karein — password CHK ko nahi milta aur CHK mein save nahi hota. Login ke baad aap ke Google Docs yahin list ho jayenge; kisi bhi Doc ke <b>Load Links</b> par tap karein, Doc ke andar walay tamam video links CHK mein aa jayenge, phir unhein download ya Bulk Profile mein bhej sakte hain.</p>
+<p id="gdStatus">Google login check ho raha hai…</p>
+<div class="gdBtns">
+<button type="button" class="btn" id="gdLoginBtn" onclick="gdLogin()">🔐 Login with Google</button>
+<button type="button" class="btn" id="gdRefreshBtn" onclick="gdListDocs()" style="display:none">🔄 Refresh Docs</button>
+<button type="button" class="btn" id="gdLogoutBtn" onclick="gdLogout()" style="display:none">🚪 Logout Google</button>
+</div>
+<div id="gdList"></div>
+<hr style="border-color:#ffffff33;margin:16px 0">
+<label><b>Ya Google Doc ka link paste karein</b></label>
+<input id="gdUrl" placeholder="https://docs.google.com/document/d/…">
+<button type="button" class="btn" onclick="gdLoadPasted()">📥 Load Doc Links</button>
+<p><small>Private Doc ke liye upar Google login zaroori hai. Jo Doc “Anyone with the link” par share ho, woh bina login ke bhi is link se load ho jata hai.</small></p>
+<label><b>Doc se milay links</b> <span id="gdCount"></span></label>
+<textarea id="gdLinks" rows="7" placeholder="Doc load karne par links yahan aayenge — one link per line"></textarea>
+<div class="gdBtns">
+<button type="button" class="btn" onclick="gdSendBatch(true)">⬇️ Download These Links</button>
+<button type="button" class="btn" onclick="gdSendBatch(false)">📦 Send to Batch Download</button>
+<button type="button" class="btn" onclick="gdSendProfile()">👤 Send to Bulk Profile</button>
+<button type="button" class="btn" onclick="gdCopy()">📋 Copy Links</button>
+</div>
+<p id="gdOut"></p>
+<details id="gdSetup" style="margin-top:12px"><summary><b>Admin Setup — Google Login</b></summary>
+<p><small>Google login ke liye aik Google OAuth Client ID chahiye hota hai (Google Cloud Console mein Web application bana kar is website ka address Authorized JavaScript origin mein add karein). Client ID yahan save karein ya server par <b>GOOGLE_CLIENT_ID</b> set karein — phir har user CHK ke andar hi Google login kar sakega. Client ID secret nahi hota.</small></p>
+<input id="gdClientId" placeholder="Google OAuth Client ID — …apps.googleusercontent.com">
+<button type="button" class="btn" onclick="gdSaveClientId()">💾 Save Client ID</button>
+</details>
+</div></section>
+
+
+<section class="page" id="p-plans"><div class="card">
+<h2>💎 Plans — Free / Basic / Premium / Unlimited</h2>
+<p>Choose your CHK plan. <b>Your plan on this device:</b> <span class="planBadge" id="chkCurrentPlan">Free</span></p>
+<p>Paid plan ki price aur activation ke liye Admin se WhatsApp par rabta karein. Owner / Admin par koi plan limit nahi hoti.</p>
+<div class="planGrid">
+<div class="planCard"><h3>🆓 Free</h3><div class="planPrice">Free</div><ul>
+<li>5 videos per day</li><li>1 profile</li><li>Quality up to 720p</li>
+<li>Single + batch download</li><li>No clips</li><li>No Bulk Profiles</li></ul>
+<button type="button" class="planBtn" onclick="chkChooseFree()">Use Free Plan</button></div>
+<div class="planCard"><h3>⭐ Basic</h3><div class="planPrice">Ask Admin</div><ul>
+<li>50 videos per day</li><li>5 profiles</li><li>Quality up to 1080p</li>
+<li>Clips — up to 2 per video</li><li>No-watermark where available</li><li>Google Docs links</li></ul>
+<a class="planBtn" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20the%20CHK%20Basic%20Plan.%20Please%20give%20me%20price%20and%20activation%20detail." target="_blank" rel="noopener">Order on WhatsApp</a></div>
+<div class="planCard hot"><h3>💎 Premium</h3><div class="planPrice">Ask Admin</div><ul>
+<li>500 videos per day</li><li>25 profiles</li><li>Best quality</li>
+<li>Clips — up to 10 per video</li><li>Bulk Profiles + daily download</li><li>No-watermark where available</li></ul>
+<a class="planBtn" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20the%20CHK%20Premium%20Plan.%20Please%20give%20me%20price%20and%20activation%20detail." target="_blank" rel="noopener">Order on WhatsApp</a></div>
+<div class="planCard hot"><h3>♾️ Unlimited</h3><div class="planPrice">Ask Admin</div><ul>
+<li>Unlimited videos per day</li><li>Unlimited profiles</li><li>Best quality</li>
+<li>Unlimited clips</li><li>Bulk Profiles + daily download</li><li>Everything unlocked</li></ul>
+<a class="planBtn" href="https://wa.me/923704984676?text=Hello%21%20I%20want%20the%20CHK%20Unlimited%20Plan.%20Please%20give%20me%20price%20and%20activation%20detail." target="_blank" rel="noopener">Order on WhatsApp</a></div>
+</div>
+<p style="margin-top:14px">Plan order karne ke baad Admin aap ko activation detail dega. Jab tak paid plan activate na ho, is device par Free plan hi show hoga.</p>
+</div></section>
+
 <section class="page" id="p-settings"><div class="card"><h2>⚙️ Settings / About</h2>
 <div style="text-align:center"><img class="chklogo" src="" style="width:110px;height:110px;border-radius:50%;object-fit:cover">
 <h3>CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span> — Chaudhry Hammad Khalid</h3><p>Professional worldwide app for every device.</p></div>
@@ -317,6 +522,7 @@ header small{display:inline-block;animation:chkSlideIn .45s .19s ease-out both}
 • Choose quality/resolution, see file size in MB, download progress, speed and time left.<br>
 • Pause, resume or cancel a download.<br>
 • No-watermark downloading where the platform provides it.<br>
+• Google Docs login inside CHK — load links from your Doc and download them.<br>
 • Language option in Settings with search.<br>
 • Install App option for quick opening from your home screen.<br>
 • <b>No ads — ever.</b></p></div>
@@ -356,11 +562,15 @@ try{
 function userKey(name){return name+'_guest'}
 function userGet(name,d){return store.get(userKey(name),d)}
 function userSet(name,v){store.set(userKey(name),v)}
-const pages=[['home','🏠 Home'],['download','⬇️ Download'],['bulkprofiles','📦 Bulk Profiles'],['settings','⚙️ Settings'],['about','ℹ️ About']];
+const pages=[['home','🏠 Home'],['download','⬇️ Download'],['bulkprofiles','📦 Bulk Profiles'],['googledocs','📄 Google Docs'],['plans','💎 Plans'],['settings','⚙️ Settings'],['about','ℹ️ About']];
 function go(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));$('p-'+id).classList.add('on');scrollTo(0,0)}
 function toggleMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(!d)return;let open=!d.classList.contains('on');d.classList.toggle('on',open);if(o)o.classList.toggle('on',open);d.setAttribute('aria-hidden',open?'false':'true');if(b)b.setAttribute('aria-expanded',open?'true':'false')}
 function closeMenu(){let d=$('chkDrawer'),o=$('menuOverlay'),b=$('menuBtn');if(d){d.classList.remove('on');d.setAttribute('aria-hidden','true')}if(o)o.classList.remove('on');if(b)b.setAttribute('aria-expanded','false')}
 function menuGo(id){closeMenu();go(id)}
+function chkPlanInit(){try{let el=$('chkCurrentPlan');if(el)el.textContent=localStorage.getItem('chk_plan')||'Free'}catch(e){}}
+function chkChooseFree(){try{localStorage.setItem('chk_plan','Free')}catch(e){}chkPlanInit();alert('Free Plan is now active on this device.')}
+chkPlanInit();
+
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
 /* Device is auto-detected from screen size — the user is never asked.
    Layout updates live on resize / rotation. Other body classes (e.g.
@@ -382,7 +592,7 @@ function refreshApp(){
  try{
   let on=document.querySelector('.page.on');
   let draft={page:on?on.id.replace(/^p-/,''):'home',fields:{}};
-  ['dlUrl','bulk','dlType'].forEach(id=>{let el=$(id);if(el)draft.fields[id]=el.value});
+  ['dlUrl','bulk','dlType','gdUrl','gdLinks'].forEach(id=>{let el=$(id);if(el)draft.fields[id]=el.value});
   let wmEl=$('wm');if(wmEl)draft.wm=wmEl.checked;
   sessionStorage.setItem('chk_refresh_draft',JSON.stringify(draft));
  }catch(e){}
@@ -936,7 +1146,7 @@ async function bulkDl(){let lines=parseLinks($('bulk').value);
   await new Promise(r=>setTimeout(r,800))}
  out.insertAdjacentHTML('afterbegin','<p>✅ <b>Complete:</b> '+done+' of '+lines.length+' files were saved by CHK<span class="vtick" title="Verified" aria-label="Verified" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.7l2.5 2 3.2-.3 1.1 3 3 1.1-.3 3.2 2 2.5-2 2.5.3 3.2-3 1.1-1.1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1.1-3-3-1.1.3-3.2-2-2.5 2-2.5-.3-3.2 3-1.1 1.1-3 3.2.3z"/><path fill="#fff" d="M10.6 15.6l-3.1-3.1 1.4-1.4 1.7 1.7 4.5-4.5 1.4 1.4z"/></svg></span>.</p>')}
 function scheduleDl(){let t=prompt('Download time (HH:MM)');if(t){userSet('schedule',{t:t,u:$('dlUrl').value});$('dlOut').textContent='Scheduled at '+t+' — keep CHK open.'}}
-setInterval(()=>{let s=userGet('schedule',null);if(!s||!s.u)return;
+setInterval(()=>{if(window.__chkLocked)return;let s=userGet('schedule',null);if(!s||!s.u)return;
  let now=new Date(),hh=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
  if(hh===s.t){userSet('schedule',null);$('dlUrl').value=s.u;dlManage();doDownload()}},30000);
 
@@ -1180,6 +1390,7 @@ async function bpRunProfile(id,auto){
  bpRender();
 }
 function bpDailyCheck(){
+ if(window.__chkLocked)return;
  if(bpRunning)return;
  let list=bpProfiles();
  for(let p of list){
@@ -1211,6 +1422,156 @@ function bpAskFromBulk(lines){
  bpRunProfile(p.id);
  return true;
 }
+
+/* ===== Google Docs: login inside CHK + load Doc links for download =====
+   Login uses Google's own secure popup (Google Identity Services).
+   The password never reaches CHK. The access token stays only in this
+   tab's session storage and is used only to list/read the user's Docs.
+   Public "Anyone with the link" Docs also load via the CHK server. */
+let gdToken='',gdTokenExp=0,gdDocTitle='',gdServerClientId='';
+function gdStatus(t){let e=$('gdStatus');if(e)e.innerHTML=t}
+function gdOut(t){let e=$('gdOut');if(e)e.innerHTML=t}
+function gdClientId(){try{return (localStorage.getItem('chk_google_client_id')||'').trim()||gdServerClientId}catch(e){return gdServerClientId}}
+function gdSaveClientId(){let v=($('gdClientId').value||'').trim();
+ if(!v){gdOut('Client ID likhein pehle.');return}
+ try{localStorage.setItem('chk_google_client_id',v)}catch(e){}
+ gdOut('✅ Client ID save ho gaya. Ab <b>Login with Google</b> dabayein.');gdUpdateUI()}
+function gdUpdateUI(){
+ let logged=!!gdToken&&Date.now()<gdTokenExp;
+ if($('gdLoginBtn'))$('gdLoginBtn').style.display=logged?'none':'';
+ if($('gdRefreshBtn'))$('gdRefreshBtn').style.display=logged?'':'none';
+ if($('gdLogoutBtn'))$('gdLogoutBtn').style.display=logged?'':'none';
+ if(!logged&&!gdClientId())gdStatus('⚠️ Google login setup abhi baqi hai: neeche <b>Admin Setup</b> mein Google OAuth Client ID save karein. Tab tak “Anyone with the link” wala Doc link paste karke load kar sakte hain.');
+ else if(!logged)gdStatus('Google login ready hai — <b>Login with Google</b> dabayein, login CHK ke andar hi hoga.');
+}
+async function gdInit(){
+ try{let t=JSON.parse(sessionStorage.getItem('chk_gd_token')||'null');
+  if(t&&t.token&&Date.now()<t.exp){gdToken=t.token;gdTokenExp=t.exp}}catch(e){}
+ try{let r=await fetch('/api/google-config');if(r.ok){let j=await r.json();gdServerClientId=(j.clientId||'').trim()}}catch(e){}
+ try{let saved=(localStorage.getItem('chk_google_client_id')||'').trim();
+  if(saved&&$('gdClientId'))$('gdClientId').value=saved}catch(e){}
+ gdUpdateUI();
+ if(gdToken){gdStatus('✅ Google login hai. Aap ke Docs load ho rahe hain…');gdListDocs()}
+}
+function gdLoadGis(){return new Promise((res,rej)=>{
+ if(window.google&&google.accounts&&google.accounts.oauth2)return res();
+ let sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';
+ sc.onload=()=>res();sc.onerror=()=>rej(new Error('Google login load nahi hua — internet check karein.'));
+ document.head.appendChild(sc)})}
+async function gdLogin(){
+ let cid=gdClientId();
+ if(!cid){let d=$('gdSetup');if(d)d.open=true;
+  gdStatus('⚠️ Pehle neeche <b>Admin Setup</b> mein Google OAuth Client ID save karein — us ke baghair Google login nahi khulta. “Anyone with the link” wala Doc link paste karke abhi bhi load kar sakte hain.');
+  if($('gdClientId'))$('gdClientId').focus();return}
+ gdStatus('⏳ Google login window khul rahi hai…');
+ try{await gdLoadGis()}catch(e){gdStatus('⚠️ '+escDl(e.message));return}
+ let client=google.accounts.oauth2.initTokenClient({
+  client_id:cid,
+  scope:'openid profile https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/documents.readonly',
+  callback:async resp=>{
+   if(!resp||!resp.access_token){gdStatus('⚠️ Google login complete nahi hua. Dobara try karein.');return}
+   gdToken=resp.access_token;gdTokenExp=Date.now()+((resp.expires_in||3600)-60)*1000;
+   try{sessionStorage.setItem('chk_gd_token',JSON.stringify({token:gdToken,exp:gdTokenExp}))}catch(e){}
+   gdUpdateUI();
+   let who='';
+   try{let r=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+gdToken}});
+    if(r.ok){let u=await r.json();who=u.name||''}}catch(e){}
+   gdStatus('✅ Google login ho gaya'+(who?' — <b>'+escDl(who)+'</b>':'')+'. Aap ke Docs load ho rahe hain…');
+   gdListDocs()},
+  error_callback:err=>{gdStatus('⚠️ Google login band ho gaya ya allow nahi hua. Dobara <b>Login with Google</b> dabayein.')}
+ });
+ client.requestAccessToken({prompt:'select_account'});
+}
+function gdLogout(){
+ if(gdToken&&window.google&&google.accounts&&google.accounts.oauth2){
+  try{google.accounts.oauth2.revoke(gdToken,()=>{})}catch(e){}}
+ gdToken='';gdTokenExp=0;
+ try{sessionStorage.removeItem('chk_gd_token')}catch(e){}
+ if($('gdList'))$('gdList').innerHTML='';
+ gdUpdateUI();gdStatus('Google logout ho gaya. Dobara login ke liye <b>Login with Google</b> dabayein.')}
+async function gdApi(url){
+ let r=await fetch(url,{headers:{Authorization:'Bearer '+gdToken}});
+ if(r.status===401){gdToken='';gdTokenExp=0;
+  try{sessionStorage.removeItem('chk_gd_token')}catch(e){}gdUpdateUI();
+  throw new Error('Google login expire ho gaya — dobara Login with Google dabayein.')}
+ if(!r.ok)throw new Error('Google se Doc load nahi hua ('+r.status+').');
+ return r}
+async function gdListDocs(){
+ if(!gdToken){gdStatus('Pehle <b>Login with Google</b> dabayein.');return}
+ gdStatus('⏳ Aap ke Google Docs load ho rahe hain…');
+ try{
+  let q=encodeURIComponent("mimeType='application/vnd.google-apps.document' and trashed=false");
+  let fields=encodeURIComponent('files(id,name,modifiedTime)');
+  let r=await gdApi('https://www.googleapis.com/drive/v3/files?q='+q+'&fields='+fields+'&orderBy=modifiedTime%20desc&pageSize=100');
+  let j=await r.json(),files=j.files||[];
+  gdStatus('✅ Google login hai — <b>'+files.length+' Docs</b> milay. Jis Doc ke links chahiye, us ke <b>Load Links</b> par tap karein.');
+  $('gdList').innerHTML=files.length?files.map(f=>
+   '<div class="gdDoc"><b>📄 '+escDl(f.name||'Google Doc')+'</b>'+
+   '<button type="button" class="btn" onclick="gdLoadDocById(\''+f.id+'\',this.dataset.name)" data-name="'+escDl(f.name||'Google Doc')+'">Load Links</button></div>').join('')
+   :'<p>Koi Google Doc nahi mila is account mein.</p>';
+ }catch(e){gdStatus('⚠️ '+escDl(e.message||'Docs load nahi huay.'))}
+}
+function gdExtractLinks(text){
+ let found=String(text||'').match(/https?:\/\/[^\s<>"']+/g)||[],out=[],seen=new Set();
+ found.forEach(u=>{
+  u=u.replace(/[.,;!?]+$/,'');
+  while(u.endsWith(')')&&!u.includes('('))u=u.slice(0,-1);
+  while(u.endsWith(']')&&!u.includes('['))u=u.slice(0,-1);
+  if(!u||seen.has(u))return;
+  if(/docs\.google\.com\/document\//.test(u))return;
+  seen.add(u);out.push(u)});
+ return out}
+function gdShowLinks(links,title){
+ gdDocTitle=title||gdDocTitle||'Google Doc';
+ $('gdLinks').value=links.join('\n');
+ $('gdCount').textContent=links.length?'— '+links.length+' links':'';
+ gdOut(links.length?'✅ <b>'+escDl(gdDocTitle)+'</b> se <b>'+links.length+' links</b> mil gaye. Ab <b>Download These Links</b> ya <b>Send to Bulk Profile</b> dabayein.'
+  :'⚠️ Is Doc mein koi link nahi mila. Doc mein video links one per line likhay hon to dobara load karein.')}
+async function gdLoadDocById(id,name){
+ if(!gdToken){gdStatus('Pehle <b>Login with Google</b> dabayein.');return}
+ gdOut('⏳ Doc load ho raha hai: <b>'+escDl(name||'Google Doc')+'</b>…');
+ try{
+  let r=await gdApi('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'/export?mimeType=text%2Fplain');
+  let text=await r.text();
+  gdShowLinks(gdExtractLinks(text),name);
+ }catch(e){gdOut('⚠️ '+escDl(e.message||'Doc load nahi hua.'))}
+}
+function gdDocIdFromUrl(u){let m=String(u||'').match(/\/document\/d\/([A-Za-z0-9_-]+)/);return m?m[1]:''}
+async function gdLoadPasted(){
+ let u=($('gdUrl').value||'').trim();
+ if(!u){gdOut('Google Doc ka link paste karein pehle.');return}
+ let id=gdDocIdFromUrl(u);
+ if(id&&gdToken){gdLoadDocById(id,'Google Doc');return}
+ gdOut('⏳ Doc link load ho raha hai…');
+ try{
+  let r=await fetch('/api/gdoc?url='+encodeURIComponent(u));
+  let j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.ok)throw new Error(j.error||'Doc load nahi hua.');
+  gdShowLinks(j.links||[],j.title||'Google Doc');
+ }catch(e){gdOut('⚠️ '+escDl(e.message||'Doc load nahi hua.')+
+  (gdToken?'':'<br>Private Doc hai to upar <b>Login with Google</b> karke phir load karein.'))}
+}
+function gdCurrentLinks(){return gdExtractLinks($('gdLinks').value)}
+function gdSendBatch(downloadNow){
+ let links=gdCurrentLinks();
+ if(!links.length){gdOut('Pehle Doc load karein — links khali hain.');return}
+ $('bulk').value=links.join('\n');dlManage();go('download');vpTab('bulk');
+ $('bulkOut').innerHTML='📄 Google Doc se <b>'+links.length+' links</b> aa gaye hain.';
+ if(downloadNow)askResolution('bulk')}
+function gdSendProfile(){
+ let links=gdCurrentLinks();
+ if(!links.length){gdOut('Pehle Doc load karein — links khali hain.');return}
+ let name=(typeof bpCleanName==='function'?bpCleanName(gdDocTitle||'Google Doc'):'Google Doc')||'Google Doc';
+ $('bpName').value=name;$('bpLinks').value=links.join('\n');
+ go('bulkprofiles');
+ $('bpOut').innerHTML='📄 Google Doc <b>'+escDl(name)+'</b> ke <b>'+links.length+' links</b> Bulk Profile mein aa gaye. Daily videos set karke <b>Save Profile</b> dabayein.'}
+async function gdCopy(){
+ let links=gdCurrentLinks();
+ if(!links.length){gdOut('Copy karne ke liye links khali hain.');return}
+ try{await navigator.clipboard.writeText(links.join('\n'));gdOut('✅ '+links.length+' links copy ho gaye.')}
+ catch(e){$('gdLinks').select();gdOut('Links select ho gaye hain — tap and hold karke Copy karein.')}}
+setTimeout(gdInit,300);
+
 bpRender();bpRestoreFolder();
 setTimeout(bpDailyCheck,2500);
 setInterval(bpDailyCheck,60000);
@@ -1227,6 +1588,7 @@ try{Object.keys(localStorage).filter(k=>k==='chk_lang'||k.indexOf('chk_i18n_')==
    Never interrupts a running download; waits and retries. */
 let __chkBuild=null,__chkUpdating=false;
 async function chkAutoUpdate(){
+ if(window.__chkLocked)return;
  if(__chkUpdating||location.protocol==='file:')return;
  try{
   let r=await fetch('/api/version',{cache:'no-store'});

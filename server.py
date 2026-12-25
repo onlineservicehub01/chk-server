@@ -19,6 +19,7 @@ from urllib.parse import urlparse, parse_qs, quote
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PORT", "8080"))
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "")  # set in Render env, never in code/repo
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")  # OAuth web client ID (not a secret)
 
 try:
     import yt_dlp
@@ -241,6 +242,51 @@ def ffmpeg_location():
 
 
 
+
+def google_doc_links(url):
+    """Load links from a public ("Anyone with the link") Google Doc.
+    Private Docs are read in the browser after Google login inside CHK;
+    the server never sees the user's Google password or token."""
+    m = re.search(r"docs\.google\.com/document/d/([A-Za-z0-9_-]+)", url or "")
+    if not m:
+        return None, "Ye Google Doc ka link nahi hai."
+    doc_id = m.group(1)
+    export = f"https://docs.google.com/document/d/{doc_id}/export?format=txt"
+    if not valid_url(export):
+        return None, "Doc load nahi hua."
+    req = urllib.request.Request(export, headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        with safe_urlopen(req, timeout=25) as r:
+            ctype = (r.headers.get("Content-Type") or "").lower()
+            raw = r.read(5 * 1024 * 1024 + 1)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 404):
+            return None, ("Ye Doc private hai. CHK ke andar Google login karke "
+                          "Doc select karein, ya Doc ko Anyone with the link karein.")
+        return None, "Doc load nahi hua, dobara try karein."
+    except Exception:
+        return None, "Doc load nahi hua, dobara try karein."
+    if len(raw) > 5 * 1024 * 1024:
+        return None, "Doc bohat bara hai."
+    text = raw.decode("utf-8", "ignore")
+    if "text/html" in ctype or text.lstrip().lower().startswith(("<!doctype", "<html")):
+        return None, ("Ye Doc private hai. CHK ke andar Google login karke "
+                      "Doc select karein, ya Doc ko Anyone with the link karein.")
+    links, seen = [], set()
+    for u in re.findall(r"https?://[^\s<>\"']+", text):
+        u = u.rstrip(".,;!?")
+        while u.endswith(")") and "(" not in u:
+            u = u[:-1]
+        while u.endswith("]") and "[" not in u:
+            u = u[:-1]
+        if not u or u in seen or "docs.google.com/document/" in u:
+            continue
+        seen.add(u); links.append(u)
+        if len(links) >= 10000:
+            break
+    return links, ""
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "CHK"
@@ -317,11 +363,11 @@ class H(BaseHTTPRequestHandler):
         self.send_response(200); self.cors()
         self.send_header("Content-Security-Policy",
             "default-src 'self'; script-src 'self' 'unsafe-inline' "
-            "https://translate.googleapis.com https://translate.google.com; "
+            "https://translate.googleapis.com https://translate.google.com https://accounts.google.com; "
             "style-src 'self' 'unsafe-inline' https://www.gstatic.com; "
             "img-src 'self' data: blob: https:; media-src 'self' blob: https:; "
             "connect-src 'self' https:; font-src 'self' data: https://fonts.gstatic.com; "
-            "frame-src https://translate.google.com; object-src 'none'; "
+            "frame-src https://translate.google.com https://accounts.google.com; object-src 'none'; "
             "base-uri 'self'; form-action 'self' https://wa.me; frame-ancestors 'none'")
         self.send_header("Content-Type", "text/html; charset=utf-8")
         if use_gz:
@@ -570,6 +616,16 @@ class H(BaseHTTPRequestHandler):
             if p.path == "/api/health":
                 self.send_json({"ok": True, "app": "CHK Server FAST",
                                 "engine": "yt-dlp", "version": "5.1"}); return
+            if p.path == "/api/google-config":
+                self.send_json({"ok": True, "clientId": GOOGLE_CLIENT_ID,
+                                "docsLogin": bool(GOOGLE_CLIENT_ID)}); return
+            if p.path == "/api/gdoc":
+                url = (qs.get("url") or [""])[0]
+                links, err = google_doc_links(url)
+                if links is None:
+                    self.send_json({"ok": False, "error": err}, 400); return
+                self.send_json({"ok": True, "title": "Google Doc",
+                                "count": len(links), "links": links}); return
             if p.path == "/api/info":
                 url = (qs.get("url") or [""])[0]
                 if not valid_url(url):
