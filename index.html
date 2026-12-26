@@ -2044,6 +2044,18 @@ PAGE_RENDER.clips=function(main){
 
  '<p class="muted" style="line-height:1.7">ℹ '+esc(t("autoDailyNote"))+'</p>'+
  '<p class="muted">ℹ '+esc(t("folderNote2"))+'</p></div>';
+};
+PAGE_RENDER.bulk=function(main){
+ main.innerHTML=pageHead("bulkTitle","bulkSub")+
+ '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><input type="text" id="bk-search" placeholder="Search" style="flex:1;min-width:160px">'+
+ '<button class="btn-blue" id="bk-refresh">'+esc(t("refreshList"))+'</button><button class="btn-ghost" id="bk-sort">'+esc(t("sortAZ"))+'</button>'+
+ '<button class="btn-ghost" id="bk-sel-dl">'+esc(t("selectAllDl"))+'</button><button class="btn-ghost" id="bk-desel-dl">'+esc(t("deselectAllDl"))+'</button>'+
+ '<button class="btn-ghost" id="bk-sel-clips">'+esc(t("selectAllClips"))+'</button><button class="btn-ghost" id="bk-desel-clips">'+esc(t("deselectAllClips"))+'</button></div>'+
+ '<div id="bk-list"></div>'+
+ '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn-green big-btn" id="bk-download-all">⬇ '+esc(t("downloadToday"))+'</button>'+
+ '<button class="btn-blue" id="bk-add">+ '+esc(t("newBulk"))+'</button><button class="btn-ghost" id="bk-save">'+esc(t("save"))+'</button>'+
+ '<button class="btn-orange" id="bk-delete-selected">'+esc(t("remove"))+'</button><button class="btn-ghost" id="bk-folder">'+esc(t("chooseFolder"))+'</button></div>'+
+ '<p class="muted" style="line-height:1.7">ℹ '+esc(t("bulkNote"))+'</p>';
  const renderList=()=>{const q=val("bk-search").toLowerCase();
   const rows=bulkProfiles.map((p,i)=>({p,i})).filter(x=>!q||x.p.name.toLowerCase().includes(q));
   $("#bk-list").innerHTML=rows.length?'<div class="table-wrap"><table><tr><th><input type="checkbox" id="bk-all"></th><th>'+esc(t("profile"))+'</th><th>'+esc(t("downloadCol"))+'</th><th>'+esc(t("clips"))+'</th><th>'+esc(t("customSkip"))+'</th><th>'+esc(t("videoCount"))+'</th><th>'+esc(t("clipCount"))+'</th><th>'+esc(t("daily"))+'</th><th>'+esc(t("progress"))+'</th><th></th></tr>'+
@@ -2110,7 +2122,7 @@ PAGE_RENDER.clips=function(main){
  $("#bk-desel-dl").onclick=()=>{bulkProfiles.forEach(p=>p.download=false);saveLocal();renderList()};
  $("#bk-sel-clips").onclick=()=>{bulkProfiles.forEach(p=>{p.clips=true;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=true});saveLocal();renderList()};
  $("#bk-desel-clips").onclick=()=>{bulkProfiles.forEach(p=>{p.clips=false;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=false});saveLocal();renderList()};
- $("#bk-apply").onclick=()=>{const n=Math.max(1,Number(val("bk-apply-count"))||2);const sel=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);const targets=sel.length?sel:bulkProfiles.map((_,i)=>i);targets.forEach(i=>{const p=bulkProfiles[i];p.clips=true;p.clipCount=n;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=true;overrides[p.name].clipCount=n});S.clips.enabled=true;S.clips.mode="parts";S.clips.perVideo=n;saveSettings();saveLocal();renderList();toast(t("savedOk"))};
+ const bkApply=$("#bk-apply");if(bkApply)bkApply.onclick=()=>{const n=Math.max(1,Number(val("bk-apply-count"))||2);const sel=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);const targets=sel.length?sel:bulkProfiles.map((_,i)=>i);targets.forEach(i=>{const p=bulkProfiles[i];p.clips=true;p.clipCount=n;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=true;overrides[p.name].clipCount=n});S.clips.enabled=true;S.clips.mode="parts";S.clips.perVideo=n;saveSettings();saveLocal();renderList();toast(t("savedOk"))};
  $("#bk-add").onclick=()=>editBulk(null,renderList);
  $("#bk-download-all").onclick=()=>{bulkProfiles.filter(p=>p.download!==false)
    .forEach(p=>downloadBulkToday(p,S.quality));showPage("run")};
