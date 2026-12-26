@@ -1671,7 +1671,7 @@ function parseGoogleDocId(url){
 function localDateKey(d){
  const x=d instanceof Date?d:new Date();
  return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")}
-function profileDailyCap(p){const n=Math.floor(Number(p&&p.daily));return Number.isFinite(n)&&n>=1?n:5}
+function profileDailyCap(p){const v=Math.floor(Number(p&&p.videoCount));if(Number.isFinite(v)&&v>=1)return v;const n=Math.floor(Number(p&&p.daily));return Number.isFinite(n)&&n>=1?n:3}
 function normalizeProfileDay(p,now){
  const today=localDateKey(now);
  if(p.todayDate!==today){p.todayDate=today;p.todayCount=0;
