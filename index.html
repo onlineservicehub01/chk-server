@@ -443,7 +443,7 @@ async function api(path,opts={}){const headers={"Content-Type":"application/json
    NEVER clear the saved session or send the user back to Gmail login. */
 const SESSION_DEAD_CODES=["revoked","not_added","expired","other_device","access_changed","invalid_token","no_session"];
 function sessionIsDead(e){return !!(e&&SESSION_DEAD_CODES.includes(e.code))}
-function clearSessionToLogin(msg){session=null;store.set("chk_new_session",null);showLogin(msg)}
+function clearSessionToLogin(msg){appUnlocked=false;session=null;store.set("chk_new_session",null);showLogin(msg)}
 function gateShell(inner){$("#app").style.display="none";$("#gate").style.display="flex";
  $("#gate").innerHTML='<div class="gate-card"><div class="gate-logos"><img class="chk" src="/chk-logo.png" alt="CHK"><img class="osh" src="/osh-logo.png" alt="Online Service Hub"></div><h1>'+CHK_NAME+'</h1><div class="gate-sub">'+esc(t("fastDownloader"))+'<br>CHK by Online Service Hub • Hammad Chaudhry</div><div class="gate-error" id="gate-error"></div>'+inner+'</div>'}
 function gateError(msg){const e=$("#gate-error");if(e){e.textContent=msg;e.style.display="block"}}
@@ -493,7 +493,7 @@ function showLock(msg){
  $("#btn-unlock").onclick=go;$("#lock-pw").onkeydown=e=>{if(e.key==="Enter")go()};
  $("#btn-lock-logout").onclick=doLogout;setTimeout(()=>$("#lock-pw")&&$("#lock-pw").focus(),80);
 }
-async function doLogout(){try{await api("/api/auth/logout",{method:"POST",body:"{}"})}catch(e){}
+async function doLogout(){appUnlocked=false;try{await api("/api/auth/logout",{method:"POST",body:"{}"})}catch(e){}
  session=null;store.set("chk_new_session",null);showLogin()}
 async function boot(){
  applyLangAttrs();registerSW();captureInstall();startVersionWatch();pingNetwork();
@@ -647,7 +647,7 @@ setInterval(()=>{
  const b=planBreakdown(planRemainingSeconds(ps)||0);
  $$("[data-count]").forEach(el=>{el.textContent=b[el.dataset.count]});
 },1000);
-function enterApp(){
+function enterApp(){appUnlocked=true;
  $("#gate").style.display="none";$("#app").style.display="block";
  $("#brand-sub").textContent=t("brandSub");
  $("#lic-status").textContent="✔ "+t("license")+": "+t("approved")+" — "+(isAdmin()?t("admin"):t("member"));
@@ -702,9 +702,15 @@ async function installApp(){
  modal('<h3>'+esc(t("installApp"))+'</h3><p style="line-height:1.7;margin-bottom:14px">'+esc(t("installNote"))+'<br><br>Android / Chrome: ⋮ Menu → '+esc(t("installApp"))+' / Add to Home Screen<br>iPhone / Safari: Share ⬆ → Add to Home Screen<br>PC / Chrome: address bar install icon ⊕ → Install</p><button class="btn-gold" onclick="closeModal()">OK</button>');
 }
 let swReg=null,updatePending=false,updateReloading=false,updateRetryTimer=null;
+let appUnlocked=false; /* true only while user is inside the app */
 function downloadsBusy(){try{return dlQueue.some(i=>["downloading","waiting","saving","save-failed"].includes(i.status))}catch(e){return false}}
 function maybeSilentUpdate(){
  if(!updatePending||updateReloading)return;
+ /* Password is asked ONLY when the app is opened/reopened. While the
+    user is inside the app, a silent update must never reload the page
+    (reload would show the password lock again). The update applies
+    by itself on the next natural open. */
+ if(appUnlocked)return;
  if(downloadsBusy())return;
  const last=Number(sessionStorage.getItem("chk_silent_reload_at")||0);
  const wait=30000-(Date.now()-last);
@@ -774,16 +780,16 @@ function buildDownloadBody(item){
  if((ov.outputFormat||S.outputFormat)==="custom"&&body.kind==="video")
    body.clip={start:0,duration:Number(ov.customSeconds||S.customSeconds)||60};
  if(item.clip)body.clip=item.clip;
+ const cleanClip=!!(item.clip&&item.clip.no_watermark);
+ if(cleanClip)body.output_format="mp4";
  if(item.resumeOffset)body.resume_from=item.resumeOffset;
- if(!original){
+ if(!original&&!cleanClip){
    body.fx={brightness:S.effects.brightness,contrast:S.effects.contrast,saturation:S.effects.saturation,
      flip_h:S.effects.flipH,flip_v:S.effects.flipV,rotate:S.effects.rotate,crop:S.effects.crop};
    const brandOn=ov.brand!=null?ov.brand:S.brand.enabled;
    if(brandOn){const text=S.brand.customText||(S.brand.useProfileName?(item.profileName||"CHK"):"CHK");
      body.brand={enabled:true,text,position:S.brand.position,opacity:S.brand.opacity,logo_scale:S.brand.logoScale};
      if(S.brand.logoData)body.logo_data=S.brand.logoData}
-   const wm=S.clips.watermark;
-   if(item.clip&&wm.enabled&&wm.text)body.brand={enabled:true,text:wm.text,position:wm.position,opacity:wm.opacity,size:wm.size};
    const capOn=ov.captions!=null?ov.captions:S.captions.enabled;
    if(capOn&&body.kind==="video")body.captions={burn:true,source:ov.captionSource||S.captions.source||"platform",
      font:S.captions.font,text_color:S.captions.textColor,
@@ -1157,6 +1163,19 @@ function updateRunStatus(){const el=$("#run-status");if(!el)return;
   " &nbsp;|&nbsp; ✔ "+t("tasksToday")+": "+usage.monthCount;
  const ready=$("#run-ready");if(ready)ready.textContent=act.length?t("downloading")+"…":t("ready");
  const last=$("#run-last");if(last)last.textContent=t("lastRun")+": "+(lastRunAt?fmtDT(lastRunAt):t("noRunYet"))}
+function clipPlan(duration,mode,value){
+ /* Exact part plan. mode "parts": duration/value each, ALL equal.
+    mode "seconds": value-second parts, last part is the remainder. */
+ duration=Number(duration)||0;value=Number(value)||0;
+ if(duration<=0||value<=0)return[];
+ let count,seg;
+ if(mode==="seconds"){seg=value;count=Math.ceil(duration/seg)}
+ else{count=Math.max(1,Math.round(value));seg=duration/count}
+ const parts=[];
+ for(let i=0;i<count;i++){const start=i*seg;
+  if(start>=duration)break;
+  parts.push({start,duration:Math.min(seg,duration-start)})}
+ return parts}
 async function downloadWithClips(url,kind,quality,profileName,meta={}){
  if(profileName&&!await ensureFolderChoice())return [];
  const ov=profileName?overrides[profileName]||{}:{};
@@ -1164,16 +1183,19 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
  if(!clipsOn){const items=[{url,kind,quality,profileName,...meta}];enqueue(items);return items}
  let duration=meta.duration;
  if(!duration){try{const info=await api("/api/info?url="+encodeURIComponent(url));
-   duration=info.duration;meta={title:info.title,author:info.author,description:info.description,thumbnail:info.thumbnail}}catch(e){toast(e.message);return}}
- const count=Math.max(1,Number(ov.clipCount||S.clips.perVideo)||1);
- const fixed=S.clips.mode==="fixed"?Number(S.clips.fixedSeconds)||60:0;
- const segLen=fixed||(duration?Math.ceil(duration/count):60);
+   duration=info.duration;meta={...meta,title:info.title,author:info.author,description:info.description,thumbnail:info.thumbnail}}catch(e){toast(e.message);return[]}}
+ if(!duration){toast(t("clipsProbeFail"));return[]}
+ const mode=S.clips.mode==="fixed"?"seconds":"parts";
+ const value=mode==="seconds"?(Number(S.clips.fixedSeconds)||60)
+   :Math.max(1,Number(ov.clipCount||S.clips.perVideo)||1);
+ const plan=clipPlan(duration,mode,value);
  const items=[];
  if(!S.clips.deleteOriginal)items.push({url,kind,quality,profileName,...meta});
- for(let i=0;i<count;i++){const start=i*segLen;if(duration&&start>=duration)break;
-   items.push({url,kind,quality,profileName,...meta,
-     title:(meta.title||"CHK")+" — "+t("clip")+" "+(i+1),
-     clip:{start,duration:segLen,ratio:S.clips.ratio==="original"?"":S.clips.ratio}})}
+ plan.forEach((seg,i)=>{
+   items.push({url,kind,quality,profileName,...meta,seq:i+1,
+     title:(meta.title||"CHK")+" — "+t("partWord")+" "+String(i+1).padStart(2,"0"),
+     clip:{start:seg.start,duration:seg.duration,no_watermark:true,
+       ratio:S.clips.ratio==="original"?"":S.clips.ratio}})});
  enqueue(items);
  return items;
 }
@@ -1556,33 +1578,94 @@ PAGE_RENDER.brand=function(main){
      position:val("b-pos"),opacity:Number(val("b-opacity")),logoScale:Number(val("b-scale")),logoData:logo};
    saveSettings();toast(t("savedOk"))};
 };
+let clipsProbe=[];
 PAGE_RENDER.clips=function(main){
- const c=S.clips,w=c.watermark;
+ const c=S.clips;
+ const mode=c.mode==="fixed"?"seconds":"parts";
  main.innerHTML=pageHead("clipsTitle","clipsSub")+
- '<div class="panel"><h3>'+esc(t("general"))+'</h3>'+
+ '<div class="panel"><h3>✂ '+esc(t("clips"))+'</h3>'+
+ field(t("clipsLinks"),'<textarea id="cl-links" rows="6" style="width:100%" placeholder="https://…"></textarea>')+
+ field(t("clipsFolder"),txt("cl-folder","Clips"))+
+ '<div class="row" style="gap:10px;flex-wrap:wrap;margin:10px 0">'+
+ '<button class="btn-blue big-btn" id="cl-mode-parts">'+esc(t("clipsModeParts"))+'</button>'+
+ '<button class="btn-blue big-btn" id="cl-mode-seconds">'+esc(t("clipsModeSeconds"))+'</button></div>'+
+ '<div id="cl-parts-wrap">'+field(t("partsCount"),num("cl-parts",c.perVideo,1,1000))+'</div>'+
+ '<div id="cl-seconds-wrap">'+field(t("secondsPerPart"),num("cl-seconds",c.fixedSeconds,1,86400))+'</div>'+
+ '<p style="color:#4ade80;font-weight:700">'+esc(t("clipsNoWm"))+'</p>'+
+ '<div class="row" style="gap:10px;flex-wrap:wrap">'+
+ '<button class="btn-green big-btn" id="cl-check">🔍 '+esc(t("checkParts"))+'</button>'+
+ '<button class="btn-pale big-btn" id="cl-download" disabled>⬇ '+esc(t("downloadAllClips"))+'</button></div>'+
+ '<div id="cl-plan" style="margin-top:14px"></div></div>'+
+ '<div id="dl-queue"></div>'+
+ '<div class="panel"><h3>'+esc(t("clipSettings"))+'</h3>'+
  checkRow("cl-enabled",t("clipsEnabled"),c.enabled)+
- field(t("clipsPerVideo"),num("cl-per",c.perVideo,1,50))+
- field(t("clipMode"),sel("cl-mode",[["fixed",t("fixedSecondsMode")],["equal",t("equalParts")]],c.mode))+
- field(t("fixedDuration"),num("cl-fixed",c.fixedSeconds,1,3600))+
  field(t("outputRatio"),sel("cl-ratio",[["original",t("originalRatio")],["9:16","9:16"],["16:9","16:9"],["1:1","1:1"],["4:5","4:5"]],c.ratio))+
- checkRow("cl-delete",t("deleteOriginal"),c.deleteOriginal)+'</div>'+
- '<div class="panel"><h3>💧 '+esc(t("watermark"))+'</h3>'+
- checkRow("cl-wm-on",t("enableWatermark"),w.enabled)+
- field(t("watermarkText"),txt("cl-wm-text",w.text))+
- field(t("position"),sel("cl-wm-pos",[["bottom-right",t("bottomRight")],["bottom-left",t("bottomLeft")],["top-right",t("topRight")],["top-left",t("topLeft")],["bottom-center",t("bottomCenter")]],w.position))+
- '<div class="row"><label>'+esc(t("opacity"))+'</label><input type="range" id="cl-wm-opacity" min="0.1" max="1" step="0.05" value="'+w.opacity+'"><span id="cl-wm-opacity-v">'+w.opacity+'</span>'+
- '<label>'+esc(t("size"))+'</label><input type="range" id="cl-wm-size" min="14" max="80" step="1" value="'+w.size+'"><span id="cl-wm-size-v">'+w.size+'</span></div></div>'+
- '<div class="panel"><h3>'+esc(t("rotate"))+'</h3><div class="row" style="gap:26px"><label>'+esc(t("rotation"))+':</label>'+
- [0,90,180,270].map(r=>'<label class="check" style="margin:0"><input type="radio" name="cl-rot" value="'+r+'"'+(S.effects.rotate===r?" checked":"")+'>'+(r===0?t("noneOpt"):r+"°")+'</label>').join("")+'</div></div>'+
- '<button class="btn-pale big-btn" id="cl-save">💾 '+esc(t("saveSettings"))+'</button></div>';
- $("#cl-wm-opacity").oninput=e=>$("#cl-wm-opacity-v").textContent=e.target.value;
- $("#cl-wm-size").oninput=e=>$("#cl-wm-size-v").textContent=e.target.value;
- $("#cl-save").onclick=()=>{S.clips={enabled:chk("cl-enabled"),perVideo:Number(val("cl-per"))||2,
-   mode:val("cl-mode"),fixedSeconds:Number(val("cl-fixed"))||60,ratio:val("cl-ratio"),
-   deleteOriginal:chk("cl-delete"),
-   watermark:{enabled:chk("cl-wm-on"),text:val("cl-wm-text"),position:val("cl-wm-pos"),
-     opacity:Number(val("cl-wm-opacity")),size:Number(val("cl-wm-size"))}};
-   S.effects.rotate=Number(document.querySelector("[name=cl-rot]:checked").value);
+ checkRow("cl-delete",t("deleteOriginal"),c.deleteOriginal)+
+ '<button class="btn-pale big-btn" id="cl-save">💾 '+esc(t("saveSettings"))+'</button></div></div>';
+ let curMode=mode;clipsProbe=[];
+ const fmtSec=v=>{v=Math.round(Number(v)*100)/100;
+   return (Number.isInteger(v)?String(v):v.toFixed(2))+" "+t("secondsWord")};
+ const paintMode=()=>{
+   $("#cl-parts-wrap").style.display=curMode==="parts"?"":"none";
+   $("#cl-seconds-wrap").style.display=curMode==="seconds"?"":"none";
+   $("#cl-mode-parts").style.outline=curMode==="parts"?"3px solid #facc15":"";
+   $("#cl-mode-seconds").style.outline=curMode==="seconds"?"3px solid #facc15":""};
+ const invalidate=()=>{clipsProbe=[];$("#cl-plan").innerHTML="";
+   $("#cl-download").disabled=true};
+ paintMode();renderQueue();
+ $("#cl-mode-parts").onclick=()=>{curMode="parts";paintMode();invalidate()};
+ $("#cl-mode-seconds").onclick=()=>{curMode="seconds";paintMode();invalidate()};
+ ["cl-links","cl-parts","cl-seconds"].forEach(id=>
+   $("#"+id).addEventListener("input",invalidate));
+ $("#cl-check").onclick=async()=>{
+   const links=val("cl-links").split(/\s+/).map(x=>x.trim()).filter(Boolean);
+   if(!links.length){toast(t("clipsNeedLink"));return}
+   const value=curMode==="seconds"?Number(val("cl-seconds")):Number(val("cl-parts"));
+   if(!value||value<1){toast(t("clipsNeedLink"));return}
+   $("#cl-plan").innerHTML='<p class="muted">'+esc(t("clipsChecking"))+'</p>';
+   $("#cl-download").disabled=true;
+   clipsProbe=await Promise.all(links.map(async url=>{
+     try{const info=await api("/api/info?url="+encodeURIComponent(url));
+       const plan=clipPlan(info.duration,curMode,value);
+       return{url,info,plan,error:plan.length?"":t("clipsProbeFail")}}
+     catch(e){return{url,info:null,plan:[],error:e.message||t("clipsProbeFail")}}}));
+   const ok=clipsProbe.filter(x=>x.plan.length);
+   $("#cl-plan").innerHTML='<h3>'+esc(t("clipsPreview"))+'</h3>'+
+    clipsProbe.map(x=>{
+      if(!x.plan.length)return '<div class="panel" style="margin-bottom:8px"><b>'+esc(x.url)+'</b><div style="color:#fca5a5">'+esc(x.error)+'</div></div>';
+      const each=x.plan[0].duration,last=x.plan[x.plan.length-1].duration;
+      const equal=x.plan.every(pg=>Math.abs(pg.duration-each)<0.001);
+      return '<div class="panel" style="margin-bottom:8px"><b>'+esc(x.info.title||x.url)+'</b>'+
+       '<div class="muted">'+esc(t("videoDuration"))+': '+fmtSec(x.info.duration)+
+       ' • '+esc(t("totalParts"))+': <b>'+x.plan.length+'</b>'+
+       ' • '+esc(t("eachPart"))+': <b>'+fmtSec(each)+'</b>'+
+       (equal?'':' • '+esc(t("lastPart"))+': <b>'+fmtSec(last)+'</b>')+'</div>'+
+       (equal&&curMode==="parts"?'<div style="color:#4ade80;font-weight:700">'+esc(t("clipsAllEqual"))+'</div>':"")+
+       '<div class="muted">'+x.plan.map((pg,i)=>esc(t("partWord"))+" "+String(i+1).padStart(2,"0")+" ("+fmtSec(pg.duration)+")").join(" • ")+'</div></div>'}).join("")+
+    (ok.length?'<p style="color:#4ade80;font-weight:700">'+esc(t("clipsReady"))+'</p>':"");
+   $("#cl-download").disabled=!ok.length};
+ $("#cl-download").onclick=async()=>{
+   const ok=clipsProbe.filter(x=>x.plan.length);
+   if(!ok.length)return;
+   const folder=val("cl-folder").trim();
+   if(folder&&!await ensureFolderChoice())return;
+   const total=ok.reduce((n,x)=>n+x.plan.length,0);
+   if(!folder&&!await ensureMultiDownloadNotice(total))return;
+   const items=[];
+   ok.forEach(x=>{x.plan.forEach((seg,i)=>{
+     items.push({url:x.url,kind:"video",quality:S.quality,
+       profileName:folder,title:(x.info.title||"CHK")+" — "+t("partWord")+" "+String(i+1).padStart(2,"0"),
+       author:x.info.author,thumbnail:x.info.thumbnail,seq:i+1,
+       profileLinks:ok.map(y=>y.url),
+       clip:{start:seg.start,duration:seg.duration,no_watermark:true,
+         ratio:S.clips.ratio==="original"?"":S.clips.ratio}})})});
+   enqueue(items);renderQueue();
+   $("#dl-queue").scrollIntoView({behavior:"smooth"})};
+ $("#cl-save").onclick=()=>{S.clips={...S.clips,enabled:chk("cl-enabled"),
+   perVideo:Math.max(1,Number(val("cl-parts"))||2),
+   mode:curMode==="seconds"?"fixed":"equal",
+   fixedSeconds:Math.max(1,Number(val("cl-seconds"))||60),
+   ratio:val("cl-ratio"),deleteOriginal:chk("cl-delete")};
    saveSettings();toast(t("savedOk"))};
 };
 PAGE_RENDER.original=function(main){
@@ -2090,6 +2173,10 @@ PAGE_RENDER.about=function(main){
 Object.assign(I18N.en,{autoNote:"Automatic runs happen only while CHK stays open on this device.",autoTime:"Auto-run time",autoWhileOpen:"Automatic run while CHK is open",browserMode:"CHK is open in the browser. Install it for one-tap opening.",clipSettings:"Clip Settings",confirmDelete:"Are you sure you want to delete this?",copyReport:"Copy Error Report",currentErrors:"Current Run Errors",daily:"Daily",deleteSelected:"Delete Selected",downloadAllToday:"Download All (Today)",downloadCol:"Download?",edit:"Edit",editProfile:"Edit Profile",error:"Error",failedCount:"Failed",folderNote2:"On Chrome/Edge PC you can choose a folder; on phones files save to Downloads with the profile name first.",installedMode:"CHK is running as an installed app.",languageNote:"Choose your language. The complete app changes instantly and your choice is saved on this device.",lastRunErrors:"Last Run Errors",linksOnePerLine:"Links (one per line, unlimited)",localFallback:"local fallback (connect DATABASE_URL for permanent storage)",mobileSteps:"1. Open your CHK link in the phone browser. 2. Tap Install App or Add to Home Screen. 3. Log in with your added Gmail and password. 4. Download and control everything from your phone.",monthDownloads:"This Month",noAds:"No ads — ever.",openWebsite:"Open Website",permanentStorage:"Permanent storage",privacy:"Privacy",privacyNote:"Download history and saved profiles stay on your device. Login records (time, account, device type) are kept on the server for the Admin. Passwords are never recorded.",progress:"Progress",reset:"Reset",save:"Save",saveAll:"Save All",saveThumbnail:"Save thumbnail with video",scrollSpeed:"Scroll speed",searchProfile:"Search profile…",smoothScroll:"Smooth scrolling",successRate:"Success Rate",todayDownloads:"Downloads (This Month)",totalDownloads:"Lifetime Downloaded",websiteLink:"Your CHK Link",usageSub:"Downloads recorded on this device.",remainingDays:"days left",askAdmin:"Ask Admin",orderPlan:"Order on WhatsApp",refreshState:"Refresh",totalLogins:"Total Logins",googleDocsList:"Your Google Docs",loadDoc:"Load Links",docLinks:"Links in this Doc",sendBatch:"Send to Batch",sendProfile:"Send to Bulk Profile",copyLinks2:"Copy Links",pasteDoc:"Paste a public Google Doc or Sheet link",loadPublic:"Load Public Link",autoDetect:"Auto-Detect Profile Docs",disconnectGoogle:"Disconnect Google",connectedAs:"Google connected",quickDays:"Quick duration",dataSaver:"Data Saver (low internet: up to 480p, less data, faster on slow connections)"});
 Object.assign(I18N.ur,{autoNote:"خودکار رن صرف اس وقت ہوتا ہے جب CHK اس ڈیوائس پر کھلا رہے۔",autoTime:"خودکار رن کا وقت",autoWhileOpen:"CHK کھلا ہو تو خودکار رن",browserMode:"CHK براؤزر میں کھلا ہے۔ ایک ٹیپ سے کھولنے کے لیے انسٹال کریں۔",clipSettings:"کلپ سیٹنگز",confirmDelete:"کیا آپ واقعی یہ حذف کرنا چاہتے ہیں؟",copyReport:"خرابی رپورٹ کاپی کریں",currentErrors:"موجودہ رن کی خرابیاں",daily:"روزانہ",deleteSelected:"منتخب حذف کریں",downloadAllToday:"سب ڈاؤن لوڈ کریں (آج)",downloadCol:"ڈاؤن لوڈ؟",edit:"ترمیم",editProfile:"پروفائل ترمیم",error:"خرابی",failedCount:"ناکام",folderNote2:"Chrome/Edge PC پر فولڈر منتخب کر سکتے ہیں؛ فون پر فائلیں پروفائل نام کے ساتھ Downloads میں محفوظ ہوں گی۔",installedMode:"CHK انسٹال شدہ ایپ کے طور پر چل رہا ہے۔",languageNote:"اپنی زبان منتخب کریں۔ مکمل ایپ فوراً بدل جائے گی اور انتخاب اس ڈیوائس پر محفوظ رہے گا۔",lastRunErrors:"آخری رن کی خرابیاں",linksOnePerLine:"لنکس (ہر سطر میں ایک، لامحدود)",localFallback:"مقامی متبادل (مستقل اسٹوریج کے لیے DATABASE_URL جوڑیں)",mobileSteps:"1۔ فون براؤزر میں CHK لنک کھولیں۔ 2۔ ایپ انسٹال کریں یا ہوم اسکرین میں شامل کریں دبائیں۔ 3۔ شامل کردہ Gmail اور پاس ورڈ سے لاگ ان کریں۔ 4۔ فون سے سب ڈاؤن لوڈ اور کنٹرول کریں۔",monthDownloads:"اس مہینے",noAds:"کوئی اشتہار نہیں — کبھی نہیں۔",openWebsite:"ویب سائٹ کھولیں",permanentStorage:"مستقل اسٹوریج",privacy:"پرائیویسی",privacyNote:"ڈاؤن لوڈ ہسٹری اور محفوظ پروفائلز آپ کی ڈیوائس پر رہتے ہیں۔ لاگ ان ریکارڈز (وقت، اکاؤنٹ، ڈیوائس قسم) ایڈمن کے لیے سرور پر رکھے جاتے ہیں۔ پاس ورڈ کبھی درج نہیں ہوتے۔",progress:"پیش رفت",reset:"ری سیٹ",save:"محفوظ کریں",saveAll:"سب محفوظ کریں",saveThumbnail:"ویڈیو کے ساتھ تھمب نیل محفوظ کریں",scrollSpeed:"اسکرول رفتار",searchProfile:"پروفائل تلاش کریں…",smoothScroll:"ہموار اسکرولنگ",successRate:"کامیابی کی شرح",todayDownloads:"ڈاؤن لوڈز (اس مہینے)",totalDownloads:"مجموعی ڈاؤن لوڈ شدہ",websiteLink:"آپ کا CHK لنک",usageSub:"اس ڈیوائس پر درج ڈاؤن لوڈز۔",remainingDays:"دن باقی",askAdmin:"ایڈمن سے پوچھیں",orderPlan:"واٹس ایپ پر آرڈر کریں",refreshState:"تازہ کریں",totalLogins:"کل لاگ انز",googleDocsList:"آپ کے گوگل ڈاکس",loadDoc:"لنکس لوڈ کریں",docLinks:"اس ڈاک کے لنکس",sendBatch:"بیچ میں بھیجیں",sendProfile:"بلک پروفائل میں بھیجیں",copyLinks2:"لنکس کاپی کریں",pasteDoc:"عوامی گوگل ڈاک یا شیٹ لنک پیسٹ کریں",loadPublic:"عوامی لنک لوڈ کریں",autoDetect:"پروفائل ڈاکس خودکار تلاش کریں",disconnectGoogle:"گوگل منقطع کریں",connectedAs:"گوگل کنیکٹ ہو گیا",quickDays:"فوری مدت",dataSaver:"ڈیٹا سیور (کم انٹرنیٹ: 480p تک، کم ڈیٹا، سست کنکشن پر تیز)"});
 Object.assign(I18N.roman,{autoNote:"Khudkar run sirf us waqt hota hai jab CHK is device par khula rahay.",autoTime:"Khudkar run ka waqt",autoWhileOpen:"CHK khula ho to khudkar run",browserMode:"CHK browser mein khula hai. Aik tap se kholnay ke liye install karain.",clipSettings:"Clip Settings",confirmDelete:"Kya aap waqai ye hazf karna chahtay hain?",copyReport:"Kharabi Report Copy karain",currentErrors:"Mojooda Run ki Kharabiyan",daily:"Rozana",deleteSelected:"Muntakhib Hazf karain",downloadAllToday:"Sab Download karain (Aaj)",downloadCol:"Download?",edit:"Tarmeem",editProfile:"Profile Tarmeem",error:"Kharabi",failedCount:"Nakaam",folderNote2:"Chrome/Edge PC par folder muntakhib kar saktay hain; phone par files profile naam ke saath Downloads mein mehfooz hongi.",installedMode:"CHK install shuda app ke tor par chal raha hai.",languageNote:"Apni zuban muntakhib karain. Mukammal app foran badal jayegi aur intikhab is device par mehfooz rahega.",lastRunErrors:"Aakhri Run ki Kharabiyan",linksOnePerLine:"Links (har satar mein aik, lamahdood)",localFallback:"Muqami mutabadil (mustaqil storage ke liye DATABASE_URL jorain)",mobileSteps:"1. Phone browser mein CHK link kholain. 2. App Install karain ya Home Screen mein shamil karain dabain. 3. Shamil karda Gmail aur password se login karain. 4. Phone se sab download aur control karain.",monthDownloads:"Is Mahinay",noAds:"Koi ishtihar nahi — kabhi nahi.",openWebsite:"Website Kholain",permanentStorage:"Mustaqil Storage",privacy:"Privacy",privacyNote:"Download history aur mehfooz profiles aap ki device par rehtay hain. Login records (waqt, account, device qism) Admin ke liye server par rakhay jatay hain. Password kabhi darj nahi hotay.",progress:"Peshraft",reset:"Reset",save:"Mehfooz karain",saveAll:"Sab Mehfooz karain",saveThumbnail:"Video ke saath thumbnail mehfooz karain",scrollSpeed:"Scroll raftaar",searchProfile:"Profile talaash karain…",smoothScroll:"Hamwar scrolling",successRate:"Kamyabi ki Sharah",todayDownloads:"Downloads (Is Mahinay)",totalDownloads:"Majmoi Download Shuda",websiteLink:"Aap ka CHK Link",usageSub:"Is device par darj downloads.",remainingDays:"din baqi",askAdmin:"Admin se poochain",orderPlan:"WhatsApp par Order karain",refreshState:"Taza karain",totalLogins:"Kul Logins",googleDocsList:"Aap ke Google Docs",loadDoc:"Links Load karain",docLinks:"Is Doc ke Links",sendBatch:"Batch mein Bhejain",sendProfile:"Bulk Profile mein Bhejain",copyLinks2:"Links Copy karain",pasteDoc:"Awami Google Doc ya Sheet link paste karain",loadPublic:"Awami Link Load karain",autoDetect:"Profile Docs khudkar talaash karain",disconnectGoogle:"Google Munqata karain",connectedAs:"Google connect ho gaya",quickDays:"Fori Muddat",dataSaver:"Data Saver (kam internet: 480p tak, kam data, sust connection par tez)"});
+
+Object.assign(I18N.en,{clipsTitle:"Clips — Equal Parts, No Watermark",clipsSub:"Paste one link or unlimited links. Choose how many parts to make, or how many seconds each part should be — CHK shows the exact plan first, then downloads every part. No watermark anywhere in the video.",clipsLinks:"Video Links (one per line, unlimited)",clipsFolder:"Folder / Profile Name (parts save in its Clips folder)",clipsModeParts:"How many parts?",clipsModeSeconds:"Seconds per part?",partsCount:"Number of Parts",secondsPerPart:"Seconds Per Part",checkParts:"Check Videos & Show Parts",downloadAllClips:"Download All Parts",clipsPreview:"Parts Plan",videoDuration:"Video duration",eachPart:"Each part",totalParts:"Total parts",lastPart:"Last part",partWord:"Part",secondsWord:"seconds",clipsNoWm:"✔ No watermark, no logo, no captions on clips — clean video only.",clipsNeedLink:"Please paste at least one video link.",clipsChecking:"Checking videos…",clipsReady:"Ready — check the plan, then download.",clipsProbeFail:"Could not check this link. Please check the link and try again.",clipsAllEqual:"All parts exactly equal — no part longer or shorter."});
+Object.assign(I18N.ur,{clipsTitle:"کلپس — برابر حصے، کوئی واٹر مارک نہیں",clipsSub:"ایک لنک یا لامحدود لنکس پیسٹ کریں۔ منتخب کریں کتنے حصے بنانے ہیں یا ہر حصہ کتنے سیکنڈ کا ہو — CHK پہلے مکمل منصوبہ دکھائے گا، پھر ہر حصہ ڈاؤن لوڈ کرے گا۔ ویڈیو میں کہیں بھی واٹر مارک نہیں ہوگا۔",clipsLinks:"ویڈیو لنکس (ہر سطر میں ایک، لامحدود)",clipsFolder:"فولڈر / پروفائل نام (حصے اس کے Clips فولڈر میں محفوظ ہوں گے)",clipsModeParts:"کتنے حصے بنائیں؟",clipsModeSeconds:"ہر حصہ کتنے سیکنڈ کا؟",partsCount:"حصوں کی تعداد",secondsPerPart:"ہر حصے کے سیکنڈ",checkParts:"ویڈیوز چیک کریں اور حصے دکھائیں",downloadAllClips:"تمام حصے ڈاؤن لوڈ کریں",clipsPreview:"حصوں کا منصوبہ",videoDuration:"ویڈیو کی مدت",eachPart:"ہر حصہ",totalParts:"کل حصے",lastPart:"آخری حصہ",partWord:"حصہ",secondsWord:"سیکنڈ",clipsNoWm:"✔ کلپس پر کوئی واٹر مارک، لوگو یا کیپشن نہیں — صرف صاف ویڈیو۔",clipsNeedLink:"براہ کرم کم از کم ایک ویڈیو لنک پیسٹ کریں۔",clipsChecking:"ویڈیوز چیک ہو رہی ہیں…",clipsReady:"تیار ہے — منصوبہ دیکھیں، پھر ڈاؤن لوڈ کریں۔",clipsProbeFail:"یہ لنک چیک نہیں ہو سکا۔ براہ کرم لنک دیکھ کر دوبارہ کوشش کریں۔",clipsAllEqual:"تمام حصے بالکل برابر — کوئی حصہ لمبا یا چھوٹا نہیں۔"});
+Object.assign(I18N.roman,{clipsTitle:"Clips — Barabar Hissay, Koi Watermark Nahi",clipsSub:"Aik link ya lamahdood links paste karain. Muntakhib karain kitnay hissay bananay hain ya har hissa kitnay seconds ka ho — CHK pehlay mukammal plan dikhaye ga, phir har hissa download karay ga. Video mein kahin bhi watermark nahi hoga.",clipsLinks:"Video Links (har satar mein aik, lamahdood)",clipsFolder:"Folder / Profile Naam (hissay is ke Clips folder mein mehfooz hon gay)",clipsModeParts:"Kitnay hissay banain?",clipsModeSeconds:"Har hissa kitnay seconds ka?",partsCount:"Hisson ki Tadaad",secondsPerPart:"Har hissay ke Seconds",checkParts:"Videos Check karain aur Hissay Dikhain",downloadAllClips:"Tamam Hissay Download karain",clipsPreview:"Hisson ka Plan",videoDuration:"Video ki muddat",eachPart:"Har hissa",totalParts:"Kul hissay",lastPart:"Aakhri hissa",partWord:"Hissa",secondsWord:"seconds",clipsNoWm:"✔ Clips par koi watermark, logo ya caption nahi — sirf saaf video.",clipsNeedLink:"Barah-e-karam kam az kam aik video link paste karain.",clipsChecking:"Videos check ho rahi hain…",clipsReady:"Tayyar hai — plan dekhain, phir download karain.",clipsProbeFail:"Ye link check nahi ho saka. Barah-e-karam link dekh kar dobara koshish karain.",clipsAllEqual:"Tamam hissay bilkul barabar — koi hissa lamba ya chhota nahi."});
 Object.assign(I18N.en,{myPlan:"My Plan",timeRemaining:"Time Remaining",months:"Months",hours:"Hours",minutes:"Minutes",leftWord:"left",lifetimeNoExpiry:"Lifetime — No Expiry",expiryDateTime:"Expiry Date & Time",startDate:"Start Date",amountPaid:"Amount Paid",notApplicable:"Not applicable",planLimits:"Your Plan Limit",videosPerDay:"Videos per day",profilesLimit:"Profiles",clipsPerVideo:"Clips per video",unlimitedWord:"Unlimited",usedTodayDevice:"Used today (on this device)",remainingToday:"Remaining today",bestQuality:"Best quality"});
 Object.assign(I18N.ur,{myPlan:"میرا پلان",timeRemaining:"باقی وقت",months:"مہینے",hours:"گھنٹے",minutes:"منٹ",leftWord:"باقی",lifetimeNoExpiry:"لائف ٹائم — کوئی اختتام نہیں",expiryDateTime:"ختم ہونے کی تاریخ اور وقت",startDate:"شروع کی تاریخ",amountPaid:"ادا شدہ رقم",notApplicable:"لاگو نہیں",planLimits:"آپ کے پلان کی حد",videosPerDay:"روزانہ ویڈیوز",profilesLimit:"پروفائلز",clipsPerVideo:"ہر ویڈیو کلپس",unlimitedWord:"لامحدود",usedTodayDevice:"آج استعمال شدہ (اس ڈیوائس پر)",remainingToday:"آج باقی",bestQuality:"بہترین معیار"});
 Object.assign(I18N.roman,{myPlan:"Mera Plan",timeRemaining:"Baqi Waqt",months:"Mahinay",hours:"Ghantay",minutes:"Minute",leftWord:"baqi",lifetimeNoExpiry:"Lifetime — Koi Ikhtitam Nahi",expiryDateTime:"Khatam honay ki tareekh aur waqt",startDate:"Shuru ki tareekh",amountPaid:"Ada Shuda Raqam",notApplicable:"Laagu nahi",planLimits:"Aap ke plan ki hadd",videosPerDay:"Rozana videos",profilesLimit:"Profiles",clipsPerVideo:"Har video clips",unlimitedWord:"Lamahdood",usedTodayDevice:"Aaj istemal shuda (is device par)",remainingToday:"Aaj baqi",bestQuality:"Behtareen mayar"});

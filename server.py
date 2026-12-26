@@ -2517,6 +2517,9 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 if getattr(self, "_response_started", False):
                     raise
+                if clip.get("duration"):
+                    # A clip must never silently become the full video.
+                    raise
                 # Processing failed: plain download beats no download.
         last_err = None
         for media_url, size, fallback_height in ordered:
@@ -2571,6 +2574,10 @@ class Handler(BaseHTTPRequestHandler):
                 if getattr(self, "_response_started", False):
                     raise
                 # Resolver unavailable: fall through to yt-dlp below.
+        if direct_ext and clip_req and kind in ("video", "original"):
+            fmt = {"url": url, "ext": direct_ext.group(1).lower(),
+                   "height": 0}
+            return self.stream_video(fmt, None, "CHK Download", body, {})
         info = extract_info(url)
         title = info.get("title") or "CHK Download"
         if kind in ("photo", "thumbnail", "profile"):
@@ -2640,8 +2647,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def build_video_filter(self, body, info):
         """Return (filter_chain, needs_reencode)."""
-        fx = body.get("fx") or {}
-        brand = body.get("brand") or {}
+        clean_clip = bool((body.get("clip") or {}).get("no_watermark"))
+        fx = {} if clean_clip else (body.get("fx") or {})
+        brand = {} if clean_clip else (body.get("brand") or {})
         filters = []
         brightness = float(fx.get("brightness") or 0)
         contrast = float(fx.get("contrast") or 1)
@@ -2693,8 +2701,10 @@ class Handler(BaseHTTPRequestHandler):
         filters = self.build_video_filter(body, info)
         clip = body.get("clip") or {}
         output_format = str(body.get("output_format") or "mp4").lower()
-        logo_data = str(body.get("logo_data") or "")
-        captions_burn = bool((body.get("captions") or {}).get("burn"))
+        clean_clip = bool(clip.get("no_watermark"))
+        logo_data = "" if clean_clip else str(body.get("logo_data") or "")
+        captions_burn = False if clean_clip else bool(
+            (body.get("captions") or {}).get("burn"))
         needs_ffmpeg = bool(audio_fmt or filters or clip.get("duration")
                             or logo_data or captions_burn
                             or output_format in ("webm", "mkv"))
@@ -2818,6 +2828,11 @@ class Handler(BaseHTTPRequestHandler):
                 cmd += ["-map", f"{audio_index}:a:0"]
             else:
                 cmd += ["-map", "0:a?"]
+            if clip.get("duration") and (reencode or output_format == "webm"):
+                # Trim audio to the exact part length (AAC priming would
+                # otherwise make every part ~0.2s longer than asked).
+                cmd += ["-af", "atrim=0:%s,asetpts=PTS-STARTPTS"
+                        % float(clip["duration"])]
             if output_format == "webm":
                 cmd += ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32",
                         "-c:a", "libopus", "-f", "webm"]
