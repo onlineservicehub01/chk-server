@@ -105,6 +105,15 @@ h1 .tick svg,h2 .tick svg{width:22px;height:22px}
 .btn-pale{background:linear-gradient(180deg,#fff7cc,#fde68a);color:#5c4a00}
 .btn-ghost{background:rgba(61,111,224,.25);color:var(--text);border:1px solid var(--line)}
 .big-btn{padding:13px 22px;font-size:15.5px;border-radius:8px}
+.g-status{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:100%;padding:9px 14px;border-radius:999px;border:1.5px solid var(--line);background:linear-gradient(160deg,rgba(20,80,200,.45),rgba(4,18,54,.85));font-weight:800;font-size:14.5px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.g-status .g-dot{width:12px;height:12px;border-radius:50%;flex:0 0 12px;background:#94a3b8;box-shadow:0 0 0 3px rgba(148,163,184,.25)}
+.g-status.on{border-color:#22c55e}.g-status.on .g-dot{background:#22c55e;box-shadow:0 0 10px #22c55e;animation:gpulse 1.6s ease-in-out infinite}
+.g-status.off{border-color:#ef4444}.g-status.off .g-dot{background:#ef4444;box-shadow:0 0 8px rgba(239,68,68,.8)}
+.g-status.exp{border-color:#f59e0b}.g-status.exp .g-dot{background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.85)}
+.g-status .g-name{color:var(--yellow);font-weight:800;word-break:break-word}
+.g-status button{padding:8px 14px;font-size:13.5px;border-radius:999px}
+@keyframes gpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
+@media(max-width:480px){.g-status{width:100%;justify-content:center;text-align:center;border-radius:16px}}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
 .tile{background:linear-gradient(160deg,rgba(20,80,200,.55),rgba(4,18,54,.8));border:1px solid var(--line);border-radius:12px;padding:18px 12px;text-align:center;color:var(--text);font-size:15px;animation:bouncein .45s ease both}
 @keyframes bouncein{0%{opacity:0;transform:scale(.85)}60%{transform:scale(1.04)}100%{opacity:1;transform:scale(1)}}
@@ -532,6 +541,7 @@ function showPage(id){
  const main=$("#main");
  const fn=PAGE_RENDER[id]||PAGE_RENDER.run;
  main.innerHTML="";fn(main);window.scrollTo(0,0);
+ if((id==="run"||id==="docs")&&window.validateGoogleConnection)validateGoogleConnection();
 }
 function pageHead(titleKey,subKey){return '<div class="page"><h2>'+esc(t(titleKey))+'</h2>'+(subKey?'<div class="sub">'+esc(t(subKey))+'</div>':"")}
 function field(label,control,hint){return '<div class="field"><label>'+esc(label)+'</label><div>'+control+(hint?' <span class="hint">'+esc(hint)+'</span>':"")+'</div></div>'}
@@ -750,7 +760,7 @@ function workerHtml(){return '<div class="office">'+WORKERS.map(w=>{
 PAGE_RENDER.run=function(main){
  main.innerHTML=pageHead("run")+
  '<div class="row" style="margin-bottom:14px">'+
- '<button class="btn-cyan big-btn" id="r-connect">🔗 '+esc(t("connectGoogle"))+'</button>'+
+ '<span class="g-status" data-gstatus></span>'+
  '<button class="btn-green big-btn" id="r-runall">▶ '+esc(t("runAll"))+'</button>'+
  '<button class="btn-orange big-btn" id="r-stop">⏹ '+esc(t("stop"))+'</button>'+
  '<button class="btn-pink big-btn" id="r-resume">⏯ '+esc(t("resume"))+'</button>'+
@@ -787,9 +797,7 @@ PAGE_RENDER.run=function(main){
  '<button class="btn-ghost" id="r-clear-history">'+esc(t("clearHistory"))+'</button></div></div>';
  $$("[data-go]").forEach(b=>b.onclick=()=>showPage(b.dataset.go));
  renderQueue();updateRunStatus();renderHistory();
- $("#r-connect").onclick=async()=>{setWorker("docs","working");
-   try{await connectGoogle();setWorker("docs","done");toast(t("googleConnected"));showPage("docs")}
-   catch(e){setWorker("docs","error");toast(e.message)}};
+ updateGoogleStatusUI();validateGoogleConnection();
  $("#r-runall").onclick=()=>runProfiles(null);
  $("#r-test").onclick=()=>{const names=val("r-test-names").split(",").map(s=>s.trim()).filter(Boolean);
    if(!names.length)return toast(t("selectProfilesFirst"));runProfiles(names)};
@@ -1298,6 +1306,9 @@ Object.assign(I18N.roman,{autoNote:"Khudkar run sirf us waqt hota hai jab CHK is
 Object.assign(I18N.en,{myPlan:"My Plan",timeRemaining:"Time Remaining",months:"Months",hours:"Hours",minutes:"Minutes",leftWord:"left",lifetimeNoExpiry:"Lifetime — No Expiry",expiryDateTime:"Expiry Date & Time",startDate:"Start Date",amountPaid:"Amount Paid",notApplicable:"Not applicable",planLimits:"Your Plan Limit",videosPerDay:"Videos per day",profilesLimit:"Profiles",clipsPerVideo:"Clips per video",unlimitedWord:"Unlimited",usedTodayDevice:"Used today (on this device)",remainingToday:"Remaining today",bestQuality:"Best quality"});
 Object.assign(I18N.ur,{myPlan:"میرا پلان",timeRemaining:"باقی وقت",months:"مہینے",hours:"گھنٹے",minutes:"منٹ",leftWord:"باقی",lifetimeNoExpiry:"لائف ٹائم — کوئی اختتام نہیں",expiryDateTime:"ختم ہونے کی تاریخ اور وقت",startDate:"شروع کی تاریخ",amountPaid:"ادا شدہ رقم",notApplicable:"لاگو نہیں",planLimits:"آپ کے پلان کی حد",videosPerDay:"روزانہ ویڈیوز",profilesLimit:"پروفائلز",clipsPerVideo:"ہر ویڈیو کلپس",unlimitedWord:"لامحدود",usedTodayDevice:"آج استعمال شدہ (اس ڈیوائس پر)",remainingToday:"آج باقی",bestQuality:"بہترین معیار"});
 Object.assign(I18N.roman,{myPlan:"Mera Plan",timeRemaining:"Baqi Waqt",months:"Mahinay",hours:"Ghantay",minutes:"Minute",leftWord:"baqi",lifetimeNoExpiry:"Lifetime — Koi Ikhtitam Nahi",expiryDateTime:"Khatam honay ki tareekh aur waqt",startDate:"Shuru ki tareekh",amountPaid:"Ada Shuda Raqam",notApplicable:"Laagu nahi",planLimits:"Aap ke plan ki hadd",videosPerDay:"Rozana videos",profilesLimit:"Profiles",clipsPerVideo:"Har video clips",unlimitedWord:"Lamahdood",usedTodayDevice:"Aaj istemal shuda (is device par)",remainingToday:"Aaj baqi",bestQuality:"Behtareen mayar"});
+Object.assign(I18N.en,{googleConnectedStatus:"Google Connected",googleNotConnected:"Google Not Connected",googleExpired:"Google Connection Expired — Connect Again",connectAgain:"Connect Again",googleDisconnected:"Google disconnected.",googleChecking:"Checking Google connection…"});
+Object.assign(I18N.ur,{googleConnectedStatus:"گوگل کنیکٹ ہے",googleNotConnected:"گوگل کنیکٹ نہیں ہے",googleExpired:"گوگل کنکشن ختم ہو گیا — دوبارہ کنیکٹ کریں",connectAgain:"دوبارہ کنیکٹ کریں",googleDisconnected:"گوگل منقطع ہو گیا۔",googleChecking:"گوگل کنکشن چیک ہو رہا ہے…"});
+Object.assign(I18N.roman,{googleConnectedStatus:"Google Connected Hai",googleNotConnected:"Google Connected Nahi Hai",googleExpired:"Google Connection Khatam Ho Gaya — Dobara Connect Karain",connectAgain:"Dobara Connect Karain",googleDisconnected:"Google disconnect ho gaya.",googleChecking:"Google connection check ho raha hai…"});
 S.general=Object.assign({scrollSpeed:3,smoothScroll:true,saveThumbnail:false},S.general);
 function setLanguage(code){LANG=code==="en"?"en-US":code;store.set("chk_new_language",LANG);
  applyLangAttrs();if(session&&$("#app").style.display!=="none"){enterApp()}else if($("#lock-pw"))showLock();else showLogin()}
@@ -1338,7 +1349,52 @@ PAGE_RENDER.errors=function(main){
    catch(e){out.textContent="✖ "+t("offline")}}};
 
 /* ---------------- Google Docs ---------------- */
-let gToken="",gDocs=[],gLoadedLinks=[],gLoadedName="";
+let gDocs=[],gLoadedLinks=[],gLoadedName="";
+const gStore={get(k){try{return sessionStorage.getItem(k)||""}catch(e){return""}},
+ set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
+let gToken=gStore.get("chk_g_token"),gTokenExp=Number(gStore.get("chk_g_exp"))||0,
+ gName=gStore.get("chk_g_name"),gChecking=false,gLastValidate=0;
+function saveGoogleSession(){gStore.set("chk_g_token",gToken);gStore.set("chk_g_exp",gTokenExp?String(gTokenExp):"");gStore.set("chk_g_name",gName)}
+function googleState(){if(!gToken)return"off";return(gTokenExp&&gTokenExp>Date.now()+15000)?"on":"exp"}
+function googleStatusHtml(){const st=googleState();
+ if(gChecking&&st==="on")return'<span class="g-dot" aria-hidden="true"></span><span>'+esc(t("googleChecking"))+'</span>';
+ if(st==="on")return'<span class="g-dot" aria-hidden="true"></span><span>✔ '+esc(t("googleConnectedStatus"))+'</span>'+
+  (gName?'<span class="g-name">'+esc(gName)+'</span>':"")+
+  '<button class="btn-red" data-gact="disconnect">'+esc(t("disconnectGoogle"))+'</button>';
+ if(st==="exp")return'<span class="g-dot" aria-hidden="true"></span><span>⚠ '+esc(t("googleExpired"))+'</span>'+
+  '<button class="btn-cyan" data-gact="connect">🔗 '+esc(t("connectAgain"))+'</button>'+
+  '<button class="btn-ghost" data-gact="disconnect">'+esc(t("disconnectGoogle"))+'</button>';
+ return'<span class="g-dot" aria-hidden="true"></span><span>✖ '+esc(t("googleNotConnected"))+'</span>'+
+  '<button class="btn-cyan" data-gact="connect">🔗 '+esc(t("connectGoogle"))+'</button>'}
+function updateGoogleStatusUI(){const st=googleState();
+ $$("[data-gstatus]").forEach(el=>{el.className="g-status "+st;el.innerHTML=googleStatusHtml()})}
+function markGoogleExpired(){if(gTokenExp>Date.now())gTokenExp=Date.now();saveGoogleSession();updateGoogleStatusUI()}
+async function fetchGoogleName(){const r=await fetch("https://www.googleapis.com/drive/v3/about?fields=user(displayName)",
+  {headers:{Authorization:"Bearer "+gToken}});
+ if(r.status===401){markGoogleExpired();return false}
+ if(!r.ok)return false;
+ const d=await r.json();gName=(d.user&&d.user.displayName)||gName;saveGoogleSession();return true}
+async function validateGoogleConnection(){updateGoogleStatusUI();
+ if(googleState()!=="on")return;
+ if(Date.now()-gLastValidate<60000&&gName)return;
+ gLastValidate=Date.now();gChecking=true;updateGoogleStatusUI();
+ try{await fetchGoogleName()}catch(e){}
+ gChecking=false;updateGoogleStatusUI()}
+function disconnectGoogle(){if(gToken&&window.google&&google.accounts&&google.accounts.oauth2)
+  try{google.accounts.oauth2.revoke(gToken,()=>{})}catch(e){}
+ gToken="";gTokenExp=0;gName="";gDocs=[];gLastValidate=0;saveGoogleSession();updateGoogleStatusUI();
+ const list=$("#gd-list");if(list)list.innerHTML='<p class="muted">'+esc(t("noDocs"))+'</p>';
+ const links=$("#gd-links");if(links)links.value="";
+ const count=$("#gd-count");if(count)count.textContent=""}
+async function googleConnectFlow(){setWorker("docs","working");
+ try{await connectGoogle();setWorker("docs","done");toast(t("googleConnected"));
+  try{await listGoogleDocs()}catch(e){}
+  showPage("docs")}
+ catch(e){setWorker("docs","error");updateGoogleStatusUI();toast(e.message)}}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gact]");if(!b)return;
+ if(b.dataset.gact==="disconnect"){disconnectGoogle();toast(t("googleDisconnected"))}
+ else googleConnectFlow()});
+setInterval(()=>{if($("[data-gstatus]"))updateGoogleStatusUI()},20000);
 function connectGoogle(){return new Promise(async(resolve,reject)=>{
  const cid=await ensureGoogleConfig();
  if(!cid)return reject(new Error(t("googleNotConfigured")));
@@ -1348,11 +1404,17 @@ function connectGoogle(){return new Promise(async(resolve,reject)=>{
  if(!(window.google&&google.accounts&&google.accounts.oauth2))return reject(new Error(t("wrongTry")));
  const client=google.accounts.oauth2.initTokenClient({client_id:cid,
   scope:"https://www.googleapis.com/auth/drive.readonly",
-  callback:resp=>{if(resp&&resp.access_token){gToken=resp.access_token;resolve()}else reject(new Error(t("wrongTry")))},
+  callback:resp=>{if(resp&&resp.access_token){gToken=resp.access_token;
+    gTokenExp=Date.now()+((Number(resp.expires_in)||3600)*1000);gName="";gLastValidate=0;
+    saveGoogleSession();updateGoogleStatusUI();
+    fetchGoogleName().then(()=>updateGoogleStatusUI()).catch(()=>{});resolve()}
+   else reject(new Error(t("wrongTry")))},
   error_callback:()=>reject(new Error(t("wrongTry")))});
  client.requestAccessToken()})}
-async function driveFetch(path){const r=await fetch("https://www.googleapis.com/drive/v3/"+path,
+async function driveFetch(path){if(googleState()==="exp"){markGoogleExpired();throw new Error(t("googleExpired"))}
+ const r=await fetch("https://www.googleapis.com/drive/v3/"+path,
  {headers:{Authorization:"Bearer "+gToken}});
+ if(r.status===401){markGoogleExpired();throw new Error(t("googleExpired"))}
  if(!r.ok)throw new Error(t("wrongTry"));return r}
 async function listGoogleDocs(){
  const q=encodeURIComponent("mimeType='application/vnd.google-apps.document' and trashed=false");
@@ -1365,11 +1427,9 @@ async function loadDocLinks(id,name){
  gLoadedName=name||"Google Doc";return gLoadedLinks}
 PAGE_RENDER.docs=function(main){
  main.innerHTML=pageHead("docsTitle","docsSub")+
- '<div class="row" style="margin-bottom:14px"><button class="btn-cyan big-btn" id="gd-connect">🔗 '+esc(t("connectGoogle"))+'</button>'+
+ '<div class="row" style="margin-bottom:14px"><span class="g-status" data-gstatus></span>'+
  '<button class="btn-blue big-btn" id="gd-refresh">↻ '+esc(t("refreshDocs"))+'</button>'+
- '<button class="btn-pale big-btn" id="gd-auto">🔎 '+esc(t("autoDetect"))+'</button>'+
- '<button class="btn-red big-btn" id="gd-disconnect">'+esc(t("disconnectGoogle"))+'</button>'+
- '<span class="muted" id="gd-state">'+(gToken?"✔ "+esc(t("connectedAs")):"")+'</span></div>'+
+ '<button class="btn-pale big-btn" id="gd-auto">🔎 '+esc(t("autoDetect"))+'</button></div>'+
  '<div class="panel"><h3>'+esc(t("googleDocsList"))+'</h3><div id="gd-list"></div></div>'+
  '<div class="panel"><h3>'+esc(t("pasteDoc"))+'</h3>'+
  '<div class="row"><input type="text" id="gd-url" placeholder="https://docs.google.com/…" style="flex:1;min-width:200px">'+
@@ -1389,18 +1449,11 @@ PAGE_RENDER.docs=function(main){
     catch(e){setWorker("docs","error");toast(e.message)}})};
  const showLinks=()=>{$("#gd-links").value=gLoadedLinks.join("\n");
    $("#gd-count").textContent=gLoadedLinks.length+" "+t("linksFound")};
- renderDocs();showLinks();
- $("#gd-connect").onclick=async()=>{setWorker("docs","working");
-   try{await connectGoogle();await listGoogleDocs();renderDocs();
-     $("#gd-state").textContent="✔ "+t("connectedAs");setWorker("docs","done");toast(t("googleConnected"))}
-   catch(e){setWorker("docs","error");toast(e.message)}};
- $("#gd-refresh").onclick=async()=>{if(!gToken)return $("#gd-connect").click();
-   try{await listGoogleDocs();renderDocs();toast(t("savedOk"))}catch(e){toast(e.message)}};
- $("#gd-disconnect").onclick=()=>{if(gToken&&window.google&&google.accounts&&google.accounts.oauth2)
-   google.accounts.oauth2.revoke(gToken,()=>{});gToken="";gDocs=[];renderDocs();
-   $("#gd-state").textContent="";toast(t("savedOk"))};
- $("#gd-auto").onclick=async()=>{if(!gToken)await connectGoogle().catch(e=>toast(e.message));
-   if(!gToken)return;
+ renderDocs();showLinks();updateGoogleStatusUI();validateGoogleConnection();
+ $("#gd-refresh").onclick=async()=>{if(googleState()!=="on")return googleConnectFlow();
+   try{await listGoogleDocs();renderDocs();updateGoogleStatusUI();toast(t("savedOk"))}catch(e){toast(e.message)}};
+ $("#gd-auto").onclick=async()=>{if(googleState()!=="on")await connectGoogle().catch(e=>toast(e.message));
+   if(googleState()!=="on")return;
    try{await listGoogleDocs();let made=0;
      for(const d of gDocs){const match=[...directProfiles,...bulkProfiles]
        .find(p=>p.name.toLowerCase()===d.name.toLowerCase());
