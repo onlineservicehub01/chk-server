@@ -1754,7 +1754,7 @@ async function downloadBulkToday(p,quality,explicitQuality,opts={}){
  if(!links.length){
    if(!auto){
      if(!plan.remaining.length&&!profileActiveUrls(p).size)toast(p.name+": "+t("allDone"));
-     else if(plan.allowance===0)toast(p.name+": "+t("dailyDone"))}
+     }
    saveLocal();return 0}
  const reservedDate=plan.today;
  const set=reservedSet(p);
