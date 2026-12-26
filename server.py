@@ -41,6 +41,7 @@ from urllib.parse import parse_qs, quote, urlparse
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PORT", "8080"))
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_PICKER_API_KEY = os.environ.get("GOOGLE_PICKER_API_KEY", "").strip()
 ADMIN_EMAILS_ENV = [e.strip().lower() for e in
                     os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()]
 
@@ -691,13 +692,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; script-src 'self' 'unsafe-inline' "
-                         "https://accounts.google.com https://translate.google.com "
+                         "https://accounts.google.com https://apis.google.com "
+                         "https://translate.google.com "
                          "https://translate.googleapis.com; "
-                         "style-src 'self' 'unsafe-inline' https://www.gstatic.com; "
+                         "style-src 'self' 'unsafe-inline' https://www.gstatic.com "
+                         "https://docs.google.com https://apis.google.com; "
                          "img-src 'self' data: blob: https:; media-src 'self' blob:; "
                          "connect-src 'self' https://accounts.google.com "
-                         "https://www.googleapis.com https://translate.googleapis.com; "
-                         "frame-src https://accounts.google.com; "
+                         "https://www.googleapis.com https://openidconnect.googleapis.com "
+                         "https://translate.googleapis.com; "
+                         "frame-src https://accounts.google.com "
+                         "https://docs.google.com https://drive.google.com; "
                          "object-src 'none'; frame-ancestors 'none'; base-uri 'self'")
         if self.headers.get("X-Forwarded-Proto") == "https":
             self.send_header("Strict-Transport-Security",
@@ -814,6 +819,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"build": build_id()})
         if path == "/api/google-config" and method == "GET":
             return self.send_json({"client_id": GOOGLE_CLIENT_ID,
+                                   "picker_api_key": GOOGLE_PICKER_API_KEY,
                                    "configured": bool(GOOGLE_CLIENT_ID)})
         # Auth
         if path == "/api/auth/google" and method == "POST":

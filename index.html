@@ -361,7 +361,7 @@ function bumpUsage(ok,profile){const m=new Date().toISOString().slice(0,7);if(us
 
 /* ---------------- Auth ---------------- */
 let session=store.get("chk_new_session",null); // {token,role,name,plan,expires,main_admin}
-let googleClientId="";
+let googleClientId="",googlePickerKey="";
 async function api(path,opts={}){const headers={"Content-Type":"application/json",...(opts.headers||{})};
  if(session&&session.token)headers.Authorization="Bearer "+session.token;
  const res=await fetch(path,{...opts,headers});
@@ -387,7 +387,7 @@ async function showLogin(msg){
    $("#btn-admin-go").onclick=go;$("#admin-pw").onkeydown=e=>{if(e.key==="Enter")go()};$("#admin-pw").focus()};
 }
 async function ensureGoogleConfig(){if(googleClientId)return googleClientId;
- try{const d=await (await fetch("/api/google-config")).json();googleClientId=d.client_id||""}catch(e){}
+ try{const d=await (await fetch("/api/google-config")).json();googleClientId=d.client_id||"";googlePickerKey=d.picker_api_key||""}catch(e){}
  return googleClientId}
 async function startGmailLogin(){
  const cid=await ensureGoogleConfig();
@@ -1309,6 +1309,9 @@ Object.assign(I18N.roman,{myPlan:"Mera Plan",timeRemaining:"Baqi Waqt",months:"M
 Object.assign(I18N.en,{googleConnectedStatus:"Google Connected",googleNotConnected:"Google Not Connected",googleExpired:"Google Connection Expired — Connect Again",connectAgain:"Connect Again",googleDisconnected:"Google disconnected.",googleChecking:"Checking Google connection…"});
 Object.assign(I18N.ur,{googleConnectedStatus:"گوگل کنیکٹ ہے",googleNotConnected:"گوگل کنیکٹ نہیں ہے",googleExpired:"گوگل کنکشن ختم ہو گیا — دوبارہ کنیکٹ کریں",connectAgain:"دوبارہ کنیکٹ کریں",googleDisconnected:"گوگل منقطع ہو گیا۔",googleChecking:"گوگل کنکشن چیک ہو رہا ہے…"});
 Object.assign(I18N.roman,{googleConnectedStatus:"Google Connected Hai",googleNotConnected:"Google Connected Nahi Hai",googleExpired:"Google Connection Khatam Ho Gaya — Dobara Connect Karain",connectAgain:"Dobara Connect Karain",googleDisconnected:"Google disconnect ho gaya.",googleChecking:"Google connection check ho raha hai…"});
+Object.assign(I18N.en,{selectGoogleDoc:"Select Google Doc",selectDocNote:"You select the Doc yourself. CHK can only see the Doc you select — nothing else in your Google Drive.",pickedDocs:"Selected Docs (this session)",noPickedDocs:"No Doc selected yet. Connect Google, then tap Select Google Doc.",pickerFailed:"Google Picker could not open. Please tap Select Google Doc and try again.",privateDocHint:"Private Doc? Connect Google and select it with Select Google Doc.",docsSub:"Connect Google and select your Doc yourself. CHK only sees the Doc you select, then loads its links.",googleDocsList:"Selected Google Docs",noDocs:"No Doc selected yet. Connect Google, then tap Select Google Doc."});
+Object.assign(I18N.ur,{selectGoogleDoc:"گوگل ڈاک منتخب کریں",selectDocNote:"ڈاک آپ خود منتخب کرتے ہیں۔ CHK صرف وہی ڈاک دیکھ سکتا ہے جو آپ منتخب کریں — آپ کی گوگل ڈرائیو میں اور کچھ نہیں۔",pickedDocs:"منتخب ڈاکس (یہ سیشن)",noPickedDocs:"ابھی کوئی ڈاک منتخب نہیں۔ گوگل کنیکٹ کریں، پھر گوگل ڈاک منتخب کریں دبائیں۔",pickerFailed:"گوگل پکر نہیں کھل سکا۔ براہ کرم گوگل ڈاک منتخب کریں دبا کر دوبارہ کوشش کریں۔",privateDocHint:"پرائیویٹ ڈاک؟ گوگل کنیکٹ کریں اور گوگل ڈاک منتخب کریں سے اسے منتخب کریں۔",docsSub:"گوگل کنیکٹ کریں اور اپنا ڈاک خود منتخب کریں۔ CHK صرف وہی ڈاک دیکھتا ہے جو آپ منتخب کریں، پھر اس کے لنکس لوڈ کرتا ہے۔",googleDocsList:"منتخب گوگل ڈاکس",noDocs:"ابھی کوئی ڈاک منتخب نہیں۔ گوگل کنیکٹ کریں، پھر گوگل ڈاک منتخب کریں دبائیں۔"});
+Object.assign(I18N.roman,{selectGoogleDoc:"Google Doc Muntakhib karain",selectDocNote:"Doc aap khud muntakhib kartay hain. CHK sirf wahi Doc dekh sakta hai jo aap muntakhib karain — aap ki Google Drive mein aur kuch nahi.",pickedDocs:"Muntakhib Docs (ye session)",noPickedDocs:"Abhi koi Doc muntakhib nahi. Google connect karain, phir Google Doc Muntakhib karain dabain.",pickerFailed:"Google Picker nahi khul saka. Barah-e-karam Google Doc Muntakhib karain daba kar dobara koshish karain.",privateDocHint:"Private Doc? Google connect karain aur Google Doc Muntakhib karain se usay muntakhib karain.",docsSub:"Google connect karain aur apna Doc khud muntakhib karain. CHK sirf wahi Doc dekhta hai jo aap muntakhib karain, phir us ke links load karta hai.",googleDocsList:"Muntakhib Google Docs",noDocs:"Abhi koi Doc muntakhib nahi. Google connect karain, phir Google Doc Muntakhib karain dabain."});
 S.general=Object.assign({scrollSpeed:3,smoothScroll:true,saveThumbnail:false},S.general);
 function setLanguage(code){LANG=code==="en"?"en-US":code;store.set("chk_new_language",LANG);
  applyLangAttrs();if(session&&$("#app").style.display!=="none"){enterApp()}else if($("#lock-pw"))showLock();else showLogin()}
@@ -1349,7 +1352,10 @@ PAGE_RENDER.errors=function(main){
    catch(e){out.textContent="✖ "+t("offline")}}};
 
 /* ---------------- Google Docs ---------------- */
-let gDocs=[],gLoadedLinks=[],gLoadedName="";
+let gDocs=[];try{gDocs=JSON.parse(gStore0())}catch(e){gDocs=[]}
+function gStore0(){try{return sessionStorage.getItem("chk_g_picked")||"[]"}catch(e){return"[]"}}
+function savePickedDocs(){try{sessionStorage.setItem("chk_g_picked",JSON.stringify(gDocs))}catch(e){}}
+let gLoadedLinks=[],gLoadedName="";
 const gStore={get(k){try{return sessionStorage.getItem(k)||""}catch(e){return""}},
  set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
 let gToken=gStore.get("chk_g_token"),gTokenExp=Number(gStore.get("chk_g_exp"))||0,
@@ -1369,11 +1375,11 @@ function googleStatusHtml(){const st=googleState();
 function updateGoogleStatusUI(){const st=googleState();
  $$("[data-gstatus]").forEach(el=>{el.className="g-status "+st;el.innerHTML=googleStatusHtml()})}
 function markGoogleExpired(){if(gTokenExp>Date.now())gTokenExp=Date.now();saveGoogleSession();updateGoogleStatusUI()}
-async function fetchGoogleName(){const r=await fetch("https://www.googleapis.com/drive/v3/about?fields=user(displayName)",
+async function fetchGoogleName(){const r=await fetch("https://openidconnect.googleapis.com/v1/userinfo",
   {headers:{Authorization:"Bearer "+gToken}});
  if(r.status===401){markGoogleExpired();return false}
  if(!r.ok)return false;
- const d=await r.json();gName=(d.user&&d.user.displayName)||gName;saveGoogleSession();return true}
+ const d=await r.json();gName=d.name||gName;saveGoogleSession();return true}
 async function validateGoogleConnection(){updateGoogleStatusUI();
  if(googleState()!=="on")return;
  if(Date.now()-gLastValidate<60000&&gName)return;
@@ -1382,14 +1388,13 @@ async function validateGoogleConnection(){updateGoogleStatusUI();
  gChecking=false;updateGoogleStatusUI()}
 function disconnectGoogle(){if(gToken&&window.google&&google.accounts&&google.accounts.oauth2)
   try{google.accounts.oauth2.revoke(gToken,()=>{})}catch(e){}
- gToken="";gTokenExp=0;gName="";gDocs=[];gLastValidate=0;saveGoogleSession();updateGoogleStatusUI();
+ gToken="";gTokenExp=0;gName="";gDocs=[];savePickedDocs();gLastValidate=0;saveGoogleSession();updateGoogleStatusUI();
  const list=$("#gd-list");if(list)list.innerHTML='<p class="muted">'+esc(t("noDocs"))+'</p>';
  const links=$("#gd-links");if(links)links.value="";
  const count=$("#gd-count");if(count)count.textContent=""}
 async function googleConnectFlow(){setWorker("docs","working");
  try{await connectGoogle();setWorker("docs","done");toast(t("googleConnected"));
-  try{await listGoogleDocs()}catch(e){}
-  showPage("docs")}
+  showPage("docs");openGooglePicker()}
  catch(e){setWorker("docs","error");updateGoogleStatusUI();toast(e.message)}}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gact]");if(!b)return;
  if(b.dataset.gact==="disconnect"){disconnectGoogle();toast(t("googleDisconnected"))}
@@ -1403,7 +1408,7 @@ function connectGoogle(){return new Promise(async(resolve,reject)=>{
  await wait();
  if(!(window.google&&google.accounts&&google.accounts.oauth2))return reject(new Error(t("wrongTry")));
  const client=google.accounts.oauth2.initTokenClient({client_id:cid,
-  scope:"https://www.googleapis.com/auth/drive.readonly",
+  scope:"openid profile https://www.googleapis.com/auth/drive.file",
   callback:resp=>{if(resp&&resp.access_token){gToken=resp.access_token;
     gTokenExp=Date.now()+((Number(resp.expires_in)||3600)*1000);gName="";gLastValidate=0;
     saveGoogleSession();updateGoogleStatusUI();
@@ -1416,24 +1421,63 @@ async function driveFetch(path){if(googleState()==="exp"){markGoogleExpired();th
  {headers:{Authorization:"Bearer "+gToken}});
  if(r.status===401){markGoogleExpired();throw new Error(t("googleExpired"))}
  if(!r.ok)throw new Error(t("wrongTry"));return r}
-async function listGoogleDocs(){
- const q=encodeURIComponent("mimeType='application/vnd.google-apps.document' and trashed=false");
- const r=await driveFetch("files?q="+q+"&orderBy=modifiedTime desc&pageSize=100&fields=files(id,name,modifiedTime)");
- gDocs=(await r.json()).files||[];return gDocs}
-async function loadDocLinks(id,name){
- const r=await driveFetch("files/"+id+"/export?mimeType=text/plain");
+let gapiLoading=null;
+function loadGapiPicker(){if(window.google&&google.picker)return Promise.resolve();
+ if(gapiLoading)return gapiLoading;
+ gapiLoading=new Promise((resolve,reject)=>{
+  const done=()=>{if(window.gapi&&gapi.load)gapi.load("picker",{callback:resolve,onerror:reject});
+   else reject(new Error(t("pickerFailed")))};
+  if(window.gapi)return done();
+  const sc=document.createElement("script");sc.src="https://apis.google.com/js/api.js";
+  sc.onload=done;sc.onerror=()=>reject(new Error(t("pickerFailed")));
+  document.head.appendChild(sc)});
+ return gapiLoading}
+async function openGooglePicker(){
+ if(googleState()!=="on"){try{await connectGoogle()}catch(e){toast(e.message);return}}
+ const cid=await ensureGoogleConfig();
+ try{await loadGapiPicker()}catch(e){toast(t("pickerFailed"));return}
+ try{
+  const view=new google.picker.DocsView(google.picker.ViewId.DOCS)
+   .setMimeTypes("application/vnd.google-apps.document,application/vnd.google-apps.spreadsheet")
+   .setIncludeFolders(true);
+  const b=new google.picker.PickerBuilder()
+   .addView(view)
+   .setOAuthToken(gToken)
+   .setAppId((cid||"").split("-")[0])
+   .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+   .setCallback(async data=>{
+     if(data.action!==google.picker.Action.PICKED)return;
+     const docs=data.docs||[];if(!docs.length)return;
+     setWorker("docs","working");
+     try{let all=[];
+       for(const d of docs){
+         if(!gDocs.some(x=>x.id===d.id))gDocs.unshift({id:d.id,name:d.name,mimeType:d.mimeType||""});
+         all.push(...await loadDocLinks(d.id,d.name,d.mimeType))}
+       savePickedDocs();
+       gLoadedLinks=[...new Set(all)];
+       gLoadedName=docs.length===1?docs[0].name:docs[0].name;
+       showPage("docs");
+       setWorker("docs","done");toast(gLoadedLinks.length+" "+t("linksFound"))}
+     catch(e){setWorker("docs","error");toast(e.message)}});
+  if(googlePickerKey)b.setDeveloperKey(googlePickerKey);
+  b.build().setVisible(true)}
+ catch(e){toast(t("pickerFailed"))}}
+async function loadDocLinks(id,name,mimeType){
+ const exp=(mimeType||"").includes("spreadsheet")?"text/csv":"text/plain";
+ const r=await driveFetch("files/"+id+"/export?mimeType="+encodeURIComponent(exp));
  const text=await r.text();
  gLoadedLinks=[...new Set(text.match(/https?:\/\/[^\s"'<>\)\]]+/g)||[])].map(u=>u.replace(/[.,;]+$/,""));
  gLoadedName=name||"Google Doc";return gLoadedLinks}
 PAGE_RENDER.docs=function(main){
  main.innerHTML=pageHead("docsTitle","docsSub")+
  '<div class="row" style="margin-bottom:14px"><span class="g-status" data-gstatus></span>'+
- '<button class="btn-blue big-btn" id="gd-refresh">↻ '+esc(t("refreshDocs"))+'</button>'+
- '<button class="btn-pale big-btn" id="gd-auto">🔎 '+esc(t("autoDetect"))+'</button></div>'+
- '<div class="panel"><h3>'+esc(t("googleDocsList"))+'</h3><div id="gd-list"></div></div>'+
+ '<button class="btn-blue big-btn" id="gd-select">📄 '+esc(t("selectGoogleDoc"))+'</button></div>'+
+ '<p class="muted" style="margin:0 0 14px">'+esc(t("selectDocNote"))+'</p>'+
+ '<div class="panel"><h3>'+esc(t("pickedDocs"))+'</h3><div id="gd-list"></div></div>'+
  '<div class="panel"><h3>'+esc(t("pasteDoc"))+'</h3>'+
  '<div class="row"><input type="text" id="gd-url" placeholder="https://docs.google.com/…" style="flex:1;min-width:200px">'+
- '<button class="btn-green big-btn" id="gd-public">'+esc(t("loadPublic"))+'</button></div></div>'+
+ '<button class="btn-green big-btn" id="gd-public">'+esc(t("loadPublic"))+'</button></div>'+
+ '<p class="muted" style="margin:10px 0 0">'+esc(t("privateDocHint"))+'</p></div>'+
  '<div class="panel"><h3>'+esc(t("docLinks"))+'</h3>'+
  '<textarea class="links" id="gd-links" readonly></textarea>'+
  '<div class="row" style="margin-top:10px"><span class="muted" id="gd-count"></span>'+
@@ -1442,26 +1486,15 @@ PAGE_RENDER.docs=function(main){
  '<button class="btn-blue big-btn" id="gd-profile">'+esc(t("sendProfile"))+'</button>'+
  '<button class="btn-ghost big-btn" id="gd-copy">'+esc(t("copyLinks2"))+'</button></div></div></div>';
  const renderDocs=()=>{$("#gd-list").innerHTML=gDocs.length?
-   gDocs.map(d=>'<div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(61,111,224,.35);padding:9px 0"><span><b>'+esc(d.name)+'</b></span><button class="btn-cyan" data-doc="'+esc(d.id)+'" data-name="'+esc(d.name)+'">'+esc(t("loadDoc"))+'</button></div>').join("")
+   gDocs.map(d=>'<div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(61,111,224,.35);padding:9px 0"><span><b>'+esc(d.name)+'</b></span><button class="btn-cyan" data-doc="'+esc(d.id)+'" data-name="'+esc(d.name)+'" data-mime="'+esc(d.mimeType||"")+'">'+esc(t("loadDoc"))+'</button></div>').join("")
    :'<p class="muted">'+esc(t("noDocs"))+'</p>';
   $$("[data-doc]").forEach(b=>b.onclick=async()=>{setWorker("docs","working");
-    try{await loadDocLinks(b.dataset.doc,b.dataset.name);showLinks();setWorker("docs","done")}
+    try{await loadDocLinks(b.dataset.doc,b.dataset.name,b.dataset.mime);showLinks();setWorker("docs","done")}
     catch(e){setWorker("docs","error");toast(e.message)}})};
  const showLinks=()=>{$("#gd-links").value=gLoadedLinks.join("\n");
    $("#gd-count").textContent=gLoadedLinks.length+" "+t("linksFound")};
  renderDocs();showLinks();updateGoogleStatusUI();validateGoogleConnection();
- $("#gd-refresh").onclick=async()=>{if(googleState()!=="on")return googleConnectFlow();
-   try{await listGoogleDocs();renderDocs();updateGoogleStatusUI();toast(t("savedOk"))}catch(e){toast(e.message)}};
- $("#gd-auto").onclick=async()=>{if(googleState()!=="on")await connectGoogle().catch(e=>toast(e.message));
-   if(googleState()!=="on")return;
-   try{await listGoogleDocs();let made=0;
-     for(const d of gDocs){const match=[...directProfiles,...bulkProfiles]
-       .find(p=>p.name.toLowerCase()===d.name.toLowerCase());
-       if(match&&!bulkProfiles.some(p=>p.name===d.name)){
-         const links=await loadDocLinks(d.id,d.name);
-         if(links.length){bulkProfiles.push({name:d.name,links,done:[],daily:5,todayDate:"",todayCount:0,
-           download:true,clips:S.clips.enabled,customSkip:false,videoCount:0,clipCount:S.clips.perVideo,autoDaily:true});made++}}}
-     saveLocal();renderDocs();toast(t("addedOk")+" ("+made+")")}catch(e){toast(e.message)}};
+ $("#gd-select").onclick=()=>openGooglePicker();
  $("#gd-public").onclick=async()=>{const url=val("gd-url").trim();if(!url)return toast(t("enterLink"));
    try{const endpoint=url.includes("spreadsheets")?"/api/gsheet?url=":"/api/gdoc?url=";
      const d=await api(endpoint+encodeURIComponent(url));
