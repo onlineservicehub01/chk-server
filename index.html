@@ -2853,7 +2853,7 @@ function disconnectGoogle(){if(gToken&&window.google&&google.accounts&&google.ac
  const count=$("#gd-count");if(count)count.textContent=""}
 async function googleConnectFlow(){setWorker("docs","working");
  try{await connectGoogle();setWorker("docs","done");toast(t("googleConnected"));
-  showPage("docs");openGooglePicker()}
+  showPage("docs")}
  catch(e){setWorker("docs","error");updateGoogleStatusUI();toast(e.message)}}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gact]");if(!b)return;
  if(b.dataset.gact==="disconnect"){disconnectGoogle();toast(t("googleDisconnected"))}
@@ -3275,7 +3275,7 @@ PAGE_RENDER.docs=function(main){
  $("#gd-search").oninput=renderDocs;
  $("#gd-refresh-list").onclick=()=>loadAccessibleDocs(false);
  $("#gd-more").onclick=()=>loadAccessibleDocs(true);
- $("#gd-select").onclick=()=>openGooglePicker();
+ $("#gd-select").onclick=async()=>{await loadAccessibleDocs(false);const l=$("#gd-list");if(l)l.scrollIntoView({behavior:"smooth"})};
  $("#gd-select-all").onclick=()=>{
    (window.__gdVisibleDocs||[]).forEach(d=>gSelectedDocIds.add(d.id));renderDocs()};
  $("#gd-deselect").onclick=()=>{gSelectedDocIds.clear();renderDocs()};
