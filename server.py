@@ -824,6 +824,9 @@ class Handler(BaseHTTPRequestHandler):
                         {"Cache-Control": "no-store"})
 
     def security_headers(self):
+        # Bearer-token API (no cookies), so a permissive CORS origin is
+        # safe and lets the Chrome extension / other clients call it.
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -844,15 +847,46 @@ class Handler(BaseHTTPRequestHandler):
                          "frame-src https://accounts.google.com "
                          "https://docs.google.com https://drive.google.com; "
                          "object-src 'none'; frame-ancestors 'none'; base-uri 'self'")
-        if self.headers.get("X-Forwarded-Proto") == "https":
+        headers = getattr(self, "headers", None)
+        if headers is not None and headers.get("X-Forwarded-Proto") == "https":
             self.send_header("Strict-Transport-Security",
                              "max-age=31536000; includeSubDomains")
 
-    def read_json(self):
-        length = int(self.headers.get("Content-Length") or 0)
+    def _consume_body(self):
+        """Read the whole request body once, before any response.
+
+        HTTP/1.1 keep-alive: if a handler replies without reading the
+        body (e.g. logout/relock POSTs with body "{}"), the leftover
+        bytes prefix the next request line on the same connection and
+        turn "GET /" into "{}GET /", which BaseHTTPRequestHandler
+        rejects with a raw 501 page. Consuming the body up front for
+        every request makes that desync impossible.
+        """
+        if getattr(self, "_raw_body", None) is not None:
+            return self._raw_body
+        self._raw_body = b""
+        if (self.headers.get("Transfer-Encoding") or "").lower() == "chunked":
+            # Browsers/fetch never send chunked requests here; close the
+            # connection rather than risk stream desync.
+            self.close_connection = True
+            raise ValueError("Invalid request.")
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            self.close_connection = True
+            raise ValueError("Invalid request.")
+        if length < 0:
+            self.close_connection = True
+            raise ValueError("Invalid request.")
         if length > 3_000_000:
+            self.close_connection = True
             raise ValueError("Request is too large.")
-        raw = self.rfile.read(length) if length else b"{}"
+        if length:
+            self._raw_body = self.rfile.read(length)
+        return self._raw_body
+
+    def read_json(self):
+        raw = self._consume_body() or b"{}"
         try:
             return json.loads(raw.decode("utf-8") or "{}")
         except Exception:
@@ -889,9 +923,96 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.route()
 
-    def route(self):
+    def do_OPTIONS(self):
+        # Clean CORS preflight answer.
         self._response_started = False
         try:
+            self._consume_body()
+        except ValueError:
+            pass
+        self._response_started = True
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.send_header("Allow", "GET, HEAD, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods",
+                         "GET, HEAD, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers",
+                         "Authorization, Content-Type")
+        self.send_header("Access-Control-Max-Age", "86400")
+        self.security_headers()
+        self.end_headers()
+
+    def _method_not_allowed(self):
+        self._response_started = False
+        try:
+            self._consume_body()
+        except ValueError:
+            pass
+        try:
+            self.send_json({"error": "Method not allowed."}, 405)
+        except Exception:
+            pass
+
+    do_PUT = _method_not_allowed
+    do_DELETE = _method_not_allowed
+    do_PATCH = _method_not_allowed
+    do_TRACE = _method_not_allowed
+    do_CONNECT = _method_not_allowed
+
+    def send_error(self, code, message=None, explain=None):
+        """Never show the raw Python error page.
+
+        BaseHTTPRequestHandler calls this with 501 for any method
+        without a do_<METHOD> handler, including desynced request
+        lines like "{}GET". Normalize such a method back to the real
+        one and serve it; anything truly unknown gets a clean JSON
+        error (or a redirect home for browser navigation).
+        """
+        command = getattr(self, "command", "") or ""
+        if code == 501:
+            normalized = re.sub(r"^[^A-Za-z]+", "", command).upper()
+            if normalized in ("GET", "HEAD", "POST", "OPTIONS"):
+                self.command = normalized
+                self._raw_body = None
+                if normalized == "OPTIONS":
+                    return self.do_OPTIONS()
+                return self.route()
+        headers = getattr(self, "headers", None)
+        accept = ""
+        if headers is not None:
+            try:
+                accept = headers.get("Accept") or ""
+            except Exception:
+                accept = ""
+        status = code if isinstance(code, int) and 400 <= code <= 599 else 400
+        if status == 501:
+            status = 405
+        # Malformed request lines reach here before the HTTP version is
+        # parsed; without this the reply would have no status line.
+        if not str(getattr(self, "request_version", "")).startswith("HTTP/1."):
+            self.request_version = "HTTP/1.1"
+            self.close_connection = True
+        try:
+            if "text/html" in accept and status in (400, 404, 405, 501):
+                self._response_started = True
+                self.send_response(302)
+                self.send_header("Location", "/")
+                self.send_header("Content-Length", "0")
+                self.security_headers()
+                self.end_headers()
+                return
+            self.send_json(
+                {"error": "Invalid request. Please try again."}, status)
+        except Exception:
+            self.close_connection = True
+
+    def route(self):
+        self._response_started = False
+        self._raw_body = None
+        try:
+            # Always consume the request body first so no leftover
+            # bytes can desync the next keep-alive request.
+            self._consume_body()
             parsed = urlparse(self.path)
             path = parsed.path
             if len(self.path) > 4096:
