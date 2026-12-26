@@ -2164,11 +2164,10 @@ PAGE_RENDER.bulk=function(main){
    '<button class="btn-red" data-del="'+i+'">'+esc(t("delete"))+'</button></div></td></tr>').join("")+'</table></div>'
    :'<p class="muted">'+esc(t("noBulk"))+'</p>';
   const all=$("#bk-all");if(all)all.onchange=e=>$$(".bk-sel").forEach(c=>c.checked=e.target.checked);
-  $$("[data-f]").forEach(el=>el.onchange=()=>{const p=bulkProfiles[+el.dataset.i];
-    p[el.dataset.f]=el.type==="checkbox"?el.checked:Number(el.value)||0;
-    if(el.dataset.f==="clips"||el.dataset.f==="clipCount"){
-      overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=p.clips;overrides[p.name].clipCount=p.clipCount}
-    saveLocal()});
+  $$("[data-f]").forEach(el=>el.onchange=()=>{const p=bulkProfiles[+el.dataset.i];const v=el.type==="checkbox"?el.checked:Number(el.value)||0;
+    const applyAll=el.type!=="checkbox"||el.checked;
+    (applyAll?bulkProfiles:[p]).forEach(q=>{q[el.dataset.f]=v;overrides[q.name]=overrides[q.name]||{};overrides[q.name].clips=q.clips;overrides[q.name].clipCount=q.clipCount});
+    saveLocal();renderList()});
   $$("[data-today]").forEach(b=>b.onclick=async()=>{const started=await downloadBulkToday(bulkProfiles[+b.dataset.today],S.quality,false,{manual:true});if(started)showPage("run")});
   $$("[data-more]").forEach(b=>b.onclick=async()=>{const p=bulkProfiles[+b.dataset.more];
     const n=await askManualMore(p);if(!n)return;
