@@ -283,7 +283,7 @@ img{max-width:100%}
 @media (prefers-reduced-motion:reduce){#splash img,#splash .s-name,
  #splash .s-sub{animation:none}#splash .s-bar i{animation:none;width:100%}}
 </style>
-<style>.gate-logos img.chk,#splash img{animation:bhZoom .6s ease both,bhGlow 1.2s ease-in-out infinite alternate}@keyframes bhZoom{from{transform:scale(.6) rotate(-6deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}@keyframes bhGlow{from{filter:drop-shadow(0 0 6px gold)}to{filter:drop-shadow(0 0 22px #3fa9ff)}}</style><style>input,select,textarea{background:#0b1e4d!important;color:#fff!important;border-color:#7ea2ea!important}input::placeholder,textarea::placeholder{color:#bcd0ff!important}.topbar{overflow:hidden}.topbar input{max-width:220px}</style></head>
+<style>.gate-logos img.chk,#splash img{animation:bhZoom .6s ease both,bhGlow 1.2s ease-in-out infinite alternate}@keyframes bhZoom{from{transform:scale(.6) rotate(-6deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}@keyframes bhGlow{from{filter:drop-shadow(0 0 6px gold)}to{filter:drop-shadow(0 0 22px #3fa9ff)}}</style><style>input,select,textarea{background:#0b1e4d!important;color:#fff!important;border-color:#7ea2ea!important}input::placeholder,textarea::placeholder{color:#bcd0ff!important}.topbar{overflow:hidden}.topbar input{max-width:220px}</style><style>:root{color-scheme:dark}html,body{background:#020a2a!important}input,select,textarea{background:#0b1e4d!important;color:#fff!important;-webkit-text-fill-color:#fff!important;caret-color:#fff}input:-webkit-autofill,textarea:-webkit-autofill,select:-webkit-autofill{-webkit-box-shadow:0 0 0 1000px #0b1e4d inset!important;-webkit-text-fill-color:#fff!important}.picker-dialog{z-index:100000!important}</style></head>
 <body>
 <div id="splash" aria-hidden="true">
  <img src="/chk-logo.png?v=bh2" alt="BH BROTHER">
@@ -2838,8 +2838,7 @@ async function fetchGoogleName(){const r=await fetch("https://openidconnect.goog
  if(!r.ok)return false;
  const d=await r.json();gName=d.name||gName;gEmail=d.email||gEmail;saveGoogleSession();pushGoogleSync();return true}
 async function validateGoogleConnection(){updateGoogleStatusUI();
- if(gConnected&&!googleTokenValid()){silentRenewGoogle().then(ok=>{
-   if(ok)validateGoogleConnection()}).catch(()=>{});return}
+ if(gConnected&&!googleTokenValid()){return}
  if(googleState()!=="on")return;
  if(Date.now()-gLastValidate<60000&&gName)return;
  gLastValidate=Date.now();gChecking=true;updateGoogleStatusUI();
@@ -2859,10 +2858,7 @@ async function googleConnectFlow(){setWorker("docs","working");
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gact]");if(!b)return;
  if(b.dataset.gact==="disconnect"){disconnectGoogle();toast(t("googleDisconnected"))}
  else googleConnectFlow()});
-setInterval(()=>{if($("[data-gstatus]"))updateGoogleStatusUI();
- if(gConnected&&gTokenExp&&gTokenExp-Date.now()<120000&&!googleTokenValid())
-  silentRenewGoogle().catch(()=>{})},20000);
-scheduleGoogleRenewal();
+setInterval(()=>{if($("[data-gstatus]"))updateGoogleStatusUI()},20000);
 function connectGoogle(opts){const silent=!!(opts&&opts.silent);
  return new Promise(async(resolve,reject)=>{
  const cid=await ensureGoogleConfig();
