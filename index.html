@@ -45,7 +45,7 @@ h1 .tick svg,h2 .tick svg{width:22px;height:22px}
  pointer-events:none}
 @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 .gate-logos{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;margin-bottom:6px}
-.gate-logos img.chk{width:150px;height:150px;border-radius:50%;object-fit:cover;
+.gate-logos img.chk{object-fit:contain;width:150px;height:150px;border-radius:50%;object-fit:cover;
  border:3px solid var(--yellow);box-shadow:0 0 0 6px rgba(255,210,31,.16),0 18px 44px rgba(0,0,0,.55);
  animation:splashLogo .35s cubic-bezier(.2,1.4,.4,1) both}
 .gate-logos img.osh{width:104px;height:52px;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
@@ -245,7 +245,7 @@ img{max-width:100%}
   #gate{padding:12px}
   .gate-card{padding:22px 16px;border-radius:14px}
   .gate-card h1{font-size:30px}
-  .gate-logos img.chk{width:62px;height:62px}
+  .gate-logos img.chk{object-fit:contain;width:62px;height:62px}
   .gate-logos img.osh{width:92px;height:62px}
   .brand img.osh{width:52px;height:34px}
   .brand img.chk{width:34px;height:34px}
@@ -2454,7 +2454,7 @@ PAGE_RENDER.share=function(main){
  const enc=encodeURIComponent(msg),encUrl=encodeURIComponent(CHK_SHARE_URL);
  main.innerHTML=pageHead("shareTitle","shareSub")+
  '<div class="panel" style="text-align:center">'+
- '<img src="/chk-logo.png" alt="BH BROTHER" style="width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid var(--yellow)">'+
+ '<img src="/chk-logo.png" alt="BH BROTHER" style="width:110px;height:110px;border-radius:50%;object-fit:contain;background:#071233;border:3px solid var(--yellow)">'+
  '<h3 style="margin:10px 0 4px">BH BROTHER <span style="color:#38bdf8" aria-label="Verified">✔</span></h3>'+
  '<p class="muted" style="line-height:1.7">'+esc(t("fastDownloader"))+'<br>Online Service Hub • '+esc(t("owner"))+': Hammad Chaudhry<br>'+esc(t("askAdmin"))+'</p>'+
  '<div style="margin:14px auto;max-width:280px"><canvas id="share-qr" style="width:100%;height:auto;border-radius:14px" role="img" aria-label="'+esc(t("scanQr"))+'"></canvas>'+
@@ -2605,7 +2605,7 @@ PAGE_RENDER.about=function(main){
  main.innerHTML=pageHead("about")+
  '<section class="about-hero">'+
  '<img src="/chk-logo.png" alt="BH BROTHER" style="width:190px;height:190px;'+
- 'border-radius:50%;object-fit:cover;border:3px solid var(--yellow);'+
+ 'border-radius:50%;object-fit:contain;background:#071233;border:3px solid var(--yellow);'+
  'box-shadow:0 0 0 6px rgba(255,210,31,.16),0 18px 44px rgba(0,0,0,.55)">'+
 
  '<h2 class="about-chk">BH BROTHER <span class="tick">'+TICK+'</span> '+badge+'</h2>'+
@@ -2613,7 +2613,7 @@ PAGE_RENDER.about=function(main){
  '<div class="about-tagline">'+esc(t("fastDownloader"))+' — '+esc(t("aboutSince"))+'</div>'+
  '<p class="about-intro">'+esc(t("aboutIntro"))+'</p></section>'+
  '<section class="about-owner">'+
- '<div class="about-photo-frame"><img src="/admin-photo.jpg" alt="Hammad Chaudhry"></div>'+
+ '<div class="about-photo-frame"><img src="/chk-logo.png" alt="Hammad Chaudhry"></div>'+
  '<div class="about-owner-info"><h3>Hammad Chaudhry <span class="tick">'+TICK+'</span> '+badge+'</h3>'+
  '<div class="about-owner-title">'+esc(t("officialAdmin"))+': Hammad Chaudhry — '+esc(t("founderOwner"))+'</div>'+
  '<div class="about-owner-title" style="margin-top:6px">👔 '+esc(t("managerWord"))+': Babar</div>'+
