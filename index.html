@@ -2878,7 +2878,7 @@ function connectGoogle(opts){const silent=!!(opts&&opts.silent);
   error_callback:()=>reject(new Error(silent?t("googleTapReconnect"):t("wrongTry")))});
  /* silent: prompt "none" renews without any popup when Google allows;
     interactive connect keeps the normal account/consent flow. */
- client.requestAccessToken(silent?{prompt:"none",...(gEmail?{hint:gEmail}:{})}:(gEmail?{hint:gEmail}:{}))})}
+ client.requestAccessToken(silent?{prompt:"none",...(gEmail?{hint:gEmail}:{})}:{prompt:"consent",...(gEmail?{hint:gEmail}:{})})})}
 async function googleAuthedFetch(url,opts){await ensureGoogleToken();
  let r=await fetch(url,{...(opts||{}),
   headers:{...((opts&&opts.headers)||{}),Authorization:"Bearer "+gToken}});
@@ -3122,7 +3122,7 @@ async function loadAccessibleDocs(more){
    gDocsNextPage=d.nextPageToken||"";
    for(const f of files)if(!gDocs.some(x=>x.id===f.id))gDocs.push(f);
    savePickedDocs();
- }catch(e){/* list is best-effort; picked docs still show */}
+ }catch(e){toast(t("wrongTry"))}
  gDocsLoading=false;
  if(window.renderAccessibleDocs)renderAccessibleDocs();
 }
