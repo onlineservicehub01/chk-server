@@ -2157,11 +2157,7 @@ PAGE_RENDER.bulk=function(main){
    '<td><input type="number" data-f="clipCount" data-i="'+i+'" value="'+(p.clipCount||S.clips.perVideo)+'" min="1" max="50" style="width:70px"></td>'+
    '<td><input type="number" data-f="daily" data-i="'+i+'" value="'+(p.daily||5)+'" min="1" style="width:70px"></td>'+
    '<td><div class="progress" style="width:90px"><div style="width:'+(p.links.length?Math.round(p.done.length/p.links.length*100):0)+'%"></div></div></td>'+
-   '<td><div class="row"><button class="btn-green" data-today="'+i+'">'+esc(t("downloadToday"))+'</button>'+
-   '<button class="btn-cyan" data-more="'+i+'">'+esc(t("downloadMoreNow"))+'</button>'+
-   '<button class="btn-blue" data-edit="'+i+'">'+esc(t("edit"))+'</button>'+
-   '<button class="btn-ghost" data-reset="'+i+'">'+esc(t("reset"))+'</button>'+
-   '<button class="btn-red" data-del="'+i+'">'+esc(t("delete"))+'</button></div></td></tr>').join("")+'</table></div>'
+   '</tr>').join("")+'</table></div>'
    :'<p class="muted">'+esc(t("noBulk"))+'</p>';
   const all=$("#bk-all");if(all)all.onchange=e=>$$(".bk-sel").forEach(c=>c.checked=e.target.checked);
   $$("[data-f]").forEach(el=>el.oninput=el.onchange=()=>{const p=bulkProfiles[+el.dataset.i];const v=el.type==="checkbox"?el.checked:Number(el.value)||0;
