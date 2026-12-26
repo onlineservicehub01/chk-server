@@ -1461,23 +1461,6 @@ PAGE_RENDER.run=function(main){
  '<div class="row" style="justify-content:flex-end;margin-bottom:10px"><span class="muted" id="run-last"></span></div>'+
  workerHtml()+
  '<p class="muted" style="color:#fbbf24;margin-bottom:12px">ℹ '+esc(t("tip"))+'</p>'+
- '<div class="panel"><h3>'+esc(t("download"))+'</h3>'+
- '<div class="row"><input type="text" id="r-url" placeholder="'+esc(t("pasteLink"))+'" style="flex:1;min-width:200px">'+
- '<button class="btn-ghost" id="r-paste">'+esc(t("paste"))+'</button>'+
- '<button class="btn-blue" id="r-preview">'+esc(t("preview"))+'</button></div>'+
- '<div id="r-preview-box" style="margin-top:12px"></div>'+
- '<div class="row" style="margin-top:12px"><label>'+esc(t("kind"))+'</label>'+
- sel("r-kind",[["video",t("video")],["audio",t("audio")],["photo",t("photo")],["thumbnail",t("thumbnail")],["profile",t("profilePic")],["captions",t("captions")],["original",t("original")]],"video")+
- '<label>'+esc(t("quality"))+'</label>'+
- sel("r-quality",[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["144","144p"]],S.quality)+
- '<button class="btn-green big-btn" id="r-download">⬇ '+esc(t("download"))+'</button></div></div>'+
- '<div class="panel"><h3>'+esc(t("batchDownload"))+'</h3>'+
- '<textarea class="links" id="r-batch" placeholder="'+esc(t("addLinks"))+'"></textarea>'+
- '<div class="row" style="margin-top:10px"><button class="btn-ghost" id="r-batch-paste">'+esc(t("paste"))+'</button>'+
- '<button class="btn-green big-btn" id="r-batch-go">⬇ '+esc(t("downloadAll"))+'</button>'+
- '<span class="muted" id="r-batch-count"></span></div>'+
- '<p class="muted" style="margin:10px 0 0">'+esc(t("mixedNote"))+'</p>'+
- '<div id="r-batch-groups"></div></div>'+
  '<div id="dl-queue"></div>'+
  '<p style="color:var(--yellow);font-weight:700;margin:14px 0 8px" id="run-ready">'+esc(t("ready"))+'</p>'+
  '<div class="panel" style="margin-top:16px"><h3>'+esc(t("history"))+'</h3><div id="r-history"></div>'+
@@ -1492,62 +1475,6 @@ PAGE_RENDER.run=function(main){
    toast(t("resumed"));resumeAllDownloads()};
  $("#r-fresh").onclick=()=>{dlQueue.forEach(i=>{i.canceled=true;i.paused=false;try{i.controller&&i.controller.abort()}catch(e){}});
    dlQueue=[];queuePaused=false;setAllWorkers("");renderQueue();updateRunStatus();toast(t("freshDone"))};
- const pasteInto=async id=>{try{const text=await navigator.clipboard.readText();
-   document.getElementById(id).value=text;updateBatchCount()}catch(e){toast(t("pasteLink"))}};
- $("#r-paste").onclick=()=>pasteInto("r-url");
- $("#r-batch-paste").onclick=()=>pasteInto("r-batch");
- const updateBatchCount=()=>{const links=splitLinks(val("r-batch"));
-   $("#r-batch-count").textContent=links.length?links.length+" links":"";
-   const host=$("#r-batch-groups");if(!host)return;
-   const groups=groupLinksByPlatform(links);
-   host.innerHTML=groups.length>1||links.length?groups.map(([name,ls],gi)=>
-    '<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:10px">'+
-    '<b>'+esc(t("platformLinks").replace("{platform}",name))+' — '+ls.length+'</b>'+
-    '<span class="row"><button class="btn-ghost" data-pcopy="'+gi+'">'+esc(t("copyLinks"))+'</button>'+
-    '<button class="btn-green" data-pdl="'+gi+'">⬇ '+esc(t("downloadThisPlatform"))+'</button></span></div>'
-   ).join(""):"";
-   host.querySelectorAll("[data-pcopy]").forEach(b=>b.onclick=async()=>{
-     const ls=groups[+b.dataset.pcopy][1];
-     try{await navigator.clipboard.writeText(ls.join("\n"));toast(t("copied"))}
-     catch(e){toast(ls.join("\n"))}});
-   host.querySelectorAll("[data-pdl]").forEach(b=>b.onclick=async()=>{
-     const ls=groups[+b.dataset.pdl][1];
-     if(!await ensureMultiDownloadNotice(ls.length))return;
-     ls.forEach(u=>downloadWithClips(u,val("r-kind"),val("r-quality"),"",
-       {explicitQuality:true,batchTotal:ls.length}))})};
- $("#r-batch").oninput=updateBatchCount;
- let previewMeta={};
-  $("#r-preview").onclick=async()=>{const url=(splitLinks(val("r-url"))[0]||"");if(!url)return toast(t("enterLink"));
-   $("#r-preview-box").innerHTML='<span class="muted">'+esc(t("previewLoading"))+'</span>';setWorker("queue","working");
-   try{const info=await api("/api/info?url="+encodeURIComponent(url));previewMeta=info;setWorker("queue","done");
-     $("#r-preview-box").innerHTML='<div class="row" style="align-items:flex-start">'+
-      (info.thumbnail?'<img src="'+esc(info.thumbnail)+'" style="width:150px;height:88px;object-fit:cover;border-radius:10px" alt="">':"")+
-      '<div style="flex:1;min-width:200px"><b>'+esc(info.title)+'</b><div class="muted">'+esc(info.author)+
-      (info.duration?" • "+Math.floor(info.duration/60)+":"+String(info.duration%60).padStart(2,"0"):"")+
-      ((info.formats&&info.formats.length)?" • "+esc(t("availableUpTo"))+" "+Math.max(...info.formats.map(f=>f.height||0))+"p":"")+'</div>'+
-      '<div class="muted" style="white-space:pre-wrap;max-height:220px;overflow:auto;margin-top:6px">'+esc(info.description||"")+'</div>'+
-      (info.description?'<button class="btn small" id="r-copy-desc" style="margin-top:8px">Copy Description</button>':"")+
-      '</div></div>';
-     const cd=$("#r-copy-desc");if(cd)cd.onclick=async()=>{try{await navigator.clipboard.writeText(info.description||"");toast("Description copied")}catch(e){toast(info.description||"")}}}
-
-   catch(e){setWorker("queue","error");$("#r-preview-box").innerHTML='<span style="color:#fca5a5">'+esc(e.message)+'</span>'}};
- $("#r-download").onclick=()=>{const links=splitLinks(val("r-url"));
-   if(!links.length)return toast(t("enterLink"));
-   const kind=val("r-kind");
-   const go=q=>links.forEach(u=>downloadWithClips(u,kind,q,"",
-     {...(links.length===1?previewMeta:{}),explicitQuality:true,
-      batchTotal:links.length}));
-   if(kind==="video"||kind==="original")askResolution(go);else go(val("r-quality"))};
- $("#r-batch-go").onclick=async()=>{const links=splitLinks(val("r-batch"));
-   if(!links.length)return toast(t("enterLinks"));
-   const kind=val("r-kind");
-   const go=async q=>{if(links.length>=3){
-      const name=prompt(t("profileNameAsk"),"");
-      if(name){const daily=Number(prompt(t("dailyAsk"),"5"))||5;
-        downloadBulkToday(upsertBulkProfile(name.trim(),links,daily),q,true);return}}
-     if(!await ensureMultiDownloadNotice(links.length))return;
-     links.forEach(u=>downloadWithClips(u,kind,q,"",{explicitQuality:true,batchTotal:links.length}))};
-   if(kind==="video"||kind==="original")askResolution(go);else go(val("r-quality"))};
  $("#r-clear-history").onclick=()=>{historyLog=[];saveLocal();renderHistory()};
 };
 const PLATFORMS=[
