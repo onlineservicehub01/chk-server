@@ -2306,7 +2306,7 @@ class Handler(BaseHTTPRequestHandler):
             self.security_headers()
             self.end_headers()
             return
-        cache = ("no-cache" if filename in ("index.html", "sw.js")
+        cache = ("no-store, no-cache, must-revalidate" if filename in ("index.html", "sw.js", "manifest.webmanifest")
                  else "public, max-age=604800, immutable")
         extra = {"ETag": etag, "Cache-Control": cache,
                  "Vary": "Accept-Encoding"}
