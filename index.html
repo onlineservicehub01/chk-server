@@ -1312,7 +1312,7 @@ function renderQueue(){const host=$("#dl-queue");if(!host)return;
  host.querySelectorAll("[data-all]").forEach(b=>b.onclick=()=>{
   if(b.dataset.all==="pause"){queuePaused=true;dlQueue.forEach(i=>{if(i.status==="downloading"||i.status==="waiting")i.paused=true})}
   if(b.dataset.all==="resume"){resumeAllDownloads()}
-  if(b.dataset.all==="cancel"){dlQueue.forEach(i=>{if(["downloading","waiting","save-failed"].includes(i.status)){i.canceled=true;i.paused=false;i.pendingSave=null;if(i.status!=="downloading")i.status="canceled";try{i.controller&&i.controller.abort()}catch(e){}}})}
+  if(b.dataset.all==="cancel"){dlQueue.forEach(i=>{i.canceled=true;i.paused=false;i.pendingSave=null;try{i.controller&&i.controller.abort()}catch(e){}});dlQueue.length=0;bulkReserved.clear()}
   renderQueue();updateRunStatus()});
  renderQueueButtons()}
 function itemHtml(item){
