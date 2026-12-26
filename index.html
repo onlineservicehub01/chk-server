@@ -1409,7 +1409,7 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
  if(!clipsOn){const items=[{url,kind,quality,profileName,...meta}];enqueue(items);return items}
  let duration=meta.duration;
  if(!duration){try{const info=await api("/api/info?url="+encodeURIComponent(url));
-   duration=info.duration;meta={...meta,title:info.title,author:info.author,description:info.description,thumbnail:info.thumbnail}}catch(e){toast(e.message);return[]}}
+   duration=info.duration;meta={...meta,title:info.title||"Amazing Video You Must Watch!",author:info.author,description:info.description||"Watch this amazing video till the end! Like, share and follow for more.",thumbnail:info.thumbnail}}catch(e){toast(e.message);return[]}}
  if(!duration){toast(t("clipsProbeFail"));return[]}
  const mode=S.clips.mode==="fixed"?"seconds":"parts";
  const value=mode==="seconds"?(Number(S.clips.fixedSeconds)||60)
