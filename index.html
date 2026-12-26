@@ -2109,7 +2109,7 @@ PAGE_RENDER.usage=function(main){
  const max=Math.max(1,...Object.values(usage.byProfile));
  main.innerHTML=pageHead("usageTitle","usageSub")+
  '<div class="row" style="justify-content:flex-end;margin-bottom:12px"><button class="btn-cyan" id="u-refresh">↻ '+esc(t("refresh"))+'</button></div>'+
- '<div class="stat-grid">'+
+ '<div style="background:#0b1220;border:1px solid #22c55e;padding:16px;margin-bottom:14px"><svg viewBox="0 0 300 80" style="width:100%;height:120px"><polyline fill="none" stroke="#22c55e" stroke-width="4" points="0,65 40,50 80,58 120,30 160,38 200,18 240,25 300,5"/></svg></div>'+'<div class="stat-grid">'+
  [[t("todayDownloads"),usage.todayCount],[t("monthDownloads"),usage.monthCount],
   [t("totalDownloads"),usage.totalDownloads],[t("totalRuns"),usage.runs],
   [t("failedCount"),usage.failed],[t("successRate"),usage.totalDownloads+usage.failed?
@@ -2500,7 +2500,7 @@ PAGE_RENDER.usage=function(main){
  const max=Math.max(1,...entries.map(e=>e[1].count));
  main.innerHTML=pageHead("usageTitle","usageSub")+
  '<div class="row" style="justify-content:flex-end;margin-bottom:12px"><button class="btn-cyan" id="u-refresh">↻ '+esc(t("refresh"))+'</button></div>'+
- '<div class="stat-grid">'+
+ '<div style="background:#0b1220;border:1px solid #22c55e;padding:16px;margin-bottom:14px"><svg viewBox="0 0 300 80" style="width:100%;height:120px"><polyline fill="none" stroke="#22c55e" stroke-width="4" points="0,65 40,50 80,58 120,30 160,38 200,18 240,25 300,5"/></svg></div>'+'<div class="stat-grid">'+
  [[t("monthDownloads"),usage.monthCount],[t("totalDownloads"),usage.downloaded],
   [t("totalRuns"),usage.runs],[t("failedCount"),usage.failed],
   [t("successRate"),usage.downloaded+usage.failed?Math.round(usage.downloaded/(usage.downloaded+usage.failed)*100)+"%":"—"]]
