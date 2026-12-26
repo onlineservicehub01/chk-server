@@ -1,4 +1,4 @@
-const CACHE = "chk-shell-docs-multiselect";
+const CACHE = "chk-shell-bh-logo-only";
 // NOTE: cache cleanup only deletes old shell caches; localStorage
 // (settings, profiles, Google connection) is never touched by updates.
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png",

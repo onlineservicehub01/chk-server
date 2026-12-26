@@ -165,9 +165,38 @@ def _db_init(conn):
                         "ON chk_members (expires)")
             cur.execute("CREATE TABLE IF NOT EXISTS chk_admins ("
                         "email TEXT PRIMARY KEY, added BIGINT, "
-                        "added_by TEXT DEFAULT '')")
+                        "added_by TEXT DEFAULT '', expires BIGINT)")
+            # Admin duration (quick/Custom/Lifetime like members):
+            # existing admins get expires=NULL = Lifetime, preserved.
+            cur.execute("ALTER TABLE chk_admins "
+                        "ADD COLUMN IF NOT EXISTS expires BIGINT")
+            # Member device limit: 1 default, 0=Unlimited, N=custom.
+            cur.execute("ALTER TABLE chk_members "
+                        "ADD COLUMN IF NOT EXISTS device_limit "
+                        "INTEGER DEFAULT 1")
+            cur.execute("CREATE TABLE IF NOT EXISTS "
+                        "chk_member_sessions (jti TEXT PRIMARY KEY, "
+                        "email TEXT, created BIGINT)")
+            cur.execute("CREATE INDEX IF NOT EXISTS "
+                        "chk_member_sessions_email_idx ON "
+                        "chk_member_sessions (email, created)")
             cur.execute("CREATE TABLE IF NOT EXISTS chk_meta ("
                         "key TEXT PRIMARY KEY, value TEXT)")
+            # Live presence heartbeat: Active sirf tab jab member
+            # asal mein app chala raha ho (last_seen ~2 min ke andar).
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_presence ("
+                        "email TEXT PRIMARY KEY, role TEXT DEFAULT '', "
+                        "last_seen BIGINT, online BOOLEAN DEFAULT TRUE)")
+            cur.execute("CREATE INDEX IF NOT EXISTS chk_presence_seen_idx "
+                        "ON chk_presence (last_seen DESC)")
+            # Account-synced Google Docs connection per Gmail:
+            # connected flag/name/selected Docs/profile doc links.
+            # Google access token is NEVER stored server-side.
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_gdocs ("
+                        "email TEXT PRIMARY KEY, "
+                        "connected BOOLEAN DEFAULT FALSE, "
+                        "name TEXT DEFAULT '', docs JSONB DEFAULT '[]', "
+                        "profiles JSONB DEFAULT '[]', updated BIGINT)")
             cur.execute("CREATE TABLE IF NOT EXISTS chk_records ("
                         "id TEXT PRIMARY KEY, time BIGINT, event TEXT, "
                         "role TEXT, name TEXT, email TEXT, device TEXT, "
@@ -205,9 +234,10 @@ def _db_init(conn):
                          r.get("note", ""), r.get("device_jti")))
                 for email, r in (old.get("admins") or {}).items():
                     cur.execute(
-                        "INSERT INTO chk_admins VALUES (%s,%s,%s) "
+                        "INSERT INTO chk_admins VALUES (%s,%s,%s,%s) "
                         "ON CONFLICT (email) DO NOTHING",
-                        (email, r.get("added"), r.get("added_by", "")))
+                        (email, r.get("added"), r.get("added_by", ""),
+                         r.get("expires")))
                 for r in (old.get("records") or []):
                     cur.execute(
                         "INSERT INTO chk_records VALUES "
@@ -229,6 +259,20 @@ def _db_init(conn):
                     (str(old.get("admin_limit") or DEFAULT_ADMIN_LIMIT),))
                 cur.execute("INSERT INTO chk_meta VALUES ('migrated_v2','1') "
                             "ON CONFLICT (key) DO NOTHING")
+            # Owner order: mudasirsaeedgg786@gmail.com Lifetime Full
+            # Access Admin (removable by main admin; seed sirf ek
+            # dafa, remove honay par dobara auto-add nahi hoga).
+            cur.execute("SELECT value FROM chk_meta "
+                        "WHERE key='seed_admin_mudasir'")
+            if not cur.fetchone():
+                cur.execute(
+                    "INSERT INTO chk_admins VALUES (%s,%s,%s,NULL) "
+                    "ON CONFLICT (email) DO UPDATE SET expires=NULL",
+                    ("mudasirsaeedgg786@gmail.com", time.time(),
+                     "owner"))
+                cur.execute(
+                    "INSERT INTO chk_meta VALUES ('seed_admin_mudasir','1') "
+                    "ON CONFLICT (key) DO NOTHING")
         conn.commit()
         _db_ready = True
 
@@ -240,6 +284,13 @@ def _defaults(data):
     data.setdefault("records", [])
     data.setdefault("revoked", {})
     data.setdefault("locked", {})
+    data.setdefault("presence", {})
+    data.setdefault("gdocs", {})
+    data.setdefault("member_sessions", {})
+    if not data.get("seed_admin_mudasir"):
+        data["seed_admin_mudasir"] = True
+        data["admins"]["mudasirsaeedgg786@gmail.com"] = {
+            "added": time.time(), "added_by": "owner", "expires": None}
     return data
 
 
@@ -289,19 +340,21 @@ def _session_cache_clear():
 
 def _member_row(r):
     return {"plan": r[0] or "", "added": r[1], "expires": r[2],
-            "price": r[3] or "", "note": r[4] or "", "device_jti": r[5]}
+            "price": r[3] or "", "note": r[4] or "", "device_jti": r[5],
+            "device_limit": r[6] if len(r) > 6 and r[6] is not None else 1}
 
 
 def store_access(email):
     """(role, row) by indexed PK lookup, or (None, None)."""
     if DATABASE_URL:
         with _Db() as conn, conn.cursor() as cur:
-            cur.execute("SELECT added FROM chk_admins WHERE email=%s", (email,))
+            cur.execute("SELECT added,expires FROM chk_admins "
+                        "WHERE email=%s", (email,))
             row = cur.fetchone()
             if row:
-                return "admin", {"plan": "Unlimited", "expires": None,
+                return "admin", {"plan": "Unlimited", "expires": row[1],
                                  "added": row[0]}
-            cur.execute("SELECT plan,added,expires,price,note,device_jti "
+            cur.execute("SELECT plan,added,expires,price,note,device_jti,device_limit "
                         "FROM chk_members WHERE email=%s", (email,))
             row = cur.fetchone()
             if row:
@@ -309,7 +362,8 @@ def store_access(email):
             return None, None
     def lookup(data):
         if email in data["admins"]:
-            return "admin", {"plan": "Unlimited", "expires": None,
+            return "admin", {"plan": "Unlimited",
+                             "expires": data["admins"][email].get("expires"),
                              "added": data["admins"][email].get("added")}
         row = data["members"].get(email)
         return ("member", row) if row else (None, None)
@@ -343,6 +397,72 @@ def store_bind_device(email, jti):
         if email in data["members"]:
             data["members"][email]["device_jti"] = jti
     data_update(bind)
+
+
+def _clean_device_limit(value, default=1):
+    try:
+        n = int(value)
+    except Exception:
+        return default
+    return max(0, min(10000, n))
+
+
+def store_register_member_session(email, jti, limit):
+    """Nayi device login: session register; limit se zyada hon to
+    sab se purani session automatic logout (revoke). 0=Unlimited."""
+    limit = _clean_device_limit(limit)
+    now = int(time.time())
+    revoked = []
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("INSERT INTO chk_member_sessions VALUES "
+                        "(%s,%s,%s) ON CONFLICT (jti) DO NOTHING",
+                        (jti, email, now))
+            if limit:
+                cur.execute("SELECT jti FROM chk_member_sessions "
+                            "WHERE email=%s ORDER BY created ASC, jti",
+                            (email,))
+                rows = [r[0] for r in cur.fetchall()]
+                excess = rows[:-limit] if len(rows) > limit else []
+                for old in excess:
+                    cur.execute("DELETE FROM chk_member_sessions "
+                                "WHERE jti=%s", (old,))
+                    revoked.append(old)
+            conn.commit()
+    else:
+        def reg(data):
+            lst = data["member_sessions"].setdefault(email, [])
+            if not any(x["jti"] == jti for x in lst):
+                lst.append({"jti": jti, "created": now})
+            if limit and len(lst) > limit:
+                excess = lst[:-limit]
+                revoked.extend(x["jti"] for x in excess)
+                data["member_sessions"][email] = lst[-limit:]
+        data_update(reg)
+    for old in revoked:
+        if old != jti:
+            store_revoke(old, email)
+    return revoked
+
+
+def store_member_session_ok(email, jti, limit):
+    if not _clean_device_limit(limit):
+        return True
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM chk_member_sessions "
+                        "WHERE email=%s", (email,))
+            if not cur.fetchone()[0]:
+                return True  # legacy session, agli login par register
+            cur.execute("SELECT 1 FROM chk_member_sessions "
+                        "WHERE jti=%s AND email=%s", (jti, email))
+            return bool(cur.fetchone())
+    def check(data):
+        lst = data["member_sessions"].get(email) or []
+        if not lst:
+            return True
+        return any(x["jti"] == jti for x in lst)
+    return data_read(check)
 
 
 def store_unlock(jti):
@@ -411,7 +531,230 @@ def store_add_record(entry):
     data_update(add)
 
 
+PRESENCE_ONLINE_SECONDS = 120
+
+
+def store_presence(email, role, online=True):
+    """Heartbeat: app open + periodic ping. last_seen server time."""
+    email = (email or "").strip().lower()
+    if not email:
+        return
+    now = int(time.time())
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO chk_presence VALUES (%s,%s,%s,%s) "
+                "ON CONFLICT (email) DO UPDATE SET role=EXCLUDED.role, "
+                "last_seen=EXCLUDED.last_seen, online=EXCLUDED.online",
+                (email, role or "", now, bool(online)))
+            conn.commit()
+        return
+    def beat(data):
+        data["presence"][email] = {"role": role or "", "last_seen": now,
+                                   "online": bool(online)}
+    data_update(beat)
+
+
+def _clean_gdocs_state(body):
+    docs = []
+    for d in (body.get("docs") or [])[:200]:
+        if isinstance(d, dict) and d.get("id"):
+            docs.append({"id": str(d["id"])[:200],
+                         "name": str(d.get("name") or "")[:300],
+                         "mimeType": str(d.get("mimeType") or "")[:120]})
+    profiles = []
+    for pr in (body.get("profiles") or [])[:500]:
+        if isinstance(pr, dict) and pr.get("docId"):
+            profiles.append({
+                "name": str(pr.get("name") or "")[:120],
+                "docId": str(pr["docId"])[:200],
+                "docName": str(pr.get("docName") or "")[:300],
+                "docMime": str(pr.get("docMime") or "")[:120],
+                "daily": max(1, min(1000, int(pr.get("daily") or 3)))})
+    return {"connected": bool(body.get("connected")),
+            "name": str(body.get("name") or "")[:200],
+            "docs": docs, "profiles": profiles,
+            "updated": int(time.time())}
+
+
+def store_gdocs_get(email):
+    email = (email or "").strip().lower()
+    if not email:
+        return None
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT connected,name,docs,profiles,updated "
+                        "FROM chk_gdocs WHERE email=%s", (email,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            return {"connected": bool(row[0]), "name": row[1] or "",
+                    "docs": row[2] or [], "profiles": row[3] or [],
+                    "updated": row[4] or 0}
+    return data_read(lambda d: d["gdocs"].get(email))
+
+
+def store_gdocs_set(email, body):
+    email = (email or "").strip().lower()
+    state = _clean_gdocs_state(body or {})
+    if not state["connected"]:
+        state["docs"], state["profiles"], state["name"] = [], [], ""
+    if DATABASE_URL:
+        import json as _json
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO chk_gdocs VALUES (%s,%s,%s,%s::jsonb,"
+                "%s::jsonb,%s) ON CONFLICT (email) DO UPDATE SET "
+                "connected=EXCLUDED.connected,name=EXCLUDED.name,"
+                "docs=EXCLUDED.docs,profiles=EXCLUDED.profiles,"
+                "updated=EXCLUDED.updated",
+                (email, state["connected"], state["name"],
+                 _json.dumps(state["docs"]),
+                 _json.dumps(state["profiles"]), state["updated"]))
+            conn.commit()
+        return state
+    def save(data):
+        data["gdocs"][email] = state
+        return state
+    return data_update(save)
+
+
+def _presence_view(row, now=None):
+    now = now or time.time()
+    if not row:
+        return {"online": False, "last_seen": None}
+    last = row.get("last_seen")
+    return {"online": bool(row.get("online", True)) and bool(last)
+            and (now - last) <= PRESENCE_ONLINE_SECONDS,
+            "last_seen": last}
+
+
+def store_presence_map(emails):
+    """{email: {online,last_seen}} for the listed page only."""
+    emails = [e for e in dict.fromkeys(emails) if e]
+    if not emails:
+        return {}
+    now = time.time()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT email,last_seen,online FROM chk_presence "
+                        "WHERE email = ANY(%s)", (emails,))
+            return {r[0]: _presence_view(
+                        {"last_seen": r[1], "online": r[2]}, now)
+                    for r in cur.fetchall()}
+    def build(data):
+        return {e: _presence_view(data["presence"].get(e), now)
+                for e in emails if e in data["presence"]}
+    return data_read(build)
+
+
+def store_main_presence():
+    """Aggregate presence for the 2 main admins (emails never shown)."""
+    now = time.time()
+    rows = []
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT email,last_seen,online FROM chk_presence "
+                        "WHERE role='admin'")
+            rows = [{"email": r[0], "last_seen": r[1], "online": r[2]}
+                    for r in cur.fetchall()]
+    else:
+        def build(data):
+            return [{"email": e, **r}
+                    for e, r in data["presence"].items()
+                    if r.get("role") == "admin"]
+        rows = data_read(build)
+    mains = [r for r in rows if is_main_admin(r["email"])]
+    if not mains:
+        return {"online": False, "last_seen": None}
+    last = max((r.get("last_seen") or 0) for r in mains) or None
+    online = any(_presence_view(r, now)["online"] for r in mains)
+    return {"online": online, "last_seen": last}
+
+
+_sweep_at = [0]
+_sweep_lock = threading.Lock()
+
+
+def sweep_expired(force=False):
+    """Muddat khatam = member/admin Gmail/record automatic remove.
+    Lifetime + permanent main admins kabhi nahi. Sirf audit count
+    rehta hai, Gmail record nahi rehta. Sessions revoke."""
+    now = time.time()
+    with _sweep_lock:
+        if not force and now - _sweep_at[0] < 60:
+            return 0
+        _sweep_at[0] = now
+    removed = []
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT email FROM chk_members "
+                        "WHERE expires IS NOT NULL AND expires<=%s",
+                        (int(now),))
+            members = [r[0] for r in cur.fetchall()]
+            cur.execute("SELECT email FROM chk_admins "
+                        "WHERE expires IS NOT NULL AND expires<=%s",
+                        (int(now),))
+            admins = [r[0] for r in cur.fetchall()]
+            removed = members + admins
+            for email in removed:
+                cur.execute("SELECT jti FROM chk_member_sessions "
+                            "WHERE email=%s", (email,))
+                for (jti,) in cur.fetchall():
+                    cur.execute("INSERT INTO chk_revoked VALUES "
+                                "(%s,%s) ON CONFLICT DO NOTHING",
+                                (jti, int(now)))
+                cur.execute("DELETE FROM chk_member_sessions "
+                            "WHERE email=%s", (email,))
+                cur.execute("DELETE FROM chk_presence WHERE email=%s",
+                            (email,))
+                cur.execute("DELETE FROM chk_gdocs WHERE email=%s",
+                            (email,))
+                cur.execute("DELETE FROM chk_records WHERE email=%s",
+                            (email,))
+            if members:
+                cur.execute("DELETE FROM chk_members WHERE email "
+                            "= ANY(%s)", (members,))
+            if admins:
+                cur.execute("DELETE FROM chk_admins WHERE email "
+                            "= ANY(%s)", (admins,))
+            if removed:
+                cur.execute("INSERT INTO chk_meta VALUES "
+                            "('expired_removed_total',%s) "
+                            "ON CONFLICT (key) DO UPDATE SET value="
+                            "(COALESCE(NULLIF(chk_meta.value,'')::bigint,0)"
+                            "+%s)::text",
+                            (str(len(removed)), len(removed)))
+            conn.commit()
+    else:
+        def sweep(data):
+            out = []
+            for email, row in list(data["members"].items()):
+                if row.get("expires") and row["expires"] <= now:
+                    out.append(email)
+                    del data["members"][email]
+            for email, row in list(data["admins"].items()):
+                if row.get("expires") and row["expires"] <= now:
+                    out.append(email)
+                    del data["admins"][email]
+            for email in out:
+                for sess in data["member_sessions"].pop(email, []):
+                    data["revoked"][sess["jti"]] = int(now)
+                data["presence"].pop(email, None)
+                data["gdocs"].pop(email, None)
+                data["records"] = [r for r in data["records"]
+                                    if r.get("email") != email]
+            data["expired_removed_total"] = (
+                data.get("expired_removed_total", 0) + len(out))
+            return out
+        removed = data_update(sweep)
+    if removed:
+        _session_cache_clear()
+    return len(removed)
+
+
 def store_admin_state(search="", page=1, per_page=50):
+    sweep_expired()
     page = max(1, page)
     per_page = min(200, max(1, per_page))
     offset = (page - 1) * per_page
@@ -424,22 +767,22 @@ def store_admin_state(search="", page=1, per_page=50):
                             "WHERE email ILIKE %s", ("%" + search + "%",))
                 filtered = cur.fetchone()[0]
                 cur.execute(
-                    "SELECT email,plan,added,expires,price,note "
+                    "SELECT email,plan,added,expires,price,note,device_limit "
                     "FROM chk_members WHERE email ILIKE %s "
                     "ORDER BY email LIMIT %s OFFSET %s",
                     ("%" + search + "%", per_page, offset))
             else:
                 filtered = total
                 cur.execute(
-                    "SELECT email,plan,added,expires,price,note "
+                    "SELECT email,plan,added,expires,price,note,device_limit "
                     "FROM chk_members ORDER BY added DESC NULLS LAST, email "
                     "LIMIT %s OFFSET %s", (per_page, offset))
             members = [{"email": r[0], "plan": r[1] or "", "added": r[2],
                         "expires": r[3], "price": r[4] or "",
-                        "note": r[5] or "",
+                        "note": r[5] or "", "device_limit": r[6] if len(r)>6 and r[6] is not None else 1,
                         "active": r[3] is None or r[3] > time.time()}
                        for r in cur.fetchall()]
-            cur.execute("SELECT email,added FROM chk_admins ORDER BY email")
+            cur.execute("SELECT email,added,expires FROM chk_admins ORDER BY email")
             added_admins = cur.fetchall()
             cur.execute("SELECT value FROM chk_meta WHERE key='admin_limit'")
             row = cur.fetchone()
@@ -455,16 +798,34 @@ def store_admin_state(search="", page=1, per_page=50):
             members = [{"email": e, "plan": r.get("plan", ""),
                         "added": r.get("added"), "expires": r.get("expires"),
                         "price": r.get("price", ""), "note": r.get("note", ""),
+                        "device_limit": r.get("device_limit", 1),
                         "active": member_active(r)}
                        for e, r in items[offset:offset + per_page]]
-            added_admins = [(e, r.get("added"))
+            added_admins = [(e, r.get("added"), r.get("expires"))
                             for e, r in sorted(data["admins"].items())]
             return total, filtered, members, added_admins, data["admin_limit"]
         total, filtered, members, added_admins, limit = data_read(build)
-    admins = [{"email": None, "main": True, "label": "Main Admin 1"},
-              {"email": None, "main": True, "label": "Main Admin 2"}]
-    admins += [{"email": e, "main": False, "added": a}
-               for e, a in added_admins]
+    presence = store_presence_map(
+        [m["email"] for m in members] + [e for e, a, x in added_admins])
+    for m in members:
+        view = presence.get(m["email"], {"online": False, "last_seen": None})
+        m["plan_active"] = m["active"]
+        m["online"] = bool(view["online"] and m["active"])
+        m["last_seen"] = view["last_seen"]
+    main_presence = store_main_presence()
+    admins = [{"email": None, "main": True, "label": "Main Admin 1",
+               "online": main_presence["online"],
+               "last_seen": main_presence["last_seen"]},
+              {"email": None, "main": True, "label": "Main Admin 2",
+               "online": main_presence["online"],
+               "last_seen": main_presence["last_seen"]}]
+    admins += [{"email": e, "main": False, "added": a, "expires": x,
+                "active": x is None or x > time.time(),
+                "plan_active": x is None or x > time.time(),
+                "online": bool(presence.get(e, {}).get("online")
+                               and (x is None or x > time.time())),
+                "last_seen": presence.get(e, {}).get("last_seen")}
+               for e, a, x in added_admins]
     return {"members": members, "admins": admins,
             "admin_count": 2 + len(added_admins), "admin_limit": limit,
             "member_count": total, "filtered_count": filtered,
@@ -472,7 +833,7 @@ def store_admin_state(search="", page=1, per_page=50):
             "pages": max(1, -(-filtered // per_page))}
 
 
-def store_member_add(email, plan, expires, price, note):
+def store_member_add(email, plan, expires, price, note, device_limit=1):
     _session_cache_clear()
     if DATABASE_URL:
         with _Db() as conn, conn.cursor() as cur:
@@ -480,11 +841,13 @@ def store_member_add(email, plan, expires, price, note):
             if cur.fetchone():
                 raise ValueError("This Gmail is already an Admin.")
             cur.execute(
-                "INSERT INTO chk_members VALUES (%s,%s,%s,%s,%s,%s,NULL) "
+                "INSERT INTO chk_members (email,plan,added,expires,price,note,device_jti,device_limit) VALUES (%s,%s,%s,%s,%s,%s,NULL,%s) "
                 "ON CONFLICT (email) DO UPDATE SET plan=EXCLUDED.plan, "
                 "added=EXCLUDED.added, expires=EXCLUDED.expires, "
-                "price=EXCLUDED.price, note=EXCLUDED.note, device_jti=NULL",
-                (email, plan, int(time.time()), expires, price, note))
+                "price=EXCLUDED.price, note=EXCLUDED.note, device_jti=NULL, "
+                "device_limit=EXCLUDED.device_limit",
+                (email, plan, int(time.time()), expires, price, note,
+                 _clean_device_limit(device_limit)))
             cur.execute("SELECT COUNT(*) FROM chk_members")
             total = cur.fetchone()[0]
             conn.commit()
@@ -494,7 +857,9 @@ def store_member_add(email, plan, expires, price, note):
             raise ValueError("This Gmail is already an Admin.")
         data["members"][email] = {"plan": plan, "added": int(time.time()),
                                   "expires": expires, "price": price,
-                                  "note": note, "device_jti": None}
+                                  "note": note, "device_jti": None,
+                                  "device_limit": _clean_device_limit(
+                                      device_limit)}
         return {"ok": True, "member_count": len(data["members"])}
     return data_update(add)
 
@@ -510,9 +875,9 @@ def store_members_bulk(emails, plan, expires, price, note):
             for i in range(0, len(emails), 1000):
                 chunk = emails[i:i + 1000]
                 cur.executemany(
-                    "INSERT INTO chk_members VALUES (%s,%s,%s,%s,%s,%s,NULL) "
+                    "INSERT INTO chk_members (email,plan,added,expires,price,note,device_jti,device_limit) VALUES (%s,%s,%s,%s,%s,%s,NULL,%s) "
                     "ON CONFLICT (email) DO NOTHING",
-                    [(e, plan, now, expires, price, note) for e in chunk])
+                    [(e, plan, now, expires, price, note, 1) for e in chunk])
                 added += max(0, cur.rowcount or 0)
             cur.execute("SELECT COUNT(*) FROM chk_members")
             total = cur.fetchone()[0]
@@ -541,17 +906,29 @@ def store_member_extend(email, body, days_fn):
                 raise ValueError("This member was not found.")
             if body.get("lifetime"):
                 expires = None
-            else:
+            elif "days" in body:
                 base = max(row[0] or 0, time.time())
                 expires = int(base + days_fn(body) * 86400)
+            else:
+                expires = row[0]
             price = (str(body["price"]).strip()[:60]
                      if str(body.get("price") or "").strip() else row[1])
-            cur.execute(
-                "UPDATE chk_members SET expires=%s, "
-                "plan=COALESCE(NULLIF(%s,''),plan), price=%s, "
-                "note=COALESCE(NULLIF(%s,''),note) WHERE email=%s",
-                (expires, str(body.get("plan") or "")[:40], price,
-                 str(body.get("note") or "").strip()[:200], email))
+            if "device_limit" in body:
+                cur.execute(
+                    "UPDATE chk_members SET expires=%s, "
+                    "plan=COALESCE(NULLIF(%s,''),plan), price=%s, "
+                    "note=COALESCE(NULLIF(%s,''),note), "
+                    "device_limit=%s WHERE email=%s",
+                    (expires, str(body.get("plan") or "")[:40], price,
+                     str(body.get("note") or "").strip()[:200],
+                     _clean_device_limit(body.get("device_limit")), email))
+            else:
+                cur.execute(
+                    "UPDATE chk_members SET expires=%s, "
+                    "plan=COALESCE(NULLIF(%s,''),plan), price=%s, "
+                    "note=COALESCE(NULLIF(%s,''),note) WHERE email=%s",
+                    (expires, str(body.get("plan") or "")[:40], price,
+                     str(body.get("note") or "").strip()[:200], email))
             conn.commit()
             return {"ok": True, "expires": expires, "price": price or ""}
     def extend(data):
@@ -560,9 +937,12 @@ def store_member_extend(email, body, days_fn):
             raise ValueError("This member was not found.")
         if body.get("lifetime"):
             row["expires"] = None
-        else:
+        elif "days" in body:
             base = max(row.get("expires") or 0, time.time())
             row["expires"] = int(base + days_fn(body) * 86400)
+        if "device_limit" in body:
+            row["device_limit"] = _clean_device_limit(
+                body.get("device_limit"))
         if body.get("plan"):
             row["plan"] = str(body["plan"])[:40]
         if str(body.get("price") or "").strip():
@@ -593,40 +973,83 @@ def store_member_remove(email):
     return data_update(remove)
 
 
-def store_admin_add(email, added_by):
+def store_admin_add(email, added_by, expires=None):
     _session_cache_clear()
     if DATABASE_URL:
         with _Db() as conn, conn.cursor() as cur:
             cur.execute("SELECT pg_advisory_xact_lock(424242)")
-            cur.execute("SELECT 1 FROM chk_admins WHERE email=%s", (email,))
-            if cur.fetchone():
+            cur.execute("SELECT expires FROM chk_admins WHERE email=%s",
+                        (email,))
+            existing = cur.fetchone()
+            if existing and (existing[0] is None
+                             or existing[0] > time.time()):
                 raise ValueError("This Gmail is already an Admin.")
             cur.execute("SELECT COUNT(*) FROM chk_admins")
             count = cur.fetchone()[0]
             cur.execute("SELECT value FROM chk_meta WHERE key='admin_limit'")
             row = cur.fetchone()
             limit = int(row[0]) if row else DEFAULT_ADMIN_LIMIT
-            if 2 + count >= limit:
+            if not existing and 2 + count >= limit:
                 raise ValueError("The Admin limit is full. A Main Admin can "
                                  "increase the limit first.")
-            cur.execute("INSERT INTO chk_admins VALUES (%s,%s,%s)",
-                        (email, int(time.time()), added_by))
+            cur.execute(
+                "INSERT INTO chk_admins VALUES (%s,%s,%s,%s) "
+                "ON CONFLICT (email) DO UPDATE SET added=EXCLUDED.added, "
+                "added_by=EXCLUDED.added_by, expires=EXCLUDED.expires",
+                (email, int(time.time()), added_by, expires))
             cur.execute("DELETE FROM chk_members WHERE email=%s", (email,))
             conn.commit()
-            return {"ok": True, "admin_count": 3 + count,
+            return {"ok": True, "expires": expires,
+                    "admin_count": 2 + count + (0 if existing else 1),
                     "admin_limit": limit}
     def add_admin(data):
-        if email in data["admins"]:
+        existing = data["admins"].get(email)
+        if existing and (existing.get("expires") is None
+                         or existing.get("expires") > time.time()):
             raise ValueError("This Gmail is already an Admin.")
-        if 2 + len(data["admins"]) >= data["admin_limit"]:
+        if not existing and 2 + len(data["admins"]) >= data["admin_limit"]:
             raise ValueError("The Admin limit is full. A Main Admin can "
                              "increase the limit first.")
         data["admins"][email] = {"added": int(time.time()),
-                                 "added_by": added_by}
+                                 "added_by": added_by,
+                                 "expires": expires}
         data["members"].pop(email, None)
-        return {"ok": True, "admin_count": 2 + len(data["admins"]),
+        return {"ok": True, "expires": expires,
+                "admin_count": 2 + len(data["admins"]),
                 "admin_limit": data["admin_limit"]}
     return data_update(add_admin)
+
+
+def store_admin_extend(email, body, days_fn):
+    """Extend an added Admin or make Lifetime (main admins permanent)."""
+    _session_cache_clear()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT expires FROM chk_admins WHERE email=%s "
+                        "FOR UPDATE", (email,))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError("This Admin was not found.")
+            if body.get("lifetime"):
+                expires = None
+            else:
+                base = max(row[0] or 0, time.time())
+                expires = int(base + days_fn(body) * 86400)
+            cur.execute("UPDATE chk_admins SET expires=%s WHERE email=%s",
+                        (expires, email))
+            conn.commit()
+            return {"ok": True, "expires": expires}
+    def extend(data):
+        row = data["admins"].get(email)
+        if not row:
+            raise ValueError("This Admin was not found.")
+        if body.get("lifetime"):
+            row["expires"] = None
+        else:
+            base = max(row.get("expires") or 0, time.time())
+            row["expires"] = int(base + days_fn(body) * 86400)
+        return {"ok": True, "expires": row["expires"]}
+    return data_update(extend)
 
 
 def store_admin_remove(email):
@@ -770,12 +1193,29 @@ class FairDownloadGate:
     gate is per-instance, sessions/members live in the database).
     """
 
+    # Slot jis par itni der se koi activity (byte write) nahi hui,
+    # woh dead samjha jata hai aur reclaim ho jata hai — dead
+    # connections capacity hamesha ke liye band nahi kar sakteen.
+    SLOT_IDLE_SECONDS = _env_int("CHK_DOWNLOAD_SLOT_IDLE_SECONDS", 120)
+
     def __init__(self, capacity, wait_seconds):
         self.capacity = max(1, capacity)
         self.wait_seconds = max(0, wait_seconds)
         self._active = 0
+        self._slots = {}  # ticket -> last activity time
         self._queue = collections.deque()
         self._cond = threading.Condition()
+
+    def _reclaim_dead_locked(self):
+        now = time.time()
+        dead = [t for t, seen in self._slots.items()
+                if now - seen > self.SLOT_IDLE_SECONDS]
+        for ticket in dead:
+            del self._slots[ticket]
+            self._active = max(0, self._active - 1)
+        if dead:
+            self._cond.notify_all()
+        return len(dead)
 
     def acquire(self, client_gone=None):
         ticket = object()
@@ -784,18 +1224,20 @@ class FairDownloadGate:
             self._queue.append(ticket)
             try:
                 while True:
+                    self._reclaim_dead_locked()
                     if (self._queue[0] is ticket
                             and self._active < self.capacity):
                         self._queue.popleft()
                         self._active += 1
+                        self._slots[ticket] = time.time()
                         self._cond.notify_all()
-                        return True
+                        return ticket
                     remaining = deadline - time.time()
                     if remaining <= 0:
-                        return False
+                        return None
                     self._cond.wait(timeout=min(5.0, remaining))
                     if client_gone is not None and client_gone():
-                        return False
+                        return None
             finally:
                 try:
                     self._queue.remove(ticket)
@@ -803,8 +1245,19 @@ class FairDownloadGate:
                     pass
                 self._cond.notify_all()
 
-    def release(self):
+    def touch(self, ticket):
+        if ticket is None:
+            return
         with self._cond:
+            if ticket in self._slots:
+                self._slots[ticket] = time.time()
+
+    def release(self, ticket=None):
+        with self._cond:
+            if ticket is not None:
+                if ticket not in self._slots:
+                    return  # pehle hi reclaim ho chuka, double count nahi
+                del self._slots[ticket]
             self._active = max(0, self._active - 1)
             self._cond.notify_all()
 
@@ -814,9 +1267,11 @@ class FairDownloadGate:
                     "capacity": self.capacity}
 
 
+_ffmpeg_slots = threading.BoundedSemaphore(
+    max(1, _env_int("CHK_FFMPEG_CONCURRENCY", 4)))
 _download_gate = FairDownloadGate(
-    _env_int("CHK_DOWNLOAD_CONCURRENCY", 128),
-    _env_int("CHK_DOWNLOAD_WAIT_SECONDS", 7200))
+    _env_int("CHK_DOWNLOAD_CONCURRENCY", 24),
+    _env_int("CHK_DOWNLOAD_WAIT_SECONDS", 900))
 
 
 def rate_ok(bucket, ip):
@@ -1024,12 +1479,17 @@ def _session_state_uncached(payload):
     info["plan"] = (row or {}).get("plan", info["plan"])
     info["expires"] = (row or {}).get("expires")
     info["plan_status"] = plan_status(role, row)
+    if role == "admin" and not info["main_admin"] and not member_active(row):
+        info["code"] = "expired"
+        return False, ("Your Admin access has expired. Please contact "
+                       "the Main Admin to renew."), info
     if role == "member":
         if not member_active(row):
             info["code"] = "expired"
             return False, ("Your plan has expired. Please contact us on WhatsApp "
                            "to renew."), info
-        if row.get("device_jti") and row["device_jti"] != jti:
+        if not store_member_session_ok(
+                email, jti, row.get("device_limit", 1)):
             info["code"] = "other_device"
             return False, ("This Gmail was logged in on another device, so this "
                            "device has been logged out."), info
@@ -1194,7 +1654,7 @@ def extract_info(url, force=False, impersonate=False):
         else:
             owner = False
     if not owner:
-        event.wait(120)
+        event.wait(55)
         with _extract_lock:
             hit = _extract_cache.get(url)
             if hit:
@@ -1212,8 +1672,24 @@ def extract_info(url, force=False, impersonate=False):
                     yt_dlp.networking.impersonate.ImpersonateTarget.from_str("chrome")
             except Exception:
                 pass
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
+        # Hard total timeout: yt-dlp socket timeout ke bawajood
+        # extraction latak sakti hai; gate slot band na rahe.
+        box = {}
+        def _extract():
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    box["info"] = ydl.extract_info(url, download=False)
+            except Exception as err:  # noqa: BLE001
+                box["error"] = err
+        worker = threading.Thread(target=_extract, daemon=True)
+        worker.start()
+        worker.join(45)
+        if worker.is_alive():
+            raise ValueError("This link took too long to load. "
+                             "Please try again.")
+        if "error" in box:
+            raise box["error"]
+        info = box.get("info")
         if info and info.get("_type") == "playlist" and info.get("entries"):
             entries = [e for e in info["entries"] if e]
             if entries:
@@ -1273,19 +1749,22 @@ def tikwm_resolve(url):
             time.sleep(wait)
         _resolver_last[0] = time.time()
     payload = None
+    deadline = time.time() + 35
     if _curl_requests is not None:
         try:
             resp = _curl_requests.post(
                 "https://www.tikwm.com/api/",
                 data={"url": url, "hd": "1"},
-                impersonate="chrome", timeout=25)
+                impersonate="chrome", timeout=15)
             if resp.status_code == 200:
                 payload = resp.json()
         except Exception:
             payload = None
     if not payload or payload.get("code") != 0:
         from urllib.parse import urlencode
-        for attempt in range(3):
+        for attempt in range(2):
+            if time.time() > deadline:
+                break
             try:
                 req = urllib.request.Request(
                     "https://www.tikwm.com/api/",
@@ -1294,7 +1773,7 @@ def tikwm_resolve(url):
                              "Content-Type": "application/x-www-form-urlencoded",
                              "Accept-Encoding": "identity",
                              "Referer": "https://www.tikwm.com/"})
-                with urllib.request.urlopen(req, timeout=25) as resp:
+                with urllib.request.urlopen(req, timeout=15) as resp:
                     payload = json.loads(resp.read().decode("utf-8"))
                 if payload.get("code") == 0:
                     break
@@ -1338,7 +1817,7 @@ def extract_profile_links(url, limit=200):
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
     except Exception:
-        raise ValueError("This profile could not be loaded. Please check the link.")
+        raise ValueError("This profile could not be loaded. It may be private, login-only, or the platform is blocking it. Please check the link and make sure the profile is public.")
     links = []
     for entry in (info or {}).get("entries") or []:
         if not entry:
@@ -1351,9 +1830,28 @@ def extract_profile_links(url, limit=200):
                           "title": entry.get("title") or ""})
     if not links and info and info.get("webpage_url"):
         links = [{"url": info["webpage_url"], "title": info.get("title") or ""}]
+    # Sectors: Videos / Photos / Posts (URL + extension se pehchan)
+    seen, videos, photos, posts = set(), [], [], []
+    for item in links:
+        u = item["url"]
+        if u in seen:
+            continue
+        seen.add(u)
+        low = u.lower()
+        if any(x in low for x in ("/photo", "/p/", ".jpg", ".jpeg",
+                                  ".png", ".webp", "/images/")) and \
+                "instagram.com" not in low:
+            photos.append(item)
+        elif any(x in low for x in ("/post", "/status/", "/posts/")):
+            posts.append(item)
+        else:
+            videos.append(item)
     return {"title": (info or {}).get("title") or "",
             "uploader": (info or {}).get("uploader") or "",
-            "links": links[:limit]}
+            "links": links[:limit],
+            "videos": videos[:limit], "photos": photos[:limit],
+            "posts": posts[:limit],
+            "count": len(seen)}
 
 
 def public_info(info):
@@ -1554,6 +2052,10 @@ class Handler(BaseHTTPRequestHandler):
         # No X-Frame-Options: CSP frame-ancestors below governs framing
         # (self + Chrome extension side panel for the full-app extension).
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Strict-Transport-Security",
+                         "max-age=31536000; includeSubDomains")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("X-Permitted-Cross-Domain-Policies", "none")
         self.send_header("Permissions-Policy",
                          "camera=(), microphone=(), geolocation=(), payment=()")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
@@ -1566,11 +2068,14 @@ class Handler(BaseHTTPRequestHandler):
                          "https://docs.google.com https://apis.google.com; "
                          "img-src 'self' data: blob: https:; media-src 'self' blob:; "
                          "connect-src 'self' https://accounts.google.com "
-                         "https://www.googleapis.com https://openidconnect.googleapis.com "
+                         "https://www.googleapis.com https://docs.googleapis.com "
+                         "https://sheets.googleapis.com "
+                         "https://openidconnect.googleapis.com "
                          "https://translate.googleapis.com; "
                          "frame-src https://accounts.google.com "
                          "https://docs.google.com https://drive.google.com; "
                          "object-src 'none'; frame-ancestors 'self' chrome-extension:; "
+                         "form-action 'self'; upgrade-insecure-requests; "
                          "base-uri 'self'")
         headers = getattr(self, "headers", None)
         if headers is not None and headers.get("X-Forwarded-Proto") == "https":
@@ -1814,13 +2319,13 @@ class Handler(BaseHTTPRequestHandler):
         # Public endpoints
         if path == "/api/health" and method == "GET":
             return self.send_json(
-                {"ok": True, "app": "CHK",
+                {"ok": True, "app": "CHK", "api": 1,
                  "permanent_storage": bool(DATABASE_URL),
                  "google_configured": bool(GOOGLE_CLIENT_ID),
                  "downloads": _download_gate.stats()},
                 extra={"Cache-Control": "public, max-age=2"})
         if path == "/api/version" and method == "GET":
-            return self.send_json({"build": build_id()},
+            return self.send_json({"build": build_id(), "api": 1},
                                   extra={"Cache-Control": "public, max-age=10"})
         if path == "/api/google-config" and method == "GET":
             return self.send_json({"client_id": GOOGLE_CLIENT_ID,
@@ -1840,6 +2345,24 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/auth/check" and method == "GET":
             return self.auth_check()
         # Work endpoints (unlocked session required)
+        if path == "/api/presence" and method == "POST":
+            payload, info = self.require_session()
+            if not payload:
+                return
+            body = self.read_json()
+            store_presence(info["email"], info["role"],
+                           online=body.get("online") is not False)
+            return self.send_json({"ok": True,
+                                   "server_time": int(time.time())})
+        if path == "/api/gdocs-state" and method in ("GET", "POST"):
+            payload, info = self.require_session()
+            if not payload:
+                return
+            if method == "GET":
+                return self.send_json(
+                    {"state": store_gdocs_get(info["email"])})
+            state = store_gdocs_set(info["email"], self.read_json())
+            return self.send_json({"ok": True, "state": state})
         if path == "/api/my-plan" and method == "GET":
             payload, info = self.require_session()
             if not payload:
@@ -1859,7 +2382,12 @@ class Handler(BaseHTTPRequestHandler):
             if not payload:
                 return
             url = (query.get("url") or [""])[0]
-            return self.send_json(extract_profile_links(url))
+            try:
+                limit = max(1, min(1000, int(
+                    (query.get("limit") or ["200"])[0])))
+            except Exception:
+                limit = 200
+            return self.send_json(extract_profile_links(url, limit))
         if path == "/api/gdoc" and method == "GET":
             payload, info = self.require_session()
             if not payload:
@@ -1897,6 +2425,7 @@ class Handler(BaseHTTPRequestHandler):
         if not credential:
             raise ValueError("Gmail login could not be verified. Please try again.")
         email, name = verify_google_credential(credential)
+        sweep_expired()
         role, row = access_for_email(email)
         if role is None:
             return self.send_json(
@@ -1906,16 +2435,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(
                 {"error": "Your plan has expired. Please contact us on WhatsApp "
                           "to renew."}, 403)
+        if role == "admin" and not is_main_admin(email) \
+                and not member_active(row):
+            return self.send_json(
+                {"error": "Your Admin access has expired. Please contact "
+                          "the Main Admin to renew."}, 403)
         main = is_main_admin(email)
         plan = (row or {}).get("plan", "Unlimited" if role == "admin" else "")
         expires = (row or {}).get("expires")
         payload, token = new_session(email, name, role, "gmail", main, plan, expires)
         if role == "member":
             store_bind_device(email, payload["jti"])
+            store_register_member_session(
+                email, payload["jti"],
+                (row or {}).get("device_limit", 1))
         record_login("gmail", role, name, email,
                      self.headers.get("User-Agent", ""), self.client_ip())
         self.finish_login(payload, token,
-                          {"role": role, "name": name, "plan": plan,
+                          {"role": role, "name": name, "email": email, "plan": plan,
                            "expires": expires, "main_admin": main,
                            "plan_status": plan_status(role, row)})
 
@@ -1930,7 +2467,7 @@ class Handler(BaseHTTPRequestHandler):
         record_login("admin-password", "admin", "Admin", "",
                      self.headers.get("User-Agent", ""), self.client_ip())
         self.finish_login(payload, token,
-                          {"role": "admin", "name": "Admin", "plan": "Unlimited",
+                          {"role": "admin", "name": "Admin", "email": "", "plan": "Unlimited",
                            "expires": None, "main_admin": True,
                            "plan_status": plan_status(
                                "admin", {"plan": "Unlimited",
@@ -2031,6 +2568,23 @@ class Handler(BaseHTTPRequestHandler):
     def admin_api(self, path, payload, info, query=None):
         method = self.command
         query = query or {}
+        if path == "/api/admin/platforms" and method == "GET":
+            # Sirf Admin ko dikhe ke kaun si platforms connected hain.
+            # Members ko bilkul nahi (admin_api pehle hi admin-only).
+            off = set(platform_disconnected())
+            return self.send_json({
+                "platforms": [{"name": n, "connected": n not in off}
+                              for n in CONNECTED_PLATFORMS],
+                "count": len(CONNECTED_PLATFORMS),
+                "connected_count": len(CONNECTED_PLATFORMS) - len(off)})
+        if path == "/api/admin/platforms/toggle" and method == "POST":
+            body = self.read_json()
+            name = str(body.get("name") or "").strip()
+            if name not in CONNECTED_PLATFORMS:
+                return self.send_json({"error": "Unknown platform."}, 400)
+            off = platform_set_connected(name, bool(body.get("connected")))
+            return self.send_json({"ok": True, "name": name,
+                                   "connected": name not in off})
         if path == "/api/admin/state" and method == "GET":
             # Paginated + server-side search: with millions of members
             # the full list must never be loaded or sent.
@@ -2091,7 +2645,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(store_member_add(
                 email, str(body.get("plan") or "Premium")[:40], expires,
                 str(body.get("price") or "")[:60],
-                str(body.get("note") or "")[:200]))
+                str(body.get("note") or "")[:200],
+                body.get("device_limit", 1)))
         if path == "/api/admin/members/extend" and method == "POST":
             body = self.read_json()
             email = str(body.get("email") or "").strip().lower()
@@ -2112,8 +2667,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Please enter a valid Gmail address.")
             if is_main_admin(email):
                 raise ValueError("This Gmail is already a Main Admin.")
+            expires = self._expiry_from(body)
             return self.send_json(store_admin_add(
-                email, info["email"] or "Admin"))
+                email, info["email"] or "Admin", expires))
+        if path == "/api/admin/admins/extend" and method == "POST":
+            body = self.read_json()
+            email = str(body.get("email") or "").strip().lower()
+            if is_main_admin(email):
+                return self.send_json(
+                    {"error": "A Main Admin is already permanent Lifetime."},
+                    403)
+            return self.send_json(
+                store_admin_extend(email, body, self._days_from))
         if path == "/api/admin/admins/remove" and method == "POST":
             body = self.read_json()
             if not verify_reopen_password(body.get("password")):
@@ -2152,19 +2717,33 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True, "total": 0})
         return self.send_json({"error": "Not found."}, 404)
 
-    def _days_from(self, body):
+    def _duration_seconds(self, body):
+        """Minutes/Hours/Days/Weeks/Months/Years + custom number.
+        Purana days field bhi chalta hai (backward compatible)."""
+        units = {"minutes": 60, "hours": 3600, "days": 86400,
+                 "weeks": 604800, "months": 2592000,
+                 "years": 31536000}
+        unit = str(body.get("duration_unit") or "days").lower()
+        if unit not in units:
+            raise ValueError("Please select a valid duration unit.")
         try:
-            days = int(body.get("days"))
+            value = float(body.get("duration_value",
+                                   body.get("days")))
         except Exception:
-            raise ValueError("Please enter how many days this Gmail is given for.")
-        if days < 1 or days > 36500:
-            raise ValueError("Please enter a valid number of days.")
-        return days
+            raise ValueError(
+                "Please enter the duration for this Gmail.")
+        seconds = value * units[unit]
+        if seconds < 60 or seconds > 100 * 31536000:
+            raise ValueError("Please enter a valid duration.")
+        return seconds
+
+    def _days_from(self, body):
+        return self._duration_seconds(body) / 86400
 
     def _expiry_from(self, body):
         if body.get("lifetime"):
             return None
-        return int(time.time() + self._days_from(body) * 86400)
+        return int(time.time() + self._duration_seconds(body))
 
     # ---------- Download ----------
     def stream_response(self, filename, content_type, length=None,
@@ -2175,7 +2754,7 @@ class Handler(BaseHTTPRequestHandler):
             self.connection.setsockopt(socket.IPPROTO_TCP,
                                        socket.TCP_NODELAY, 1)
             self.connection.setsockopt(socket.SOL_SOCKET,
-                                       socket.SO_SNDBUF, 1 << 20)
+                                       socket.SO_SNDBUF, 256 << 10)
         except Exception:
             pass
         self.send_response(200)
@@ -2193,14 +2772,25 @@ class Handler(BaseHTTPRequestHandler):
         self.security_headers()
         self.end_headers()
 
-    def pipe_stream(self, source, chunk=1 << 20):
+    def pipe_stream(self, source, chunk=256 << 10, stall_seconds=30):
         sent = 0
         read = getattr(source, "read1", None) or source.read
         while True:
+            # Stall watchdog: source (ffmpeg/upstream) itni der khamosh
+            # rahe to error, gate slot hamesha band nahi rehta.
+            try:
+                import select
+                fd = source.fileno()
+                ready, _, _ = select.select([fd], [], [], stall_seconds)
+                if not ready:
+                    raise ConnectionError("stream stalled")
+            except (ValueError, OSError, AttributeError):
+                pass
             data = read(chunk)
             if not data:
                 break
             self.wfile.write(data)
+            _download_gate.touch(getattr(self, "_gate_ticket", None))
             sent += len(data)
         return sent
 
@@ -2214,12 +2804,12 @@ class Handler(BaseHTTPRequestHandler):
         the stream: workers block when the write side is paused;
         cancel/disconnect stops the workers). If the CDN ignores
         Range, it falls back to a plain single stream."""
-        range_size = 4 << 20
+        range_size = 1 << 20
         resume_from = max(0, int(resume_from or 0))
         first_headers = dict(headers or {})
         first_headers["Range"] = "bytes=%d-%d" % (
             resume_from, resume_from + range_size - 1)
-        resp = open_public(url, headers=first_headers, timeout=60)
+        resp = open_public(url, headers=first_headers, timeout=30)
         total = None
         if getattr(resp, "status", 200) == 206:
             match = re.search(r"/(\d+)\s*$",
@@ -2236,12 +2826,29 @@ class Handler(BaseHTTPRequestHandler):
             # ~3 seconds, repeatedly (backoff capped at 3s).
             sent = 0
             current = resp
+            # First-byte guarantee: read the first chunk BEFORE
+            # sending headers. Dead/slow route fails fast here so
+            # an alternate route is tried; client never sits 0 MB.
+            try:
+                current.fp.raw._sock.settimeout(8)
+            except Exception:
+                pass
+            first_chunk = current.read1(256 << 10)
+            if not first_chunk:
+                current.close()
+                raise ConnectionError("first byte timeout")
             self.stream_response(
                 filename, content_type,
                 (total - resume_from) if total else known_length,
                 height=height,
                 extra={"X-CHK-Resume": resume_from,
                        "X-CHK-Total": total or ""})
+            self.wfile.write(first_chunk)
+            _download_gate.touch(getattr(self, "_gate_ticket", None))
+            sent += len(first_chunk)
+            if total and resume_from + sent >= total:
+                current.close()
+                return
             attempt = 0
             while True:
                 try:
@@ -2250,10 +2857,12 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         pass
                     while True:
-                        data = current.read1(1 << 20)
+                        data = current.read1(256 << 10)
                         if not data:
                             break
                         self.wfile.write(data)
+                        _download_gate.touch(
+                            getattr(self, "_gate_ticket", None))
                         sent += len(data)
                     if not total or resume_from + sent >= total:
                         current.close()
@@ -2279,7 +2888,7 @@ class Handler(BaseHTTPRequestHandler):
         results = {}
         cond = threading.Condition()
         stop = threading.Event()
-        slots = threading.Semaphore(6)  # bounded buffered ranges
+        slots = threading.Semaphore(4)  # max 4x1MB buffered per download
 
         def fetch(index, start, end):
             try:
@@ -2330,38 +2939,53 @@ class Handler(BaseHTTPRequestHandler):
                     cond.notify_all()
                 stop.set()
 
-        workers = []
-        for index, (start, end) in enumerate(ranges):
-            if index and index % 4 == 0:
-                pass
-            thread = threading.Thread(target=fetch,
-                                      args=(index, start, end),
-                                      daemon=True)
-            workers.append(thread)
-        # Start in waves so a 400-video batch does not open thousands
-        # of upstream connections at once: 4 fetchers per download.
-        gate = threading.Semaphore(4)
-        gated = []
-        for index, (start, end) in enumerate(ranges):
-            def run(i=index, a=start, b=end):
-                with gate:
-                    fetch(i, a, b)
-            gated.append(threading.Thread(target=run, daemon=True))
-        for thread in gated:
-            thread.start()
+        # Fixed 4 fetchers per download (never a thread per range:
+        # a big file would spawn hundreds of threads and OOM the
+        # free instance -> 502 for everyone).
+        next_index = [0]
+        index_lock = threading.Lock()
+        def worker():
+            while True:
+                with index_lock:
+                    index = next_index[0]
+                    next_index[0] += 1
+                if index >= len(ranges) or stop.is_set():
+                    return
+                fetch(index, *ranges[index])
+        for _ in range(min(4, len(ranges))):
+            threading.Thread(target=worker, daemon=True).start()
+        # First-byte guarantee: headers go out only after the first
+        # range actually arrived; a dead route fails here (before
+        # any byte) so the caller can try the alternate route
+        # instead of the client sitting at 0 MB.
+        with cond:
+            deadline = time.time() + 25
+            while 0 not in results:
+                if time.time() > deadline:
+                    stop.set()
+                    raise ConnectionError("first byte timeout")
+                cond.wait(1)
+            if isinstance(results[0], Exception):
+                err = results.pop(0)
+                stop.set()
+                raise err
         self.stream_response(filename, content_type, total - resume_from,
                              height=height,
                              extra={"X-CHK-Resume": resume_from,
                                     "X-CHK-Total": total})
         try:
+            range_deadline = time.time() + 300
             for index in range(len(ranges)):
                 with cond:
                     while index not in results:
-                        cond.wait(30)
+                        if time.time() > range_deadline:
+                            raise ConnectionError("range download stalled")
+                        cond.wait(5)
                     data = results.pop(index)
                 if isinstance(data, Exception):
                     raise data
                 self.wfile.write(data)
+                _download_gate.touch(getattr(self, "_gate_ticket", None))
                 if index:
                     slots.release()
         except Exception:
@@ -2379,13 +3003,21 @@ class Handler(BaseHTTPRequestHandler):
             return False
 
     def download(self, body):
+        _plat = str((body or {}).get("platform") or "").strip()
+        if _plat and _plat in platform_disconnected():
+            return self.send_json(
+                {"error": _plat + " is currently unavailable. "
+                 "Please try another link or try again later.",
+                 "code": "platform_off"}, 403)
         # Accepted immediately; streams when this instance has a free
         # slot, in fair arrival order. Only a wait beyond the (long,
         # env-tunable) limit or a disconnected client gives up.
-        if not _download_gate.acquire(client_gone=self._client_gone):
+        ticket = _download_gate.acquire(client_gone=self._client_gone)
+        if not ticket:
             return self.send_json(
                 {"error": "The server is busy. Please try again in a moment."},
                 503, {"Retry-After": "15"})
+        self._gate_ticket = ticket
         try:
             try:
                 self._download(body)
@@ -2434,7 +3066,8 @@ class Handler(BaseHTTPRequestHandler):
                                      "Please try again.")
                 raise
         finally:
-            _download_gate.release()
+            _download_gate.release(ticket)
+            self._gate_ticket = None
 
     def _tiktok_fallback(self, body, url, kind):
         data = tikwm_resolve(url)
@@ -2461,6 +3094,12 @@ class Handler(BaseHTTPRequestHandler):
                        (data.get("wmplay"), data.get("wm_size"), None)]
         ordered = [(u, sz, h) for u, sz, h in ordered
                    if u and _allowed_tiktok_media(u)]
+        # Alternate route: client retry rotates candidate order so a
+        # dead first route is not retried forever at 0 MB.
+        route = int(body.get("route_attempt") or 0)
+        if ordered and route:
+            shift = route % len(ordered)
+            ordered = ordered[shift:] + ordered[:shift]
         if kind in ("photo", "thumbnail", "profile"):
             images = [u for u in (data.get("images") or [])
                       if _allowed_tiktok_media(u)]
@@ -2546,6 +3185,15 @@ class Handler(BaseHTTPRequestHandler):
         url = validate_public_url(str(body.get("url") or ""))
         kind = str(body.get("kind") or "video")
         quality = str(body.get("quality") or "best")
+        # Alternate route on 0-byte retries: step quality down so a
+        # dead format route is replaced, not repeated forever.
+        route = int(body.get("route_attempt") or 0)
+        if route >= 4 and quality in ("best", "17280", "8640", "4320",
+                                      "2160", "1080", "720"):
+            quality = "480"
+        elif route >= 2 and quality in ("best", "17280", "8640",
+                                        "4320", "2160", "1080"):
+            quality = "720"
         # Direct media file link: stream it straight through.
         direct_ext = re.search(r"\.(mp4|webm|mov|mkv|mp3|m4a|jpg|jpeg|png|webp|gif)(\?|$)",
                                url, re.I)
@@ -2858,9 +3506,25 @@ class Handler(BaseHTTPRequestHandler):
                     pass
 
     def run_ffmpeg(self, cmd, filename, content_type, height=None):
+        if not _ffmpeg_slots.acquire(timeout=180):
+            raise ValueError("The server is busy. Please try again "
+                             "in a moment.")
+        try:
+            return self._run_ffmpeg_locked(cmd, filename, content_type,
+                                           height)
+        finally:
+            _ffmpeg_slots.release()
+
+    def _run_ffmpeg_locked(self, cmd, filename, content_type, height=None):
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL)
         try:
+            import select
+            ready, _, _ = select.select([proc.stdout], [], [], 30)
+            if not ready:
+                proc.kill()
+                raise ValueError("This download took too long to start. "
+                                 "Please try again or choose another quality.")
             first = proc.stdout.read1(65536)
             if not first:
                 proc.wait(timeout=10)
@@ -2877,6 +3541,45 @@ class Handler(BaseHTTPRequestHandler):
             if proc.poll() is None:
                 proc.kill()
             proc.wait()
+
+
+CONNECTED_PLATFORMS = ['TikTok', 'YouTube', 'Instagram', 'Facebook', 'Pinterest', 'X (Twitter)', 'Snapchat', 'Reddit', 'Vimeo', 'Dailymotion', 'Twitch', 'Threads', 'LinkedIn', 'Telegram', 'Kwai', 'Likee', 'Rumble', 'Bilibili', 'SoundCloud', 'Spotify', 'Tumblr', 'Quora', 'BeReal', 'Nextdoor', 'Lemon8', 'VK', 'OK.ru', 'WhatsApp', 'Discord', 'Messenger', 'Signal', 'WeChat', 'Douyin', 'Kuaishou', 'Kick', 'Moj', 'Josh', 'Chingari', 'ShareChat', 'Bigo Live', 'Bluesky', 'Mastodon', 'Truth Social', 'Gab', 'Weibo', 'Xiaohongshu', 'QQ', 'Zhihu', 'Behance', 'Dribbble', 'Flickr', '500px', 'VSCO', 'Pixiv', 'Wattpad', 'Medium', 'Substack', 'Patreon', 'Goodreads', 'Letterboxd', 'Strava', 'Yelp', 'Tinder', 'Bumble', 'Clubhouse', 'Roblox', 'VRChat', 'Youku', 'iQIYI', 'Tencent Video', 'Mango TV', 'AcFun', 'Xigua Video', 'Toutiao', 'Baidu Tieba', 'Douban', 'NetEase', 'Roposo', 'MX TakaTak', 'Zili', 'Hippo', 'Odysee', 'Parler', 'Gettr', 'MeWe', 'Minds', 'BitChute', 'Niconico', 'Naver', 'Kakao', 'LINE', 'ChatGPT', 'Muse AI', 'Gemini', 'Copilot', 'Perplexity', 'Poe', 'Character.AI', 'DeepSeek', 'Grok', 'Hugging Face']
+
+
+def platform_disconnected():
+    """Admin ne jin platforms ko disconnect kiya (server-persisted)."""
+    try:
+        if DATABASE_URL:
+            with _Db() as conn, conn.cursor() as cur:
+                cur.execute("SELECT value FROM chk_meta "
+                            "WHERE key='platforms_off'")
+                row = cur.fetchone()
+            off = json.loads(row[0]) if row and row[0] else []
+        else:
+            off = data_read(lambda d: d.get("platforms_off") or [])
+        return [str(x) for x in off if str(x) in CONNECTED_PLATFORMS]
+    except Exception:
+        return []
+
+
+def platform_set_connected(name, connected):
+    off = platform_disconnected()
+    if connected:
+        off = [x for x in off if x != name]
+    elif name not in off:
+        off.append(name)
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO chk_meta VALUES ('platforms_off',%s) "
+                "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
+                (json.dumps(off),))
+            conn.commit()
+    else:
+        def fn(data):
+            data["platforms_off"] = off
+        data_update(fn)
+    return off
 
 
 PLANS = [
@@ -2905,9 +3608,9 @@ class ScaleHTTPServer(ThreadingHTTPServer):
     of a crash. Downloads have their own fair FIFO gate."""
     daemon_threads = True
     allow_reuse_address = True
-    request_queue_size = _env_int("CHK_LISTEN_BACKLOG", 4096)
+    request_queue_size = _env_int("CHK_LISTEN_BACKLOG", 1024)
     _slots = threading.BoundedSemaphore(
-        max(16, _env_int("CHK_MAX_THREADS", 1024)))
+        max(16, _env_int("CHK_MAX_THREADS", 256)))
 
     def process_request(self, request, client_address):
         if not self._slots.acquire(blocking=False):
