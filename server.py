@@ -441,19 +441,43 @@ try:
     import yt_dlp
 except Exception:  # pragma: no cover
     yt_dlp = None
+try:
+    from curl_cffi import requests as _curl_requests
+except Exception:  # pragma: no cover - optional browser-TLS client
+    _curl_requests = None
 
 _extract_cache = {}
 _extract_lock = threading.Lock()
 _inflight = {}
 
 
-def extract_info(url):
+def is_tiktok_url(url):
+    host = (urlparse(url or "").hostname or "").lower()
+    return host == "tiktok.com" or host.endswith(".tiktok.com")
+
+
+def tiktok_headers(headers=None, page_url=None):
+    """Headers TikTok's CDN expects on media requests."""
+    merged = dict(headers or {})
+    merged.setdefault(
+        "User-Agent",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+    merged["Referer"] = page_url or merged.get("Referer") or "https://www.tiktok.com/"
+    merged.setdefault("Accept", "*/*")
+    merged.setdefault("Accept-Language", "en-us,en;q=0.5")
+    return merged
+
+
+def extract_info(url, force=False, impersonate=False):
     """One cached yt-dlp extraction per link (30 minutes, singleflight)."""
     url = validate_public_url(url)
     now = time.time()
     with _extract_lock:
+        if force:
+            _extract_cache.pop(url, None)
         hit = _extract_cache.get(url)
-        if hit and now - hit[0] < 1800:
+        if hit and now - hit[0] < 1800 and not force:
             return hit[1]
         event = _inflight.get(url)
         if event is None:
@@ -475,6 +499,12 @@ def extract_info(url):
         opts = {"quiet": True, "no_warnings": True, "skip_download": True,
                 "noplaylist": True, "socket_timeout": 30,
                 "extractor_retries": 2}
+        if impersonate and _curl_requests is not None:
+            try:
+                opts["impersonate"] = \
+                    yt_dlp.networking.impersonate.ImpersonateTarget.from_str("chrome")
+            except Exception:
+                pass
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
         if info and info.get("_type") == "playlist" and info.get("entries"):
@@ -483,18 +513,104 @@ def extract_info(url):
                 info = entries[0]
         if not info:
             raise ValueError("No downloadable media was found at this link.")
+        info["_chk_extracted_at"] = time.time()
         with _extract_lock:
             _extract_cache[url] = (time.time(), info)
         return info
     except ValueError:
         raise
     except Exception:
+        if is_tiktok_url(url) and not impersonate and _curl_requests is not None:
+            return extract_info(url, force=True, impersonate=True)
         raise ValueError("This link could not be loaded. It may be private, "
                          "removed, or the platform is blocking the server.")
     finally:
         with _extract_lock:
             _inflight.pop(url, None)
         event.set()
+
+
+_resolver_cache = {}
+_resolver_lock = threading.Lock()
+_resolver_last = [0.0]
+_TIKTOK_MEDIA_SUFFIXES = (".tiktokcdn-us.com", ".tiktokcdn.com",
+                          ".tiktok.com", ".tiktokv.com", ".muscdn.com")
+
+
+def _allowed_tiktok_media(url):
+    host = (urlparse(url or "").hostname or "").lower()
+    return bool(host) and any(host == suf[1:] or host.endswith(suf)
+                              for suf in _TIKTOK_MEDIA_SUFFIXES)
+
+
+def tikwm_resolve(url):
+    """Resolve a TikTok link through the public tikwm resolver.
+
+    Fallback only: TikTok's own CDN rejects the signed format URLs
+    yt-dlp returns when they are fetched from many server IPs (403 on
+    every format, even with browser TLS impersonation), while the
+    resolver returns differently-signed no-watermark / HD media URLs
+    that stream normally. Results are cached and requests are spaced
+    out so batch downloads do not hammer the resolver.
+    """
+    now = time.time()
+    with _resolver_lock:
+        hit = _resolver_cache.get(url)
+        if hit and now - hit[0] < 1800:
+            return hit[1]
+        wait = _resolver_last[0] + 0.35 - now
+        if wait > 0:
+            time.sleep(wait)
+        _resolver_last[0] = time.time()
+    payload = None
+    if _curl_requests is not None:
+        try:
+            resp = _curl_requests.post(
+                "https://www.tikwm.com/api/",
+                data={"url": url, "hd": "1"},
+                impersonate="chrome", timeout=25)
+            if resp.status_code == 200:
+                payload = resp.json()
+        except Exception:
+            payload = None
+    if not payload or payload.get("code") != 0:
+        from urllib.parse import urlencode
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(
+                    "https://www.tikwm.com/api/",
+                    data=urlencode({"url": url, "hd": "1"}).encode(),
+                    headers={"User-Agent": tiktok_headers()["User-Agent"],
+                             "Content-Type": "application/x-www-form-urlencoded",
+                             "Accept-Encoding": "identity",
+                             "Referer": "https://www.tikwm.com/"})
+                with urllib.request.urlopen(req, timeout=25) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                if payload.get("code") == 0:
+                    break
+            except Exception:
+                payload = None
+            time.sleep(0.6 * (attempt + 1))
+    data = (payload or {}).get("data") or {}
+    if (payload or {}).get("code") != 0 or not (
+            data.get("play") or data.get("hdplay") or data.get("images")
+            or data.get("cover") or data.get("music")):
+        raise ValueError("The platform is blocking this download right "
+                         "now. Please try again in a moment or choose "
+                         "another quality.")
+    with _resolver_lock:
+        _resolver_cache[url] = (time.time(), data)
+    return data
+
+
+def _height_for_size(info, size, fallback=None):
+    """Match a resolver file size to a known format to report the
+    actual height honestly."""
+    if size:
+        for fmt in (info or {}).get("formats") or []:
+            if _fmt_size(fmt) == size and fmt.get("height"):
+                return fmt["height"]
+    return fallback
 
 
 def extract_profile_links(url, limit=200):
@@ -573,6 +689,17 @@ def choose_streams(info, quality):
               and f.get("vcodec") in (None, "none")]
     def vkey(f):
         return ((f.get("height") or 0), f.get("tbr") or 0)
+    if (info.get("extractor_key") or "").lower() == "tiktok":
+        # Progressive TikTok formats already include audio; prefer them
+        # over split h265+audio muxing, and never pick the watermarked
+        # "download" format.
+        pool = [f for f in progressive
+                if f.get("format_id") not in ("download", "wm")]
+        if pool:
+            return max(pool, key=lambda f: (
+                (f.get("height") or 0),
+                1 if str(f.get("vcodec") or "").startswith(("h264", "avc")) else 0,
+                f.get("tbr") or 0)), None
     if videos and audios:
         best_v = max(videos, key=vkey)
         best_prog = max(progressive, key=vkey) if progressive else None
@@ -677,6 +804,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.client_address[0]
 
     def send_bytes(self, body, content_type, status=200, extra=None):
+        self._response_started = True
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -759,6 +887,7 @@ class Handler(BaseHTTPRequestHandler):
         self.route()
 
     def route(self):
+        self._response_started = False
         try:
             parsed = urlparse(self.path)
             path = parsed.path
@@ -1211,6 +1340,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- Download ----------
     def stream_response(self, filename, content_type, length=None, height=None):
+        self._response_started = True
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         if height:
@@ -1237,18 +1367,157 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(
                 {"error": "The server is busy. Please try again in a moment."}, 503)
         try:
-            self._download(body)
-        except urllib.error.HTTPError:
-            with _extract_lock:  # fresh signature on next try
-                _extract_cache.pop(str(body.get("url") or "").strip(), None)
+            try:
+                self._download(body)
+                return
+            except Exception as err:
+                if getattr(self, "_response_started", False):
+                    return  # bytes already flowing; nothing to fall back to
+                url = str(body.get("url") or "").strip()
+                kind = str(body.get("kind") or "video")
+                if is_tiktok_url(url) and kind in (
+                        "video", "original", "audio", "photo",
+                        "thumbnail", "profile"):
+                    # TikTok CDN 403s yt-dlp format URLs from server IPs:
+                    # resolver fallback, then impersonated fresh extraction.
+                    try:
+                        self._tiktok_fallback(body, url, kind)
+                        return
+                    except Exception:
+                        if getattr(self, "_response_started", False):
+                            return
+                    try:
+                        info = extract_info(url, force=True, impersonate=True)
+                        title = info.get("title") or "CHK Download"
+                        if kind == "audio":
+                            self.stream_audio(choose_audio(info), title, body)
+                        elif kind in ("photo", "thumbnail", "profile"):
+                            raise ValueError("No photo was found for this link.")
+                        else:
+                            video_fmt, audio_fmt = choose_streams(
+                                info, str(body.get("quality") or "best"))
+                            self.stream_video(video_fmt, audio_fmt, title,
+                                              body, info)
+                        return
+                    except Exception:
+                        if getattr(self, "_response_started", False):
+                            return
+                if isinstance(err, urllib.error.HTTPError):
+                    with _extract_lock:  # fresh signature on next try
+                        _extract_cache.pop(url, None)
+                    raise ValueError(
+                        "The platform is blocking this download right "
+                        "now. Please try again in a moment or choose "
+                        "another quality.")
+                if isinstance(err, urllib.error.URLError):
+                    raise ValueError("This link could not be reached. "
+                                     "Please try again.")
+                raise
+        finally:
+            _download_sem.release()
+
+    def _tiktok_fallback(self, body, url, kind):
+        data = tikwm_resolve(url)
+        try:
+            info = extract_info(url)
+        except Exception:
+            info = {}
+        title = info.get("title") or data.get("title") or "CHK Download"
+        quality = str(body.get("quality") or "best")
+        # hdplay is the true HD (1080-wide) no-watermark file; play is
+        # the standard no-watermark file. Watermarked wmplay is only a
+        # last resort if both no-watermark URLs fail.
+        hd = data.get("hdplay")
+        play = data.get("play")
+        if quality in ("best", "1080", "2160", "4320", "8640", "17280"):
+            ordered = [(hd, data.get("hd_size"), 1920),
+                       (play, data.get("size"), 1024),
+                       (data.get("wmplay"), data.get("wm_size"), None)]
+        else:
+            ordered = [(play, data.get("size"), 1024),
+                       (hd, data.get("hd_size"), 1920),
+                       (data.get("wmplay"), data.get("wm_size"), None)]
+        ordered = [(u, sz, h) for u, sz, h in ordered
+                   if u and _allowed_tiktok_media(u)]
+        if kind in ("photo", "thumbnail", "profile"):
+            images = [u for u in (data.get("images") or [])
+                      if _allowed_tiktok_media(u)]
+            image = images[0] if images else (
+                data.get("cover") if _allowed_tiktok_media(
+                    data.get("cover") or "") else None)
+            if not image:
+                raise ValueError("No photo was found for this link.")
+            with open_public(image, headers=tiktok_headers(page_url=url),
+                             timeout=60) as resp:
+                length = resp.headers.get("Content-Length")
+                ctype = resp.headers.get("Content-Type") or "image/jpeg"
+                ext = "png" if "png" in ctype else "jpg"
+                self.stream_response(safe_filename(title, ext), ctype,
+                                     int(length) if length else None)
+                self.pipe_stream(resp)
+            return
+        if not ordered:
             raise ValueError("The platform is blocking this download right "
                              "now. Please try again in a moment or choose "
                              "another quality.")
-        except urllib.error.URLError:
-            raise ValueError("This link could not be reached. "
-                             "Please try again.")
-        finally:
-            _download_sem.release()
+        media_url, size, fallback_height = ordered[0]
+        height = _height_for_size(info, size, fallback_height)
+        fmt = {"url": media_url, "ext": "mp4", "height": height,
+               "http_headers": tiktok_headers(page_url=url)}
+        if kind == "audio":
+            try:
+                return self.stream_audio(fmt, title, body)
+            except Exception:
+                if getattr(self, "_response_started", False):
+                    raise
+                music = data.get("music")
+                if music and _allowed_tiktok_media(music):
+                    with open_public(music,
+                                     headers=tiktok_headers(page_url=url),
+                                     timeout=60) as resp:
+                        length = resp.headers.get("Content-Length")
+                        self.stream_response(
+                            safe_filename(title, "mp3"), "audio/mpeg",
+                            int(length) if length else None)
+                        self.pipe_stream(resp)
+                    return
+                raise
+        clip = body.get("clip") or {}
+        needs_processing = bool(
+            clip.get("duration") or body.get("logo_data")
+            or (body.get("captions") or {}).get("burn")
+            or str(body.get("output_format") or "mp4").lower()
+            in ("webm", "mkv")
+            or self.build_video_filter(body, info))
+        if needs_processing:
+            try:
+                return self.stream_video(fmt, None, title, body, info)
+            except Exception:
+                if getattr(self, "_response_started", False):
+                    raise
+                # Processing failed: plain download beats no download.
+        last_err = None
+        for media_url, size, fallback_height in ordered:
+            try:
+                resp = open_public(media_url,
+                                   headers=tiktok_headers(page_url=url),
+                                   timeout=60)
+            except Exception as err:
+                last_err = err
+                continue
+            with resp:
+                length = resp.headers.get("Content-Length")
+                self.stream_response(
+                    safe_filename(title, "mp4"), "video/mp4",
+                    int(length) if length else (size or None),
+                    height=_height_for_size(info, size, fallback_height))
+                self.pipe_stream(resp)
+            return
+        if last_err:
+            raise last_err
+        raise ValueError("The platform is blocking this download right "
+                         "now. Please try again in a moment or choose "
+                         "another quality.")
 
     def _download(self, body):
         url = validate_public_url(str(body.get("url") or ""))
@@ -1306,6 +1575,8 @@ class Handler(BaseHTTPRequestHandler):
         args = ["-reconnect", "1",
                 "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
         headers = fmt.get("http_headers") or {}
+        if "tiktok" in (fmt.get("url") or ""):
+            headers = tiktok_headers(headers)
         if headers:
             args += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())]
         args += ["-i", validate_public_url(fmt["url"])]
@@ -1400,18 +1671,26 @@ class Handler(BaseHTTPRequestHandler):
             # Try the chosen format first, then other progressive formats
             # (a platform CDN sometimes rejects one format URL).
             candidates = [video_fmt]
+            seen_paths = {urlparse(video_fmt.get("url") or "").path}
             for fmt in sorted(
                     (f for f in (info.get("formats") or [])
                      if f.get("url") and f.get("vcodec") not in (None, "none")
-                     and f.get("acodec") not in (None, "none")),
+                     and f.get("acodec") not in (None, "none")
+                     and f.get("format_id") not in ("download", "wm")),
                     key=lambda f: -((f.get("height") or 0))):
-                if fmt["url"] != video_fmt.get("url"):
+                path_key = urlparse(fmt["url"]).path
+                if fmt["url"] != video_fmt.get("url") \
+                        and path_key not in seen_paths:
+                    seen_paths.add(path_key)
                     candidates.append(fmt)
             last_err = None
             for fmt in candidates[:6]:
+                headers = fmt.get("http_headers")
+                if "tiktok" in (fmt.get("url") or ""):
+                    headers = tiktok_headers(
+                        headers, page_url=info.get("webpage_url"))
                 try:
-                    resp = open_public(fmt["url"],
-                                       headers=fmt.get("http_headers"),
+                    resp = open_public(fmt["url"], headers=headers,
                                        timeout=60)
                 except Exception as err:  # try next format
                     last_err = err

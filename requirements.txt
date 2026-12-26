@@ -1,3 +1,4 @@
 yt-dlp>=2026.12.12
 imageio-ffmpeg>=0.8.2
 psycopg[binary]>=3.3.11
+curl-cffi>=0.7
