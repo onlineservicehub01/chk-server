@@ -1204,7 +1204,7 @@ def extract_info(url, force=False, impersonate=False):
         if yt_dlp is None:
             raise ValueError("The download engine is not available right now.")
         opts = {"quiet": True, "no_warnings": True, "skip_download": True,
-                "noplaylist": True, "socket_timeout": 30,
+                "noplaylist": True, "socket_timeout": 20,
                 "extractor_retries": 2}
         if impersonate and _curl_requests is not None:
             try:
@@ -2167,9 +2167,20 @@ class Handler(BaseHTTPRequestHandler):
         return int(time.time() + self._days_from(body) * 86400)
 
     # ---------- Download ----------
-    def stream_response(self, filename, content_type, length=None, height=None):
+    def stream_response(self, filename, content_type, length=None,
+                        height=None, extra=None):
         self._response_started = True
+        try:
+            self.connection.settimeout(None)
+            self.connection.setsockopt(socket.IPPROTO_TCP,
+                                       socket.TCP_NODELAY, 1)
+            self.connection.setsockopt(socket.SOL_SOCKET,
+                                       socket.SO_SNDBUF, 1 << 20)
+        except Exception:
+            pass
         self.send_response(200)
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Type", content_type)
         if height:
             self.send_header("X-CHK-Height", str(int(height)))
@@ -2177,18 +2188,185 @@ class Handler(BaseHTTPRequestHandler):
                          "attachment; filename*=UTF-8''" + quote(filename))
         if length:
             self.send_header("Content-Length", str(length))
+        for key, value in (extra or {}).items():
+            self.send_header(key, str(value))
         self.security_headers()
         self.end_headers()
 
-    def pipe_stream(self, source, chunk=262144):
+    def pipe_stream(self, source, chunk=1 << 20):
         sent = 0
+        read = getattr(source, "read1", None) or source.read
         while True:
-            data = source.read(chunk)
+            data = read(chunk)
             if not data:
                 break
             self.wfile.write(data)
             sent += len(data)
         return sent
+
+    def stream_url(self, url, headers, filename, content_type,
+                   height=None, known_length=None, resume_from=0):
+        """Stream a media URL at full speed.
+
+        Many platform CDNs throttle a single connection, so for files
+        >= 8MB this fetches 4MB ranges on 4 parallel connections and
+        writes them in order with bounded memory (pause still holds
+        the stream: workers block when the write side is paused;
+        cancel/disconnect stops the workers). If the CDN ignores
+        Range, it falls back to a plain single stream."""
+        range_size = 4 << 20
+        resume_from = max(0, int(resume_from or 0))
+        first_headers = dict(headers or {})
+        first_headers["Range"] = "bytes=%d-%d" % (
+            resume_from, resume_from + range_size - 1)
+        resp = open_public(url, headers=first_headers, timeout=60)
+        total = None
+        if getattr(resp, "status", 200) == 206:
+            match = re.search(r"/(\d+)\s*$",
+                              resp.headers.get("Content-Range") or "")
+            if match:
+                total = int(match.group(1))
+        if resume_from and (not total or resume_from >= total):
+            resp.close()
+            raise ValueError("resume not possible")
+        if not total or total - resume_from < (8 << 20):
+            # Single stream, but with an auto-resume watchdog: if the
+            # upstream stalls or drops, re-request the remaining
+            # bytes by Range from the exact byte reached, within
+            # ~3 seconds, repeatedly (backoff capped at 3s).
+            sent = 0
+            current = resp
+            self.stream_response(
+                filename, content_type,
+                (total - resume_from) if total else known_length,
+                height=height,
+                extra={"X-CHK-Resume": resume_from,
+                       "X-CHK-Total": total or ""})
+            attempt = 0
+            while True:
+                try:
+                    try:
+                        current.fp.raw._sock.settimeout(5)
+                    except Exception:
+                        pass
+                    while True:
+                        data = current.read1(1 << 20)
+                        if not data:
+                            break
+                        self.wfile.write(data)
+                        sent += len(data)
+                    if not total or resume_from + sent >= total:
+                        current.close()
+                        return
+                    raise ConnectionError("upstream ended early")
+                except (BrokenPipeError, ConnectionResetError):
+                    current.close()
+                    raise
+                except Exception:
+                    current.close()
+                    if not total or attempt >= 60:
+                        raise
+                    attempt += 1
+                    time.sleep(min(3.0, 0.4 * attempt))
+                    ranged = dict(headers or {})
+                    ranged["Range"] = "bytes=%d-" % (resume_from + sent)
+                    current = open_public(url, headers=ranged, timeout=30)
+                    if getattr(current, "status", 200) != 206:
+                        current.close()
+                        raise ValueError("resume not possible")
+        ranges = [(start, min(start + range_size, total) - 1)
+                  for start in range(resume_from, total, range_size)]
+        results = {}
+        cond = threading.Condition()
+        stop = threading.Event()
+        slots = threading.Semaphore(6)  # bounded buffered ranges
+
+        def fetch(index, start, end):
+            try:
+                data = None
+                last_err = None
+                for attempt in range(12):
+                    if stop.is_set() and attempt:
+                        raise ConnectionError("stopped")
+                    try:
+                        if index == 0 and attempt == 0:
+                            with resp:
+                                try:
+                                    resp.fp.raw._sock.settimeout(5)
+                                except Exception:
+                                    pass
+                                data = resp.read()
+                        else:
+                            if attempt == 0 and index:
+                                slots.acquire()
+                            ranged = dict(headers or {})
+                            ranged["Range"] = "bytes=%d-%d" % (start, end)
+                            with open_public(url, headers=ranged,
+                                             timeout=30) as part:
+                                if getattr(part, "status", 200) != 206:
+                                    raise ValueError("range ignored")
+                                try:
+                                    part.fp.raw._sock.settimeout(5)
+                                except Exception:
+                                    pass
+                                data = part.read()
+                        if len(data) != end - start + 1:
+                            raise ConnectionError("short range")
+                        break
+                    except Exception as err:
+                        # Stall/drop: auto-resume the same range
+                        # within ~3 seconds, backoff capped at 3s.
+                        last_err = err
+                        data = None
+                        time.sleep(min(3.0, 0.4 * (attempt + 1)))
+                if data is None:
+                    raise last_err or ConnectionError("range failed")
+                with cond:
+                    results[index] = data
+                    cond.notify_all()
+            except Exception as err:
+                with cond:
+                    results[index] = err
+                    cond.notify_all()
+                stop.set()
+
+        workers = []
+        for index, (start, end) in enumerate(ranges):
+            if index and index % 4 == 0:
+                pass
+            thread = threading.Thread(target=fetch,
+                                      args=(index, start, end),
+                                      daemon=True)
+            workers.append(thread)
+        # Start in waves so a 400-video batch does not open thousands
+        # of upstream connections at once: 4 fetchers per download.
+        gate = threading.Semaphore(4)
+        gated = []
+        for index, (start, end) in enumerate(ranges):
+            def run(i=index, a=start, b=end):
+                with gate:
+                    fetch(i, a, b)
+            gated.append(threading.Thread(target=run, daemon=True))
+        for thread in gated:
+            thread.start()
+        self.stream_response(filename, content_type, total - resume_from,
+                             height=height,
+                             extra={"X-CHK-Resume": resume_from,
+                                    "X-CHK-Total": total})
+        try:
+            for index in range(len(ranges)):
+                with cond:
+                    while index not in results:
+                        cond.wait(30)
+                    data = results.pop(index)
+                if isinstance(data, Exception):
+                    raise data
+                self.wfile.write(data)
+                if index:
+                    slots.release()
+        except Exception:
+            stop.set()
+            raise
 
     def _client_gone(self):
         try:
@@ -2260,10 +2438,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _tiktok_fallback(self, body, url, kind):
         data = tikwm_resolve(url)
-        try:
-            info = extract_info(url)
-        except Exception:
-            info = {}
+        # Fast path: never wait on a yt-dlp extraction just for the
+        # title/height — the resolver already returns both. Use a
+        # cached extraction only if one is already there.
+        with _extract_lock:
+            hit = _extract_cache.get(url)
+        info = hit[1] if hit else {}
         title = info.get("title") or data.get("title") or "CHK Download"
         quality = str(body.get("quality") or "best")
         # hdplay is the true HD (1080-wide) no-watermark file; play is
@@ -2341,19 +2521,17 @@ class Handler(BaseHTTPRequestHandler):
         last_err = None
         for media_url, size, fallback_height in ordered:
             try:
-                resp = open_public(media_url,
-                                   headers=tiktok_headers(page_url=url),
-                                   timeout=60)
+                self.stream_url(
+                    media_url, tiktok_headers(page_url=url),
+                    safe_filename(title, "mp4"), "video/mp4",
+                    height=_height_for_size(info, size, fallback_height),
+                    known_length=size or None,
+                    resume_from=body.get("resume_from") or 0)
             except Exception as err:
+                if getattr(self, "_response_started", False):
+                    raise
                 last_err = err
                 continue
-            with resp:
-                length = resp.headers.get("Content-Length")
-                self.stream_response(
-                    safe_filename(title, "mp4"), "video/mp4",
-                    int(length) if length else (size or None),
-                    height=_height_for_size(info, size, fallback_height))
-                self.pipe_stream(resp)
             return
         if last_err:
             raise last_err
@@ -2374,13 +2552,25 @@ class Handler(BaseHTTPRequestHandler):
                 or (kind == "audio" and direct_ext.group(1).lower()
                     in ("mp3", "m4a"))):
             ext = direct_ext.group(1).lower()
-            with open_public(url, timeout=60) as resp:
-                length = resp.headers.get("Content-Length")
-                ctype = resp.headers.get("Content-Type") or "application/octet-stream"
-                self.stream_response(safe_filename("CHK Download", ext), ctype,
-                                     int(length) if length else None)
-                self.pipe_stream(resp)
+            ctype = {"mp4": "video/mp4", "webm": "video/webm",
+                     "mov": "video/quicktime", "mkv": "video/x-matroska",
+                     "mp3": "audio/mpeg", "m4a": "audio/mp4",
+                     "jpg": "image/jpeg", "jpeg": "image/jpeg",
+                     "png": "image/png", "webp": "image/webp",
+                     "gif": "image/gif"}.get(ext, "application/octet-stream")
+            self.stream_url(url, None, safe_filename("CHK Download", ext),
+                            ctype,
+                            resume_from=body.get("resume_from") or 0)
             return
+        if is_tiktok_url(url) and kind in (
+                "video", "original", "audio", "photo", "thumbnail",
+                "profile"):
+            try:
+                return self._tiktok_fallback(body, url, kind)
+            except Exception:
+                if getattr(self, "_response_started", False):
+                    raise
+                # Resolver unavailable: fall through to yt-dlp below.
         info = extract_info(url)
         title = info.get("title") or "CHK Download"
         if kind in ("photo", "thumbnail", "profile"):
@@ -2414,7 +2604,7 @@ class Handler(BaseHTTPRequestHandler):
         self.stream_video(video_fmt, audio_fmt, title, body, info)
 
     def _ffmpeg_input_args(self, fmt):
-        args = ["-reconnect", "1",
+        args = ["-thread_queue_size", "4096", "-reconnect", "1",
                 "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
         headers = fmt.get("http_headers") or {}
         if "tiktok" in (fmt.get("url") or ""):
@@ -2443,7 +2633,9 @@ class Handler(BaseHTTPRequestHandler):
         if clip.get("duration"):
             cmd += ["-t", str(float(clip["duration"]))]
         cmd += ["-vn", "-map_metadata", "-1", "-map_chapters", "-1",
-                "-c:a", "libmp3lame", "-b:a", "192k", "-f", "mp3", "pipe:1"]
+                "-c:a", "libmp3lame", "-b:a", "192k",
+                "-compression_level", "7", "-threads", "0",
+                "-f", "mp3", "pipe:1"]
         self.run_ffmpeg(cmd, safe_filename(title, "mp3"), "audio/mpeg")
 
     def build_video_filter(self, body, info):
@@ -2531,19 +2723,17 @@ class Handler(BaseHTTPRequestHandler):
                 if "tiktok" in (fmt.get("url") or ""):
                     headers = tiktok_headers(
                         headers, page_url=info.get("webpage_url"))
+                ext = fmt.get("ext") or "mp4"
                 try:
-                    resp = open_public(fmt["url"], headers=headers,
-                                       timeout=60)
+                    self.stream_url(fmt["url"], headers,
+                                    safe_filename(title, ext), "video/mp4",
+                                    height=fmt.get("height"),
+                                    resume_from=body.get("resume_from") or 0)
                 except Exception as err:  # try next format
+                    if getattr(self, "_response_started", False):
+                        raise
                     last_err = err
                     continue
-                with resp:
-                    length = resp.headers.get("Content-Length")
-                    ext = fmt.get("ext") or "mp4"
-                    self.stream_response(safe_filename(title, ext), "video/mp4",
-                                         int(length) if length else None,
-                                         height=fmt.get("height"))
-                    self.pipe_stream(resp)
                 return
             if last_err:
                 raise last_err
@@ -2641,7 +2831,8 @@ class Handler(BaseHTTPRequestHandler):
                 cmd += ["-c", "copy", "-movflags", "frag_keyframe+empty_moov",
                         "-f", "mp4"]
                 ext, ctype = "mp4", "video/mp4"
-            cmd += ["-map_metadata", "-1", "-map_chapters", "-1", "pipe:1"]
+            cmd += ["-max_muxing_queue_size", "8192",
+                    "-map_metadata", "-1", "-map_chapters", "-1", "pipe:1"]
             self.run_ffmpeg(cmd, safe_filename(title, ext), ctype,
                         height=video_fmt.get("height"))
         finally:
@@ -2655,7 +2846,7 @@ class Handler(BaseHTTPRequestHandler):
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL)
         try:
-            first = proc.stdout.read(65536)
+            first = proc.stdout.read1(65536)
             if not first:
                 proc.wait(timeout=10)
                 raise ValueError("This download could not be processed. "
