@@ -1626,7 +1626,7 @@ function renderHistory(){const host=$("#r-history");if(!host)return;
   :'<p class="muted">'+esc(t("noHistory"))+'</p>'}
 async function runProfiles(names){
  usage.runs++;lastRunAt=Math.floor(Date.now()/1000);saveLocal();setWorker("queue","working");
- const bulks=bulkProfiles.filter(p=>p.download!==false&&(!names||names.includes(p.name)));
+ const selNames=names||(window.__bkSelectedNames&&window.__bkSelectedNames.length?window.__bkSelectedNames:null);const bulks=bulkProfiles.filter(p=>p.download!==false&&(!selNames||selNames.includes(p.name)));
  const directs=directProfiles.filter(p=>p.download!==false&&(!names||names.includes(p.name)));
  if(!bulks.length&&!directs.length){setWorker("queue","error");return toast(t("selectProfilesFirst"))}
  for(const p of bulks)downloadBulkToday(p,S.quality);
@@ -2068,7 +2068,7 @@ PAGE_RENDER.bulk=function(main){
    '<td><div class="progress" style="width:90px"><div style="width:'+(p.links.length?Math.round(p.done.length/p.links.length*100):0)+'%"></div></div></td>'+
    '</tr>').join("")+'</table></div>'
    :'<p class="muted">'+esc(t("noBulk"))+'</p>';
-  const all=$("#bk-all");if(all)all.onchange=e=>$$(".bk-sel").forEach(c=>c.checked=e.target.checked);
+  $$(".bk-sel").forEach(c=>c.onchange=()=>{window.__bkSelectedNames=$$(".bk-sel").filter(x=>x.checked).map(x=>bulkProfiles[+x.value].name)});const all=$("#bk-all");if(all)all.onchange=e=>$$(".bk-sel").forEach(c=>c.checked=e.target.checked);window.__bkSelectedNames=$$(".bk-sel").filter(c=>c.checked).map(c=>bulkProfiles[+c.value].name);
   $$("[data-f]").forEach(el=>el.oninput=el.onchange=()=>{const p=bulkProfiles[+el.dataset.i];const v=el.type==="checkbox"?el.checked:Number(el.value)||0;
     const applyAll=+el.dataset.i===0&&(el.type!=="checkbox"||el.checked);
     (applyAll?bulkProfiles:[p]).forEach(q=>{q[el.dataset.f]=v;overrides[q.name]=overrides[q.name]||{};overrides[q.name].clips=q.clips;overrides[q.name].clipCount=q.clipCount});
