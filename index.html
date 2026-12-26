@@ -928,7 +928,7 @@ function buildDownloadBody(item){
 function enqueue(items){for(const it of items){it.id=++dlSeq;it.status="waiting";it.loaded=0;it.total=0;it.paused=false;it.canceled=false;it.controller=new AbortController();dlQueue.push(it)}
  startQueueWatchdog();renderQueue();pumpQueue()}
 function concurrentLimit(){
- if(S.concurrent==="all"||S.concurrent==null)return Infinity;
+ if(S.concurrent==="all"||S.concurrent==null)return 6;
  const n=Number(S.concurrent);
  return Number.isFinite(n)&&n>=1?n:Infinity}
 async function pumpQueue(){
