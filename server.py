@@ -556,7 +556,8 @@ def _fmt_size(fmt):
 
 def choose_streams(info, quality):
     """Pick (video_fmt, audio_fmt) or (progressive_fmt, None)."""
-    cap = {"best": 100000, "2160": 2160, "1080": 1080, "720": 720,
+    cap = {"best": 100000, "17280": 17280, "8640": 8640, "4320": 4320,
+           "2160": 2160, "1080": 1080, "720": 720,
            "480": 480, "360": 360, "144": 144}.get(str(quality), 100000)
     formats = [f for f in (info.get("formats") or []) if f.get("url")]
     progressive = [f for f in formats
@@ -1468,9 +1469,14 @@ class Handler(BaseHTTPRequestHandler):
                              f"{outline[4:6]}{outline[2:4]}{outline[0:2]},"
                              f"BorderStyle=1,Outline=2,Alignment={align}")
                     chain.append(f"subtitles={sub_path}:force_style='{style}'")
+            # Clips re-encode for accurate cuts, except above 4K where
+            # decode+encode exhausts small-server memory: stream-copy
+            # there instead (cut lands near the requested time).
+            clip_reencode = bool(clip.get("duration")) and \
+                (video_fmt.get("height") or 0) <= 2160
             reencode = bool(chain or logo_index is not None
                             or output_format == "webm"
-                            or clip.get("duration"))
+                            or clip_reencode)
             if logo_index is not None:
                 brand = body.get("brand") or {}
                 opacity = min(1.0, max(0.1, float(brand.get("opacity") or 0.85)))
