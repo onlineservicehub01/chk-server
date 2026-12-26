@@ -618,7 +618,7 @@ const PAGES=[
  ["captions","💬","captions"],["effects","✨","videoEffects"],["brand","🏷","brandOverlay"],["clips","✂","clips"],
  ["original","📥","originalDownload"],["bulk","🗂","bulkProfiles"],["settings","⚙","settings"],["usage","📊","usage"],
  ["errors","⚠","errors"],["mobile","📱","mobileDash"],["share","🔗","shareApp"],["aichat","🤖","chatAi"],["about","ℹ","about"],
- ["docs","📄","googleDocs"],["collector","🧲","linkCollector"],["plans","💎","plans"],["admin","👑","adminBoard"]];
+ ["collector","🧲","linkCollector"],["plans","💎","plans"],["admin","👑","adminBoard"]];
 let currentPage="run";
 /* ---------------- Chrome Extension link (?url=&quality=) ---------------- */
 const EXT_QUALITIES=["17280","8640","4320","2160","1080","720","480","360","144"];
@@ -1462,7 +1462,7 @@ PAGE_RENDER.run=function(main){
  '<input type="text" id="r-test-names" style="flex:1;min-width:180px">'+
  '<button class="btn-cyan" id="r-test">▶ '+esc(t("runTest"))+'</button></div>'+
  '<div class="tiles">'+
- [["⬇","download","run"],["🗂","bulkProfiles","bulk"],["📄","googleDocs","docs"],["⚙","settings","settings"],["📊","usage","usage"],["ℹ","about","about"]]
+ [["⬇","download","run"],["🗂","bulkProfiles","bulk"],["⚙","settings","settings"],["📊","usage","usage"],["ℹ","about","about"]]
  .map(x=>'<button class="tile" data-go="'+x[2]+'"><span class="ic">'+x[0]+'</span>'+esc(t(x[1]))+'</button>').join("")+'</div>'+
  '<div class="panel"><h3>'+esc(t("download"))+'</h3>'+
  '<div class="row"><input type="text" id="r-url" placeholder="'+esc(t("pasteLink"))+'" style="flex:1;min-width:200px">'+
@@ -2755,7 +2755,7 @@ function disconnectGoogle(){if(gToken&&window.google&&google.accounts&&google.ac
  const count=$("#gd-count");if(count)count.textContent=""}
 async function googleConnectFlow(){setWorker("docs","working");
  try{await connectGoogle();setWorker("docs","done");toast(t("googleConnected"));
-  showPage("docs")}
+  showPage("bulk")}
  catch(e){setWorker("docs","error");updateGoogleStatusUI();toast(e.message)}}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gact]");if(!b)return;
  if(b.dataset.gact==="disconnect"){disconnectGoogle();toast(t("googleDisconnected"))}
@@ -2833,7 +2833,7 @@ async function openGooglePicker(){
        docs.forEach(d=>flushDocRemovals(d.id));
        gLoadedLinks=[...new Set(all)];
        gLoadedName=docs.length===1?docs[0].name:docs[0].name;
-       showPage("docs");
+       showPage("bulk");
        setWorker("docs","done");toast(gLoadedLinks.length+" "+t("linksFound"))}
      catch(e){setWorker("docs","error");toast(e.message)}});
   if(googlePickerKey)b.setDeveloperKey(googlePickerKey);
