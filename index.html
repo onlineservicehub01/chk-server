@@ -156,17 +156,6 @@ input[type=color]{width:64px;height:36px;padding:2px}
 .modal h3{color:var(--yellow);margin-bottom:14px}
 .res-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#06206e;border:1px solid var(--yellow);color:#fff;padding:12px 20px;border-radius:10px;z-index:99;font-size:14.5px;box-shadow:0 12px 34px rgba(0,0,0,.5);max-width:92vw;text-align:center}
-.update-banner{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:120;width:min(520px,94vw);background:linear-gradient(145deg,#071d63,#0a2f8f);border:2px solid var(--yellow);border-radius:18px;padding:16px 18px;box-shadow:0 18px 50px rgba(0,0,0,.6);display:flex;gap:14px;align-items:center;animation:updIn .45s cubic-bezier(.2,.9,.3,1.2)}
-@keyframes updIn{from{opacity:0;transform:translate(-50%,40px)}to{opacity:1;transform:translate(-50%,0)}}
-.update-banner img{width:52px;height:52px;border-radius:12px;background:#fff;padding:3px;flex:none}
-.update-banner h3{color:var(--yellow);margin:0 0 4px;font-size:18px}
-.update-banner p{margin:0;color:#dbe7ff;font-size:13.5px;line-height:1.45}
-.update-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
-.update-actions button{flex:1;min-width:120px;padding:12px 14px;border-radius:12px;border:0;font-weight:800;font-size:15px;cursor:pointer}
-#upd-now{background:linear-gradient(90deg,#16a34a,#22c55e);color:#fff;box-shadow:0 6px 18px rgba(34,197,94,.45)}
-#upd-now:disabled{opacity:.65;cursor:wait}
-#upd-later{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.35)}
-@media(max-width:560px){.update-banner{padding:14px}.update-banner img{width:44px;height:44px}}
 .about-center{text-align:center;padding:10px 0 4px}
 .about-center img.photo{width:170px;height:170px;border-radius:14px;object-fit:cover;border:2px solid #06b6d4;box-shadow:0 0 34px rgba(6,182,212,.55)}
 .about-center img.osh{width:230px;max-width:80vw;background:#fff;border-radius:12px;padding:8px;margin-top:16px}
@@ -328,7 +317,7 @@ aboutTitle:"About",fastDownloader:"Fast Multi-Platform Downloader",founderOwner:
 docsTitle:"Google Docs",docsSub:"Log in with Google inside CHK to list your Docs and load their links.",loginGoogle:"Login with Google",logoutGoogle:"Logout Google",refreshDocs:"Refresh Docs",yourDocs:"Your Google Docs",noDocs:"No Docs loaded yet. Log in with Google, then tap Refresh Docs.",loadLinks:"Load Links",pasteDocLink:"Or paste a Google Doc / Sheet link",autoDetectBtn:"Auto-Detect Profile Docs",linksFound:"links found",sendBatch:"Send to Batch Download",sendBulkProfile:"Send to Bulk Profile",
 plansTitle:"Plans",plansSub:"Admin only. Plan access is controlled by the Gmail, duration, and Lifetime settings in the Admin Board.",orderWa:"Order on WhatsApp",free:"Free",
 adminTitle:"Admin Board",members:"Members",admins:"Admins",unlimitedMembers:"Unlimited members",addMember:"Add Member Gmail",gmail:"Gmail",days:"Days",lifetime:"Lifetime",plan:"Plan",price:"Amount Paid",note:"Note (optional)",addGmail:"Add Gmail",searchGmail:"Search Gmail",added:"Added",expires:"Expires",status:"Status",activeStatus:"Active",expiredStatus:"Expired",extend:"Extend",remove:"Remove",customDays:"Custom days",convertLifetime:"Make Lifetime",addAdmin:"Add Admin Gmail",adminLimit:"Admin Limit",changeLimit:"Change Limit",mainAdmin:"Main Admin",serverRecords:"Server Records",loadRecords:"Load Server Records",clearRecords:"Clear Server Records",accounts:"Accounts",recentLogins:"Recent Logins",logins:"logins",lastLogin:"Last login",removeAccount:"Remove Account",time:"Time",event:"Event",role:"Role",name:"Name",device:"Device",confirmRemove:"Are you sure you want to remove this?",recordsNote:"Removing deletes only the server login record. It does not delete or block the Google account; logging in again creates a new record.",
-downloading:"Downloading",downloaded:"Downloaded",failed:"Failed",waiting:"Waiting",paused:"Paused",size:"Size",speed:"Speed",timeLeft:"Time left",of:"of",previewLoading:"Loading preview…",enterLink:"Please paste a link first.",enterLinks:"Please add at least one link.",profileNameAsk:"What should the profile name be?",dailyAsk:"How many videos should download daily?",folderFallback:"This browser cannot choose a folder, so files save to Downloads with the profile name first.",dailyDone:"Today's daily count is complete for this profile.",allDone:"All links in this profile are downloaded.",runComplete:"Run complete.",stopped:"Stopped.",resumed:"Resumed.",freshDone:"Fresh start — queue cleared.",selectProfilesFirst:"Select at least one profile first.",googleConnected:"Google connected.",googleNotConfigured:"Gmail login is not configured yet. Please contact us on WhatsApp.",installPrompt:"Use your browser menu: Add to Home Screen / Install App.",updateReady:"A new update is ready. CHK will refresh after the current download.",updateTitle:"New Update Available",updateNote:"A new update is ready. Tap Update to install the latest version.",updateNow:"Update Now",updateLater:"Later",updating:"Updating…",checkUpdates:"Check for Updates",checkingUpdates:"Checking for updates…",upToDate:"You are up to date.",updateDlNote:"A download is running. Updating will stop it.",updateAnyway:"Update Anyway",savedOk:"Saved successfully.",removedOk:"Removed.",addedOk:"Added.",limitNote:"Only a Main Admin can increase the Admin limit.",adminFullNote:"Added Admins get full adminship but cannot change the limit or remove a Main Admin."},
+downloading:"Downloading",downloaded:"Downloaded",failed:"Failed",waiting:"Waiting",paused:"Paused",size:"Size",speed:"Speed",timeLeft:"Time left",of:"of",previewLoading:"Loading preview…",enterLink:"Please paste a link first.",enterLinks:"Please add at least one link.",profileNameAsk:"What should the profile name be?",dailyAsk:"How many videos should download daily?",folderFallback:"This browser cannot choose a folder, so files save to Downloads with the profile name first.",dailyDone:"Today's daily count is complete for this profile.",allDone:"All links in this profile are downloaded.",runComplete:"Run complete.",stopped:"Stopped.",resumed:"Resumed.",freshDone:"Fresh start — queue cleared.",selectProfilesFirst:"Select at least one profile first.",googleConnected:"Google connected.",googleNotConfigured:"Gmail login is not configured yet. Please contact us on WhatsApp.",installPrompt:"Use your browser menu: Add to Home Screen / Install App.",savedOk:"Saved successfully.",removedOk:"Removed.",addedOk:"Added.",limitNote:"Only a Main Admin can increase the Admin limit.",adminFullNote:"Added Admins get full adminship but cannot change the limit or remove a Main Admin."},
 ur:{},roman:{}};
 </script>
 <script>
@@ -351,7 +340,7 @@ aboutTitle:"تعارف",fastDownloader:"تیز ملٹی پلیٹ فارم ڈاؤ
 docsTitle:"گوگل ڈاکس",docsSub:"اپنے ڈاکس کی فہرست اور لنکس لوڈ کرنے کے لیے CHK کے اندر گوگل سے لاگ ان کریں۔",loginGoogle:"گوگل سے لاگ ان کریں",logoutGoogle:"گوگل لاگ آؤٹ",refreshDocs:"ڈاکس تازہ کریں",yourDocs:"آپ کے گوگل ڈاکس",noDocs:"ابھی کوئی ڈاک لوڈ نہیں۔ گوگل سے لاگ ان کریں، پھر ڈاکس تازہ کریں دبائیں۔",loadLinks:"لنکس لوڈ کریں",pasteDocLink:"یا گوگل ڈاک / شیٹ لنک پیسٹ کریں",autoDetectBtn:"پروفائل ڈاکس خودکار تلاش کریں",linksFound:"لنکس ملے",sendBatch:"بیچ ڈاؤن لوڈ میں بھیجیں",sendBulkProfile:"بلک پروفائل میں بھیجیں",
 plansTitle:"پلانز",plansSub:"صرف ایڈمن۔ پلان رسائی ایڈمن بورڈ میں Gmail، مدت اور لائف ٹائم سیٹنگ سے کنٹرول ہوتی ہے۔",orderWa:"واٹس ایپ پر آرڈر کریں",free:"مفت",
 adminTitle:"ایڈمن بورڈ",members:"ممبرز",admins:"ایڈمنز",unlimitedMembers:"لامحدود ممبرز",addMember:"ممبر Gmail شامل کریں",gmail:"Gmail",days:"دن",lifetime:"لائف ٹائم",plan:"پلان",price:"ادا شدہ رقم",note:"نوٹ (اختیاری)",addGmail:"Gmail شامل کریں",searchGmail:"Gmail تلاش کریں",added:"شامل تاریخ",expires:"ختم تاریخ",status:"حالت",activeStatus:"فعال",expiredStatus:"ختم شدہ",extend:"بڑھائیں",remove:"ہٹائیں",customDays:"کسٹم دن",convertLifetime:"لائف ٹائم کریں",addAdmin:"ایڈمن Gmail شامل کریں",adminLimit:"ایڈمن حد",changeLimit:"حد بدلیں",mainAdmin:"مین ایڈمن",serverRecords:"سرور ریکارڈز",loadRecords:"سرور ریکارڈز لوڈ کریں",clearRecords:"سرور ریکارڈز صاف کریں",accounts:"اکاؤنٹس",recentLogins:"حالیہ لاگ انز",logins:"لاگ انز",lastLogin:"آخری لاگ ان",removeAccount:"اکاؤنٹ ہٹائیں",time:"وقت",event:"واقعہ",role:"کردار",name:"نام",device:"ڈیوائس",confirmRemove:"کیا آپ واقعی اسے ہٹانا چاہتے ہیں؟",recordsNote:"ہٹانے سے صرف سرور لاگ ان ریکارڈ حذف ہوتا ہے۔ یہ گوگل اکاؤنٹ حذف یا بلاک نہیں کرتا؛ دوبارہ لاگ ان سے نیا ریکارڈ بن جاتا ہے۔",
-downloading:"ڈاؤن لوڈ ہو رہا ہے",downloaded:"ڈاؤن لوڈ شدہ",failed:"ناکام",waiting:"انتظار",paused:"رکا ہوا",size:"سائز",speed:"رفتار",timeLeft:"باقی وقت",of:"میں سے",previewLoading:"پیش منظر لوڈ ہو رہا ہے…",enterLink:"براہ کرم پہلے لنک پیسٹ کریں۔",enterLinks:"براہ کرم کم از کم ایک لنک شامل کریں۔",profileNameAsk:"پروفائل کا نام کیا رکھیں؟",dailyAsk:"روزانہ کتنی ویڈیوز ڈاؤن لوڈ ہوں؟",folderFallback:"یہ براؤزر فولڈر منتخب نہیں کر سکتا، اس لیے فائلیں پروفائل نام کے ساتھ ڈاؤن لوڈز میں محفوظ ہوں گی۔",dailyDone:"اس پروفائل کی آج کی روزانہ تعداد مکمل ہے۔",allDone:"اس پروفائل کے تمام لنکس ڈاؤن لوڈ ہو چکے ہیں۔",runComplete:"رن مکمل۔",stopped:"روک دیا گیا۔",resumed:"دوبارہ شروع ہو گیا۔",freshDone:"نئی شروعات — قطار صاف ہو گئی۔",selectProfilesFirst:"پہلے کم از کم ایک پروفائل منتخب کریں۔",googleConnected:"گوگل کنیکٹ ہو گیا۔",googleNotConfigured:"Gmail لاگ ان ابھی ترتیب نہیں دیا گیا۔ براہ کرم واٹس ایپ پر رابطہ کریں۔",installPrompt:"اپنے براؤزر مینو استعمال کریں: ہوم اسکرین میں شامل کریں / ایپ انسٹال کریں۔",updateReady:"نئی اپڈیٹ تیار ہے۔ موجودہ ڈاؤن لوڈ کے بعد CHK تازہ ہو جائے گا۔",updateTitle:"نئی اپڈیٹ دستیاب ہے",updateNote:"نئی اپڈیٹ تیار ہے۔ تازہ ترین ورژن انسٹال کرنے کے لیے اپڈیٹ دبائیں۔",updateNow:"ابھی اپڈیٹ کریں",updateLater:"بعد میں",updating:"اپڈیٹ ہو رہا ہے…",checkUpdates:"اپڈیٹ چیک کریں",checkingUpdates:"اپڈیٹ چیک ہو رہی ہے…",upToDate:"آپ تازہ ترین ورژن پر ہیں۔",updateDlNote:"ڈاؤن لوڈ چل رہا ہے۔ اپڈیٹ کرنے سے وہ رک جائے گا۔",updateAnyway:"پھر بھی اپڈیٹ کریں",savedOk:"کامیابی سے محفوظ ہو گیا۔",removedOk:"ہٹا دیا گیا۔",addedOk:"شامل ہو گیا۔",limitNote:"صرف مین ایڈمن ایڈمن حد بڑھا سکتا ہے۔",adminFullNote:"شامل ایڈمنز کو مکمل ایڈمن شپ ملتی ہے مگر وہ حد نہیں بدل سکتے اور مین ایڈمن نہیں ہٹا سکتے۔"};
+downloading:"ڈاؤن لوڈ ہو رہا ہے",downloaded:"ڈاؤن لوڈ شدہ",failed:"ناکام",waiting:"انتظار",paused:"رکا ہوا",size:"سائز",speed:"رفتار",timeLeft:"باقی وقت",of:"میں سے",previewLoading:"پیش منظر لوڈ ہو رہا ہے…",enterLink:"براہ کرم پہلے لنک پیسٹ کریں۔",enterLinks:"براہ کرم کم از کم ایک لنک شامل کریں۔",profileNameAsk:"پروفائل کا نام کیا رکھیں؟",dailyAsk:"روزانہ کتنی ویڈیوز ڈاؤن لوڈ ہوں؟",folderFallback:"یہ براؤزر فولڈر منتخب نہیں کر سکتا، اس لیے فائلیں پروفائل نام کے ساتھ ڈاؤن لوڈز میں محفوظ ہوں گی۔",dailyDone:"اس پروفائل کی آج کی روزانہ تعداد مکمل ہے۔",allDone:"اس پروفائل کے تمام لنکس ڈاؤن لوڈ ہو چکے ہیں۔",runComplete:"رن مکمل۔",stopped:"روک دیا گیا۔",resumed:"دوبارہ شروع ہو گیا۔",freshDone:"نئی شروعات — قطار صاف ہو گئی۔",selectProfilesFirst:"پہلے کم از کم ایک پروفائل منتخب کریں۔",googleConnected:"گوگل کنیکٹ ہو گیا۔",googleNotConfigured:"Gmail لاگ ان ابھی ترتیب نہیں دیا گیا۔ براہ کرم واٹس ایپ پر رابطہ کریں۔",installPrompt:"اپنے براؤزر مینو استعمال کریں: ہوم اسکرین میں شامل کریں / ایپ انسٹال کریں۔",savedOk:"کامیابی سے محفوظ ہو گیا۔",removedOk:"ہٹا دیا گیا۔",addedOk:"شامل ہو گیا۔",limitNote:"صرف مین ایڈمن ایڈمن حد بڑھا سکتا ہے۔",adminFullNote:"شامل ایڈمنز کو مکمل ایڈمن شپ ملتی ہے مگر وہ حد نہیں بدل سکتے اور مین ایڈمن نہیں ہٹا سکتے۔"};
 </script>
 <script>
 I18N.roman={brandSub:"Fast Multi-Platform Downloader | by Hammad Chaudhry | CHK by Online Service Hub",gateMsg:"Agar aap ne plan nahi khareeda to barah-e-karam WhatsApp par rabta karain. Agar aap ne plan khareed liya hai to barah-e-karam Login with Gmail button par click karain.",contactWa:"WhatsApp par rabta karain — 03704984676",loginGmail:"Gmail se login karain",adminLogin:"Admin Login",adminPassword:"Admin Password",unlock:"CHK kholain",enterPassword:"Password darj karain",password:"Password",wrongTry:"Barah-e-karam dobara koshish karain.",gateNote:"Sirf Admin ki add ki hui Gmail hi CHK chala sakti hai. Aap ke login ka waqt, account aur device ki qism Admin ke liye server par darj hoti hai. Aap ka password kabhi darj nahi hota.",lockNote:"CHK kholnay ke liye password darj karain.",logout:"Logout",installApp:"App Install karain",network:"Network",online:"Online",offline:"Offline",checking:"Check ho raha hai…",license:"License",approved:"Manzoor shuda",admin:"Admin",member:"Member",run:"Run",profiles:"Profiles",directUrls:"Direct URLs",outputFormat:"Output Format",captions:"Captions",videoEffects:"Video Effects",brandOverlay:"Brand Overlay",clips:"Clips",originalDownload:"Original Download",bulkProfiles:"Bulk Profiles",settings:"Settings",usage:"Usage Dashboard",errors:"Ghaltiyan",mobileDash:"Mobile Dashboard",about:"Taaruf",googleDocs:"Google Docs",plans:"Plans",adminBoard:"Admin Board",
@@ -373,7 +362,7 @@ aboutTitle:"Taaruf",fastDownloader:"Fast Multi-Platform Downloader",founderOwner
 docsTitle:"Google Docs",docsSub:"Apnay Docs ki fehrist aur links load karnay ke liye CHK ke andar Google se login karain.",loginGoogle:"Google se Login karain",logoutGoogle:"Google Logout",refreshDocs:"Docs Taza karain",yourDocs:"Aap ke Google Docs",noDocs:"Abhi koi Doc load nahi. Google se login karain, phir Docs Taza karain dabain.",loadLinks:"Links Load karain",pasteDocLink:"Ya Google Doc / Sheet link paste karain",autoDetectBtn:"Profile Docs khudkar talaash karain",linksFound:"links milay",sendBatch:"Batch Download mein Bhejain",sendBulkProfile:"Bulk Profile mein Bhejain",
 plansTitle:"Plans",plansSub:"Sirf Admin. Plan rasai Admin Board mein Gmail, muddat aur Lifetime setting se control hoti hai.",orderWa:"WhatsApp par Order karain",free:"Muft",
 adminTitle:"Admin Board",members:"Members",admins:"Admins",unlimitedMembers:"Lamahdood members",addMember:"Member Gmail Shamil karain",gmail:"Gmail",days:"Din",lifetime:"Lifetime",plan:"Plan",price:"Ada shuda raqam",note:"Note (ikhtiyari)",addGmail:"Gmail Shamil karain",searchGmail:"Gmail Talaash karain",added:"Shamil Tareekh",expires:"Khatam Tareekh",status:"Haalat",activeStatus:"Faal",expiredStatus:"Khatam Shuda",extend:"Barhain",remove:"Hatain",customDays:"Custom din",convertLifetime:"Lifetime karain",addAdmin:"Admin Gmail Shamil karain",adminLimit:"Admin Hadd",changeLimit:"Hadd Badlain",mainAdmin:"Main Admin",serverRecords:"Server Records",loadRecords:"Server Records Load karain",clearRecords:"Server Records Saaf karain",accounts:"Accounts",recentLogins:"Haaliya Logins",logins:"logins",lastLogin:"Aakhri login",removeAccount:"Account Hatain",time:"Waqt",event:"Waqia",role:"Kirdar",name:"Naam",device:"Device",confirmRemove:"Kya aap waqai isay hatana chahtay hain?",recordsNote:"Hatanay se sirf server login record hazf hota hai. Ye Google account hazf ya block nahi karta; dobara login se naya record ban jata hai.",
-downloading:"Download ho raha hai",downloaded:"Download shuda",failed:"Nakaam",waiting:"Intezar",paused:"Ruka hua",size:"Size",speed:"Raftaar",timeLeft:"Baqi waqt",of:"mein se",previewLoading:"Pesh manzar load ho raha hai…",enterLink:"Barah-e-karam pehlay link paste karain.",enterLinks:"Barah-e-karam kam az kam aik link shamil karain.",profileNameAsk:"Profile ka naam kya rakhain?",dailyAsk:"Rozana kitni videos download hon?",folderFallback:"Ye browser folder muntakhib nahi kar sakta, is liye files profile naam ke saath Downloads mein mehfooz hongi.",dailyDone:"Is profile ki aaj ki rozana tadaad mukammal hai.",allDone:"Is profile ke tamam links download ho chukay hain.",runComplete:"Run mukammal.",stopped:"Rok diya gaya.",resumed:"Dobara shuru ho gaya.",freshDone:"Nayi shuruaat — qataar saaf ho gayi.",selectProfilesFirst:"Pehlay kam az kam aik profile muntakhib karain.",googleConnected:"Google connect ho gaya.",googleNotConfigured:"Gmail login abhi tarteeb nahi diya gaya. Barah-e-karam WhatsApp par rabta karain.",installPrompt:"Apnay browser menu istemal karain: Home Screen mein shamil karain / App Install karain.",updateReady:"Nayi update tayyar hai. Mojooda download ke baad CHK taza ho jayega.",updateTitle:"Nayi Update Available Hai",updateNote:"Nayi update tayyar hai. Latest version install karne ke liye Update dabain.",updateNow:"Update Now",updateLater:"Baad Mein",updating:"Updating…",checkUpdates:"Check for Updates",checkingUpdates:"Update check ho rahi hai…",upToDate:"Aap latest version par hain.",updateDlNote:"Download chal raha hai. Update karne se woh ruk jayega.",updateAnyway:"Phir Bhi Update Karain",savedOk:"Kamyabi se mehfooz ho gaya.",removedOk:"Hata diya gaya.",addedOk:"Shamil ho gaya.",limitNote:"Sirf Main Admin Admin hadd barha sakta hai.",adminFullNote:"Shamil Admins ko mukammal adminship milti hai magar woh hadd nahi badal saktay aur Main Admin nahi hata saktay."};
+downloading:"Download ho raha hai",downloaded:"Download shuda",failed:"Nakaam",waiting:"Intezar",paused:"Ruka hua",size:"Size",speed:"Raftaar",timeLeft:"Baqi waqt",of:"mein se",previewLoading:"Pesh manzar load ho raha hai…",enterLink:"Barah-e-karam pehlay link paste karain.",enterLinks:"Barah-e-karam kam az kam aik link shamil karain.",profileNameAsk:"Profile ka naam kya rakhain?",dailyAsk:"Rozana kitni videos download hon?",folderFallback:"Ye browser folder muntakhib nahi kar sakta, is liye files profile naam ke saath Downloads mein mehfooz hongi.",dailyDone:"Is profile ki aaj ki rozana tadaad mukammal hai.",allDone:"Is profile ke tamam links download ho chukay hain.",runComplete:"Run mukammal.",stopped:"Rok diya gaya.",resumed:"Dobara shuru ho gaya.",freshDone:"Nayi shuruaat — qataar saaf ho gayi.",selectProfilesFirst:"Pehlay kam az kam aik profile muntakhib karain.",googleConnected:"Google connect ho gaya.",googleNotConfigured:"Gmail login abhi tarteeb nahi diya gaya. Barah-e-karam WhatsApp par rabta karain.",installPrompt:"Apnay browser menu istemal karain: Home Screen mein shamil karain / App Install karain.",savedOk:"Kamyabi se mehfooz ho gaya.",removedOk:"Hata diya gaya.",addedOk:"Shamil ho gaya.",limitNote:"Sirf Main Admin Admin hadd barha sakta hai.",adminFullNote:"Shamil Admins ko mukammal adminship milti hai magar woh hadd nahi badal saktay aur Main Admin nahi hata saktay."};
 let LANG=store.get("chk_new_language","en-US");
 if(!["en-US","ur","roman"].includes(LANG))LANG="en-US";
 function t(k){const d=LANG==="ur"?I18N.ur:LANG==="roman"?I18N.roman:I18N.en;return d[k]??I18N.en[k]??k}
@@ -388,12 +377,19 @@ const DEFAULT_SETTINGS={outputFormat:"mp4",customSeconds:60,quality:"best",concu
  brand:{enabled:false,useProfileName:true,customText:"",position:"bottom-right",opacity:0.85,logoScale:0.18,logoData:""},
  clips:{enabled:false,perVideo:2,mode:"fixed",fixedSeconds:60,ratio:"original",deleteOriginal:false,watermark:{enabled:false,text:"",position:"bottom-right",opacity:0.8,size:36}},
  originalMode:false,
- general:{newPerProfile:2,fallbackPerProfile:3,downloadOrder:"sheet-docs",autoRunTime:"09:00",sheetId:"",docsId:"",autoDetectDocs:true,autoRunWhileOpen:false,ultraFast:true,skipDuplicates:true,askResolution:true}};
+ general:{newPerProfile:5,autoRunTime:"09:00",autoRunWhileOpen:true,skipDuplicates:true,askResolution:true,saveThumbnail:false,scrollSpeed:3,smoothScroll:true}};
 let S=Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),store.get("chk_new_settings",{}));
 for(const k of["captions","effects","brand","clips","general"])S[k]=Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS[k])),S[k]||{});
 S.effects.crop=Object.assign({},DEFAULT_SETTINGS.effects.crop,S.effects.crop||{});
 S.clips.watermark=Object.assign({},DEFAULT_SETTINGS.clips.watermark,S.clips.watermark||{});
 function saveSettings(){store.set("chk_new_settings",S)}
+function applyScrollSettings(){try{document.documentElement.style.scrollBehavior=S.general.smoothScroll?"smooth":"auto"}catch(e){}}
+window.addEventListener("wheel",e=>{const sp=Number(S.general.scrollSpeed)||3;
+ if(sp===3||e.ctrlKey)return;
+ if(e.target.closest&&e.target.closest(".modal,textarea,select,input"))return;
+ e.preventDefault();
+ window.scrollBy({top:e.deltaY*(sp/3),left:e.deltaX*(sp/3),behavior:S.general.smoothScroll?"smooth":"auto"})},{passive:false});
+applyScrollSettings();
 let directProfiles=store.get("chk_new_direct",[]);       // {name,platform,url,download,clips,customSkip,videoCount,clipCount}
 let bulkProfiles=store.get("chk_new_bulk",[]);           // {name,links[],done[],daily,todayDate,todayCount,download,clips,customSkip,videoCount,clipCount,autoDaily}
 let overrides=store.get("chk_new_overrides",{});         // name -> {...}
@@ -611,55 +607,36 @@ async function installApp(){
  if(installPrompt){installPrompt.prompt();const r=await installPrompt.userChoice;if(r.outcome==="accepted")installPrompt=null;return}
  modal('<h3>'+esc(t("installApp"))+'</h3><p style="line-height:1.7;margin-bottom:14px">'+esc(t("installNote"))+'<br><br>Android / Chrome: ⋮ Menu → '+esc(t("installApp"))+' / Add to Home Screen<br>iPhone / Safari: Share ⬆ → Add to Home Screen<br>PC / Chrome: address bar install icon ⊕ → Install</p><button class="btn-gold" onclick="closeModal()">OK</button>');
 }
-let swReg=null,waitingWorker=null,updateAvailable=false,updateDismissed=false,updatingNow=false;
+let swReg=null,updatePending=false,updateReloading=false,updateRetryTimer=null;
+function downloadsBusy(){try{return dlQueue.some(i=>["downloading","waiting","saving","save-failed"].includes(i.status))}catch(e){return false}}
+function maybeSilentUpdate(){
+ if(!updatePending||updateReloading)return;
+ if(downloadsBusy())return;
+ const last=Number(sessionStorage.getItem("chk_silent_reload_at")||0);
+ const wait=30000-(Date.now()-last);
+ if(last&&wait>0){clearTimeout(updateRetryTimer);updateRetryTimer=setTimeout(maybeSilentUpdate,wait+500);return}
+ updateReloading=true;
+ try{sessionStorage.setItem("chk_silent_reload_at",String(Date.now()))}catch(e){}
+ location.reload();
+}
+function markUpdatePending(){
+ if(updatePending){maybeSilentUpdate();return}
+ updatePending=true;
+ if(swReg)swReg.update().catch(()=>{});
+ clearInterval(updateRetryTimer);
+ updateRetryTimer=setInterval(maybeSilentUpdate,3000);
+ maybeSilentUpdate();
+}
 function registerSW(){if(!("serviceWorker" in navigator))return;
- navigator.serviceWorker.addEventListener("controllerchange",()=>{if(updatingNow&&!sessionStorage.getItem("chk_update_reloaded")){sessionStorage.setItem("chk_update_reloaded","1");location.reload()}});
+ const hadController=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadController)markUpdatePending()});
  navigator.serviceWorker.register("/sw.js").then(reg=>{swReg=reg;reg.update().catch(()=>{});
-  if(reg.waiting&&navigator.serviceWorker.controller){waitingWorker=reg.waiting;updateAvailable=true;showUpdateBanner()}
+  if(reg.waiting&&navigator.serviceWorker.controller){
+   try{reg.waiting.postMessage({type:"SKIP_WAITING"})}catch(e){}
+   markUpdatePending()}
   reg.addEventListener("updatefound",()=>{const nw=reg.installing;if(!nw)return;
-   nw.addEventListener("statechange",()=>{if(nw.state==="installed"&&navigator.serviceWorker.controller){waitingWorker=reg.waiting||nw;updateAvailable=true;showUpdateBanner()}})});
+   nw.addEventListener("statechange",()=>{if(nw.state==="installed"&&navigator.serviceWorker.controller)markUpdatePending()})});
  }).catch(()=>{})}
-function showUpdateBanner(force){
- if(updateDismissed&&!force)return;
- let b=$("#update-banner");
- const dlNote=(typeof activeDownloads==="function"&&activeDownloads()>0)?'<p style="color:#ffd166;margin-top:6px">⚠ '+esc(t("updateDlNote"))+'</p>':"";
- if(!b){b=document.createElement("div");b.id="update-banner";b.className="update-banner";b.setAttribute("role","alertdialog");document.body.appendChild(b)}
- b.innerHTML='<img src="/osh-logo.png" alt="Online Service Hub"><div style="flex:1;min-width:0"><h3>⬆ '+esc(t("updateTitle"))+'</h3><p>'+esc(t("updateNote"))+'</p>'+dlNote+
- '<div class="update-actions"><button id="upd-now">⬇ '+esc(t("updateNow"))+'</button><button id="upd-later">'+esc(t("updateLater"))+'</button></div></div>';
- $("#upd-later").onclick=()=>{updateDismissed=true;b.remove()};
- $("#upd-now").onclick=()=>{
-  if(typeof activeDownloads==="function"&&activeDownloads()>0){
-   modal('<h3>⬆ '+esc(t("updateTitle"))+'</h3><p style="margin-bottom:16px;line-height:1.6">⚠ '+esc(t("updateDlNote"))+'</p><div class="row"><button class="btn-green" id="upd-anyway">'+esc(t("updateAnyway"))+'</button><button class="btn-ghost" id="upd-wait">'+esc(t("updateLater"))+'</button></div>');
-   $("#upd-wait").onclick=closeModal;
-   $("#upd-anyway").onclick=()=>{closeModal();applyUpdate()};
-  }else applyUpdate()};
-}
-async function applyUpdate(){
- if(updatingNow)return;updatingNow=true;sessionStorage.removeItem("chk_update_reloaded");
- const btn=$("#upd-now");if(btn){btn.disabled=true;btn.textContent="⏳ "+t("updating")}
- const later=$("#upd-later");if(later)later.disabled=true;
- try{
-  if(swReg)await swReg.update().catch(()=>{});
-  const w=waitingWorker||(swReg&&swReg.waiting);
-  if(w){w.postMessage({type:"SKIP_WAITING"});
-   setTimeout(()=>{if(!sessionStorage.getItem("chk_update_reloaded")){sessionStorage.setItem("chk_update_reloaded","1");location.reload()}},3000);
-   return}
- }catch(e){}
- try{if("caches" in window){const keys=await caches.keys();await Promise.all(keys.map(k=>caches.delete(k)))}}catch(e){}
- sessionStorage.setItem("chk_update_reloaded","1");location.reload();
-}
-async function checkForUpdates(manual){
- if(manual)toast(t("checkingUpdates"));
- let found=updateAvailable||!!waitingWorker||!!(swReg&&swReg.waiting);
- try{if(swReg)await swReg.update()}catch(e){}
- try{const d=await (await fetch("/api/version",{cache:"no-store"})).json();
-  if(knownBuild&&d.build!==knownBuild)found=true;
-  if(!knownBuild)knownBuild=d.build}catch(e){}
- if(swReg&&swReg.waiting&&navigator.serviceWorker.controller){waitingWorker=swReg.waiting;found=true}
- if(found){updateAvailable=true;if(manual)updateDismissed=false;showUpdateBanner(manual);return true}
- if(manual)toast(t("upToDate"));
- return false;
-}
 async function pingNetwork(){const el=$("#net-status");if(!el)return;
  const start=performance.now();
  try{const r=await fetch("/api/health",{cache:"no-store"});const ms=Math.round(performance.now()-start);
@@ -669,14 +646,15 @@ setInterval(pingNetwork,30000);
 let knownBuild=null;
 function startVersionWatch(){const check=async()=>{try{const d=await (await fetch("/api/version",{cache:"no-store"})).json();
   if(!knownBuild){knownBuild=d.build;return}
-  if(d.build!==knownBuild){updateAvailable=true;if(swReg)swReg.update().catch(()=>{});showUpdateBanner()}
+  if(d.build!==knownBuild){markUpdatePending()}
  }catch(e){}};
  check();setInterval(check,60000);
- document.addEventListener("visibilitychange",()=>{if(!document.hidden){check();if(swReg)swReg.update().catch(()=>{})}});
- window.addEventListener("focus",()=>{check()})}
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden){check();if(swReg)swReg.update().catch(()=>{});maybeSilentUpdate()}});
+ window.addEventListener("focus",()=>{check();maybeSilentUpdate()})}
 
 /* ---------------- Download manager ---------------- */
 let dlQueue=[],dlSeq=0,queuePaused=false,runActive=false,lastRunAt=0,folderHandle=null;
+let folderChoice=null,folderChoicePromise=null,folderPermission="unknown",anchorChain=Promise.resolve(),lastAnchorAt=0,multiDlNoticeShown=false;
 function activeDownloads(){return dlQueue.filter(i=>i.status==="downloading").length}
 function setWorker(name,state){const el=document.querySelector('[data-worker="'+name+'"]');if(!el)return;
  el.className="worker "+state;const s=el.querySelector(".wstate");if(s)s.textContent=state==="working"?"●":state==="done"?"✔":state==="error"?"✖":t("ready")}
@@ -705,7 +683,8 @@ function buildDownloadBody(item){
    const wm=S.clips.watermark;
    if(item.clip&&wm.enabled&&wm.text)body.brand={enabled:true,text:wm.text,position:wm.position,opacity:wm.opacity,size:wm.size};
    const capOn=ov.captions!=null?ov.captions:S.captions.enabled;
-   if(capOn&&body.kind==="video")body.captions={burn:true,text_color:S.captions.textColor,
+   if(capOn&&body.kind==="video")body.captions={burn:true,source:ov.captionSource||S.captions.source||"platform",
+     font:S.captions.font,text_color:S.captions.textColor,
      outline_color:S.captions.outlineColor,position:S.captions.position,font_size:S.captions.fontSize};
  }
  return body;
@@ -741,12 +720,49 @@ async function uniqueFileHandle(dir,filename){
  for(let i=1;i<1000;i++){
    const candidate=i===1?filename:stem+" ("+i+")"+ext;
    try{await dir.getFileHandle(candidate);continue}
-   catch(e){return dir.getFileHandle(candidate,{create:true})}}
- return dir.getFileHandle(filename,{create:true})}
+   catch(e){return {handle:await dir.getFileHandle(candidate,{create:true}),name:candidate}}}
+ return {handle:await dir.getFileHandle(filename,{create:true}),name:filename}}
 async function writeToDir(dir,filename,blob,overwrite){
- const fh=overwrite?await dir.getFileHandle(filename,{create:true})
+ const got=overwrite?{handle:await dir.getFileHandle(filename,{create:true}),name:filename}
    :await uniqueFileHandle(dir,filename);
- const w=await fh.createWritable();await w.write(blob);await w.close()}
+ try{const w=await got.handle.createWritable();await w.write(blob);await w.close()}
+ catch(e){try{await dir.removeEntry(got.name)}catch(x){}throw e}
+ return got.name}
+function ensureExt(filename,mime){
+ if(/\.[A-Za-z0-9]{2,5}$/.test(filename))return filename;
+ const map={"video/mp4":".mp4","video/webm":".webm","video/quicktime":".mov","audio/mpeg":".mp3","audio/mp4":".m4a","image/jpeg":".jpg","image/png":".png","image/webp":".webp","text/plain":".txt","text/csv":".csv"};
+ return filename+(map[String(mime||"").split(";")[0].trim()]||".mp4")}
+function anchorSave(blob,filename){
+ const job=async()=>{
+   const wait=Math.max(0,800-(Date.now()-lastAnchorAt));
+   if(wait)await new Promise(r=>setTimeout(r,wait));
+   lastAnchorAt=Date.now();
+   const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+   a.download=filename;document.body.appendChild(a);a.click();
+   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000);
+   return filename};
+ const run=anchorChain.then(job,job);
+ anchorChain=run.catch(()=>{});
+ return run}
+async function folderPermState(){
+ if(!folderHandle)return "none";
+ try{folderPermission=await folderHandle.queryPermission({mode:"readwrite"})}catch(e){folderPermission="prompt"}
+ return folderPermission}
+async function updateFolderStatusUI(){
+ const el=$("#bk-folder-status");if(!el)return;
+ const btn=$("#bk-folder");
+ if(!window.showDirectoryPicker){el.textContent="📁 "+t("folderNote2");return}
+ await restoreFolderHandle();
+ const perm=await folderPermState();
+ if(folderHandle&&perm==="granted"){
+   el.innerHTML="📁 <b>"+esc(t("folderStatusChosen").replace("{name}",folderHandle.name||""))+"</b>";
+   if(btn)btn.innerHTML="📁 "+esc(t("changeFolder"));}
+ else if(folderHandle){
+   el.innerHTML="📁 <b>"+esc(t("folderStatusPending").replace("{name}",folderHandle.name||""))+"</b>";
+   if(btn)btn.innerHTML="📁 "+esc(t("allowFolderAccess"));}
+ else{
+   el.innerHTML="📁 <b>"+esc(t("folderStatusNone"))+"</b>";
+   if(btn)btn.innerHTML="📁 "+esc(t("chooseFolder"));}}
 const folderDB={open(){return new Promise((res,rej)=>{
    const r=indexedDB.open("chk-folder",1);
    r.onupgradeneeded=()=>r.result.createObjectStore("handles");
@@ -763,31 +779,105 @@ const folderDB={open(){return new Promise((res,rej)=>{
 async function restoreFolderHandle(){
  if(folderHandle||!window.showDirectoryPicker)return folderHandle;
  const saved=await folderDB.get();
- if(saved){try{if(await saved.queryPermission({mode:"readwrite"})==="granted")
-   folderHandle=saved}catch(e){}}
+ if(saved){folderHandle=saved;
+   try{folderPermission=await saved.queryPermission({mode:"readwrite"})}
+   catch(e){folderPermission="prompt"}}
  return folderHandle}
+async function ensureFolderChoice(){
+ if(folderChoice)return true;
+ if(folderChoicePromise)return folderChoicePromise;
+ folderChoicePromise=(async()=>{
+  if(!window.showDirectoryPicker){
+    folderChoice="downloads";toast(t("folderNote2"),6000);return true}
+  await restoreFolderHandle();
+  if(folderHandle&&await folderPermState()==="granted"){
+    folderChoice="folder";updateFolderStatusUI();return true}
+  return await new Promise(resolve=>{
+   const hasHandle=!!folderHandle;
+   modal('<h3>📁 '+esc(t("folderPromptTitle"))+'</h3>'+
+    '<p style="line-height:1.7;margin-bottom:16px">'+esc(hasHandle?t("folderPromptAllowNote").replace("{name}",folderHandle.name||""):t("folderPromptNote"))+'</p>'+
+    '<div class="row" style="flex-direction:column;align-items:stretch;gap:10px">'+
+    '<button class="btn-green big-btn" id="fc-choose">📁 '+esc(hasHandle?t("allowFolderAccess"):t("chooseFolder"))+'</button>'+
+    '<button class="btn-blue big-btn" id="fc-downloads">⬇ '+esc(t("downloadToDownloads"))+'</button>'+
+    '<button class="btn-ghost big-btn" id="fc-cancel">'+esc(t("cancel"))+'</button></div>');
+   const finish=ok=>{closeModal();updateFolderStatusUI();resolve(ok)};
+   $("#fc-cancel").onclick=()=>{toast(t("folderCancelled"));finish(false)};
+   const bg=$("#modal-bg");if(bg)bg.onclick=e=>{if(e.target.id==="modal-bg"){toast(t("folderCancelled"));finish(false)}};
+   $("#fc-downloads").onclick=()=>{folderChoice="downloads";
+     toast(t("folderStatusNone"),6000);finish(true)};
+   $("#fc-choose").onclick=async()=>{
+     try{
+       if(hasHandle){
+         let perm="denied";
+         try{perm=await folderHandle.requestPermission({mode:"readwrite"})}catch(e){}
+         folderPermission=perm;
+         if(perm==="granted"){folderChoice="folder";toast(t("folderChosen"));finish(true);return}
+         folderChoice="downloads";toast(t("folderDeniedNote"),7000);finish(true);return}
+       folderHandle=await showDirectoryPicker({mode:"readwrite"});
+       folderPermission="granted";await folderDB.set(folderHandle);
+       folderChoice="folder";toast(t("folderChosen"));finish(true);
+     }catch(e){/* picker cancelled: keep modal open so user can pick Downloads or Cancel */}
+   };
+  });
+ })();
+ try{return await folderChoicePromise}finally{folderChoicePromise=null}}
+async function ensureMultiDownloadNotice(count){
+ if(count<=1||multiDlNoticeShown||folderChoice==="folder")return true;
+ return await new Promise(resolve=>{
+  modal('<h3>⬇ '+esc(t("multiDlTitle"))+'</h3>'+
+   '<p style="line-height:1.8;margin-bottom:16px">'+esc(t("multiDlSteps"))+'</p>'+
+   '<div class="row" style="flex-direction:column;align-items:stretch;gap:10px">'+
+   '<button class="btn-green big-btn" id="md-continue">⬇ '+esc(t("continueBtn"))+'</button>'+
+   '<button class="btn-ghost big-btn" id="md-cancel">'+esc(t("cancel"))+'</button></div>');
+  const finish=ok=>{closeModal();resolve(ok)};
+  $("#md-continue").onclick=()=>{multiDlNoticeShown=true;finish(true)};
+  $("#md-cancel").onclick=()=>finish(false);
+  const bg=$("#modal-bg");if(bg)bg.onclick=e=>{if(e.target.id==="modal-bg")finish(false)};
+ })}
 restoreFolderHandle();
 async function saveBlob(blob,filename,profileName,opts={}){
- const finalName=numberedName(filename,opts.seq);
- if(profileName){
+ const finalName=ensureExt(numberedName(filename,opts.seq),blob.type);
+ if(profileName&&folderChoice!=="downloads"){
    await restoreFolderHandle();
    if(folderHandle){
-     try{
-       if(await folderHandle.queryPermission({mode:"readwrite"})!=="granted")
-         await folderHandle.requestPermission({mode:"readwrite"});
-       const dir=await folderHandle.getDirectoryHandle(safeFolderName(profileName),{create:true});
-       if(opts.profileLinks&&opts.profileLinks.length)
-         await writeToDir(dir,"profile links.txt",
-           new Blob([opts.profileLinks.join("\n")+"\n"],{type:"text/plain"}),true);
-       const target=opts.isClip?await dir.getDirectoryHandle("Clips",{create:true}):dir;
-       await writeToDir(target,finalName,blob,false);
-       return}catch(e){}
-   }
+     let perm=await folderPermState();
+     if(perm!=="granted"){
+       try{perm=await folderHandle.requestPermission({mode:"readwrite"})}catch(e){perm="denied"}
+       folderPermission=perm}
+     if(perm==="granted"){
+       folderChoice="folder";
+       try{
+         const dir=await folderHandle.getDirectoryHandle(safeFolderName(profileName),{create:true});
+         if(opts.profileLinks&&opts.profileLinks.length){
+           try{await writeToDir(dir,"profile links.txt",
+             new Blob([opts.profileLinks.join("\n")+"\n"],{type:"text/plain"}),true)}catch(e){}}
+         const target=opts.isClip?await dir.getDirectoryHandle("Clips",{create:true}):dir;
+         const actual=await writeToDir(target,finalName,blob,false);
+         updateFolderStatusUI();
+         return {mode:"folder",filename:actual,
+           path:safeFolderName(profileName)+(opts.isClip?"/Clips":"")+"/"+actual};
+       }catch(e){
+         throw new Error(t("saveFailed")+": "+(e&&e.message?e.message:e))}
+     }
+     folderChoice="downloads";toast(t("folderDeniedNote"),7000);updateFolderStatusUI();
+   }else if(window.showDirectoryPicker&&folderChoice===null){
+     toast(t("folderStatusNone"),6000)}
  }
- const a=document.createElement("a");a.href=URL.createObjectURL(blob);
- a.download=(profileName?safeFolderName(profileName)+" - ":"")+finalName;
- document.body.appendChild(a);a.click();
- setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
+ const dlName=(profileName?safeFolderName(profileName)+" - ":"")+finalName;
+ await anchorSave(blob,dlName);
+ return {mode:"downloads",filename:dlName,path:dlName};
+}
+function finalizeSaved(item,result){
+ item.savedMode=result.mode;item.savedPath=result.path;item.savedName=result.filename;
+ if(result.mode!=="downloads")item.pendingSave=null;
+ item.error="";item.status="done";
+ if(!item.counted){item.counted=true;
+   bumpUsage(true,item.profileName);
+   historyLog.push({time:Math.floor(Date.now()/1000),url:item.url,kind:item.kind,title:item.title||item.filename,profile:item.profileName||""});
+   saveLocal();if(item.onDone)item.onDone(true)}
+ setWorker("download","done");if(item.clip)setWorker("clip","done");
+ const kept=dlQueue.filter(i=>i.status==="done"&&i.pendingSave);
+ while(kept.length>8){const old=kept.shift();if(old!==item)old.pendingSave=null}
 }
 async function runDownload(item){
  item.status="downloading";item.startedAt=Date.now();renderQueue();updateRunStatus();
@@ -822,12 +912,22 @@ async function runDownload(item){
   }
   const blob=new Blob(parts,{type:res.headers.get("Content-Type")||"application/octet-stream"});
   item.total=item.total||blob.size;
-  await saveBlob(blob,item.filename,item.profileName,
-    {seq:item.seq,profileLinks:item.profileLinks,isClip:!!item.clip});
-  item.status="done";bumpUsage(true,item.profileName);
-  historyLog.push({time:Math.floor(Date.now()/1000),url:item.url,kind:item.kind,title:item.title||item.filename,profile:item.profileName||""});
-  saveLocal();setWorker("download","done");if(item.clip)setWorker("clip","done");
-  if(item.onDone)item.onDone(true);
+  item.pendingSave={blob,filename:item.filename,profileName:item.profileName,
+    opts:{seq:item.seq,profileLinks:item.profileLinks,isClip:!!item.clip}};
+  item.status="saving";renderQueue();
+  try{
+    const result=await saveBlob(blob,item.filename,item.profileName,item.pendingSave.opts);
+    finalizeSaved(item,result);
+    if(S.general.saveThumbnail&&item.thumbnail&&item.kind==="video"&&!item.clip){
+      try{const tr=await fetch(item.thumbnail);
+        if(tr.ok){const tb=await tr.blob();
+          await saveBlob(tb,(item.title||"CHK")+" thumbnail.jpg",item.profileName,{seq:item.seq})}}
+      catch(e){}}
+  }catch(saveErr){
+    item.status="save-failed";item.error=saveErr.message;
+    logError(item.profileName,saveErr.message+" — "+item.url);
+    setWorker("download","error");
+  }
  }catch(e){
   if(item.canceled||e.message==="canceled"||e.name==="AbortError"){item.status="canceled"}
   else{item.status="failed";item.error=e.message;bumpUsage(false,item.profileName);
@@ -838,19 +938,13 @@ async function runDownload(item){
 }
 function renderQueue(){const host=$("#dl-queue");if(!host)return;
  host.innerHTML=dlQueue.slice(-30).map(itemHtml).join("");
- host.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>{
-   const item=dlQueue.find(i=>i.id==b.dataset.id);if(!item)return;
-   if(b.dataset.act==="pause"){item.paused=!item.paused;item.speed=0;renderQueue();if(!item.paused)pumpQueue()}
-   if(b.dataset.act==="cancel"){item.canceled=true;item.paused=false;
-     try{item.controller&&item.controller.abort()}catch(e){}
-     if(item.status==="waiting"){item.status="canceled";renderQueue();pumpQueue()}}
-   if(b.dataset.act==="retry"){item.status="waiting";item.canceled=false;item.paused=false;item.loaded=0;item.speed=0;item.error="";item.controller=new AbortController();item.force=true;renderQueue();pumpQueue()}
- })}
+ renderQueueButtons()}
 function itemHtml(item){
  const pct=item.total?Math.min(100,Math.round(item.loaded/item.total*100)):0;
  const eta=item.speed&&item.total?Math.max(0,Math.round((item.total-item.loaded)/item.speed)):null;
  const statusText=(item.status==="downloading"||item.status==="waiting")&&item.paused?t("paused"):
    item.status==="downloading"?t("downloading"):
+   item.status==="saving"?t("savingFile"):item.status==="save-failed"?t("saveFailed"):
    item.status==="done"?t("downloaded"):item.status==="failed"?t("failed"):
    item.status==="canceled"?t("cancel"):t("waiting");
  return '<div class="dl-item" id="dl-'+item.id+'"><div class="row" style="align-items:flex-start">'+
@@ -862,30 +956,49 @@ function itemHtml(item){
   '<div class="muted">'+statusText+' • '+pct+'% • '+fmtMB(item.loaded)+' '+t("of")+' '+fmtMB(item.total)+
   (item.actualHeight?' • '+t("actualQuality")+': '+item.actualHeight+'p':"")+
   (item.speed?' • '+fmtMB(item.speed)+'/s':"")+(eta!=null?' • '+t("timeLeft")+': '+eta+'s':"")+
-  (item.error?' • <span style="color:#fca5a5">'+esc(item.error)+'</span>':"")+'</div></div>'+
+  (item.error?' • <span style="color:#fca5a5">'+esc(item.error)+'</span>':"")+'</div>'+
+  (item.savedPath?'<div style="color:#4ade80;font-weight:700;margin-top:4px">✔ '+esc(item.savedMode==="folder"?t("savedTo")+": "+item.savedPath:t("savedDownloads")+": "+item.savedName)+'</div>':"")+
+  (item.status==="save-failed"?'<div style="color:#fbbf24;margin-top:4px">⚠ '+esc(t("retrySaveNote"))+'</div>':"")+
+  (item.status==="done"&&item.savedMode==="downloads"&&item.pendingSave?'<div class="muted" style="margin-top:4px">'+esc(t("anchorSavedHint"))+'</div>':"")+
+  '</div>'+
   '<div class="row">'+
   (item.status==="downloading"?'<button class="btn-orange" data-act="pause" data-id="'+item.id+'">'+(item.paused?t("resume"):t("pause"))+'</button><button class="btn-red" data-act="cancel" data-id="'+item.id+'">'+t("cancel")+'</button>':"")+
   (item.status==="waiting"?'<button class="btn-orange" data-act="pause" data-id="'+item.id+'">'+(item.paused?t("resume"):t("pause"))+'</button><button class="btn-red" data-act="cancel" data-id="'+item.id+'">'+t("cancel")+'</button>':"")+
+  (item.status==="save-failed"?'<button class="btn-green" data-act="retry-save" data-id="'+item.id+'">💾 '+esc(t("retrySave"))+'</button><button class="btn-red" data-act="cancel" data-id="'+item.id+'">'+t("cancel")+'</button>':"")+
+  (item.status==="done"&&item.pendingSave?'<button class="btn-blue" data-act="retry-save" data-id="'+item.id+'">💾 '+esc(t("saveAgain"))+'</button>':"")+
   (item.status==="failed"||item.status==="canceled"?'<button class="btn-blue" data-act="retry" data-id="'+item.id+'">'+t("resume")+'</button>':"")+
   '</div></div></div>'}
 function renderQueueItem(item){const el=document.getElementById("dl-"+item.id);
  if(el){const tmp=document.createElement("div");tmp.innerHTML=itemHtml(item);el.replaceWith(tmp.firstChild);
   tmp.querySelectorAll;renderQueueButtons()}}
 function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
- host.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>{
+ host.querySelectorAll("[data-act]").forEach(b=>b.onclick=async()=>{
    const item=dlQueue.find(i=>i.id==b.dataset.id);if(!item)return;
    if(b.dataset.act==="pause"){item.paused=!item.paused;item.speed=0;renderQueue();if(!item.paused)pumpQueue()}
-   if(b.dataset.act==="cancel"){item.canceled=true;item.paused=false;
+   if(b.dataset.act==="cancel"){
+     if(item.status==="save-failed"){item.pendingSave=null;item.status="canceled";
+       item.canceled=true;if(item.onDone)item.onDone(false);renderQueue();pumpQueue();updateRunStatus();return}
+     item.canceled=true;item.paused=false;
      try{item.controller&&item.controller.abort()}catch(e){}
      if(item.status==="waiting"){item.status="canceled";renderQueue();pumpQueue()}}
+   if(b.dataset.act==="retry-save"&&item.pendingSave){
+     const pending=item.pendingSave;
+     item.status="saving";item.error="";renderQueue();
+     try{
+       const result=await saveBlob(pending.blob,pending.filename,pending.profileName,pending.opts);
+       finalizeSaved(item,result);
+     }catch(saveErr){item.status="save-failed";item.error=saveErr.message;
+       logError(item.profileName,saveErr.message+" — "+item.url);setWorker("download","error")}
+     renderQueue();pumpQueue();updateRunStatus()}
    if(b.dataset.act==="retry"){item.status="waiting";item.canceled=false;item.paused=false;item.loaded=0;item.speed=0;item.error="";item.controller=new AbortController();item.force=true;renderQueue();pumpQueue()}})}
 function updateRunStatus(){const el=$("#run-status");if(!el)return;
- const act=dlQueue.filter(i=>i.status==="downloading"||i.status==="waiting");
+ const act=dlQueue.filter(i=>["downloading","waiting","saving","save-failed"].includes(i.status));
  el.innerHTML="◎ "+t("active")+": "+(act.length?act.map(i=>esc(i.title||i.url)).join(", "):t("none"))+
   " &nbsp;|&nbsp; ✔ "+t("tasksToday")+": "+usage.monthCount;
  const ready=$("#run-ready");if(ready)ready.textContent=act.length?t("downloading")+"…":t("ready");
  const last=$("#run-last");if(last)last.textContent=t("lastRun")+": "+(lastRunAt?fmtDT(lastRunAt):t("noRunYet"))}
 async function downloadWithClips(url,kind,quality,profileName,meta={}){
+ if(profileName&&!await ensureFolderChoice())return [];
  const ov=profileName?overrides[profileName]||{}:{};
  const clipsOn=!S.originalMode&&kind==="video"&&(ov.clips!=null?ov.clips:S.clips.enabled);
  if(!clipsOn){const items=[{url,kind,quality,profileName,...meta}];enqueue(items);return items}
@@ -1005,11 +1118,12 @@ PAGE_RENDER.run=function(main){
  $("#r-batch-go").onclick=async()=>{const links=val("r-batch").split(/\s+/).map(s=>s.trim()).filter(x=>x.startsWith("http"));
    if(!links.length)return toast(t("enterLinks"));
    const kind=val("r-kind");
-   const go=q=>{if(links.length>=3){
+   const go=async q=>{if(links.length>=3){
       const name=prompt(t("profileNameAsk"),"");
       if(name){const daily=Number(prompt(t("dailyAsk"),"5"))||5;
         downloadBulkToday(upsertBulkProfile(name.trim(),links,daily),q,true);return}}
-     links.forEach(u=>downloadWithClips(u,kind,q,"",{explicitQuality:true}))};
+     if(!await ensureMultiDownloadNotice(links.length))return;
+     links.forEach(u=>downloadWithClips(u,kind,q,"",{explicitQuality:true,batchTotal:links.length}))};
    if(kind==="video"||kind==="original")askResolution(go);else go(val("r-quality"))};
  $("#r-clear-history").onclick=()=>{historyLog=[];saveLocal();renderHistory()};
 };
@@ -1040,13 +1154,15 @@ function upsertBulkProfile(name,links,daily){
    download:true,clips:S.clips.enabled,customSkip:false,videoCount:0,
    clipCount:S.clips.perVideo,autoDaily:true};
  bulkProfiles.push(p);saveLocal();return p}
-function downloadBulkToday(p,quality,explicitQuality){
+async function downloadBulkToday(p,quality,explicitQuality){
+ if(!await ensureFolderChoice())return;
  const today=new Date().toISOString().slice(0,10);
  if(p.todayDate!==today){p.todayDate=today;p.todayCount=0}
  const remaining=p.links.filter(u=>!p.done.includes(u));
  if(!remaining.length){toast(p.name+": "+t("allDone"));return}
  const allowance=Math.max(0,(p.daily||5)-p.todayCount);
  if(!allowance){toast(p.name+": "+t("dailyDone"));return}
+ if(folderChoice==="downloads"&&!await ensureMultiDownloadNotice(allowance))return;
  remaining.slice(0,allowance).forEach((u,idx)=>{
    p.todayCount++;
    const seq=p.done.length+idx+1;
@@ -1169,8 +1285,9 @@ PAGE_RENDER.direct=function(main){
    $("#d-found").value=found.join("\n");$("#d-count").textContent=found.length+" "+t("linksFound");return found};
  $("#d-extract").onclick=extract;
  $("#d-copy").onclick=async()=>{await navigator.clipboard.writeText($("#d-found").value);toast(t("copied"))};
- $("#d-send").onclick=()=>{const found=extract();if(!found.length)return toast(t("enterLinks"));
-   found.forEach(u=>downloadWithClips(u,"video",S.quality,"",{}));showPage("run")};
+ $("#d-send").onclick=async()=>{const found=extract();if(!found.length)return toast(t("enterLinks"));
+   if(!await ensureMultiDownloadNotice(found.length))return;
+   found.forEach(u=>downloadWithClips(u,"video",S.quality,"",{batchTotal:found.length}));showPage("run")};
 };
 </script>
 <script>
@@ -1186,7 +1303,9 @@ PAGE_RENDER.output=function(main){
  '<button class="btn-pale big-btn" id="o-save">💾 '+esc(t("saveSettings"))+'</button></div>';
  $("#o-save").onclick=()=>{S.outputFormat=val("o-format");S.customSeconds=Number(val("o-custom"))||60;
    S.quality=val("o-quality");S.concurrent=Math.max(1,Math.min(8,Number(val("o-concurrent"))||2));
-   S.sizeMode=val("o-size");if(S.sizeMode==="original")S.originalMode=true;
+   const prevSize=S.sizeMode;S.sizeMode=val("o-size");
+   if(S.sizeMode==="original")S.originalMode=true;
+   else if(prevSize==="original")S.originalMode=false;
    saveSettings();toast(t("savedOk"))};
 };
 PAGE_RENDER.captions=function(main){
@@ -1256,7 +1375,7 @@ PAGE_RENDER.brand=function(main){
  $("#b-scale").oninput=e=>$("#b-scale-v").textContent=e.target.value;
  $("#b-logo-btn").onclick=()=>$("#b-logo").click();
  $("#b-logo").onchange=e=>{const f=e.target.files[0];if(!f)return;
-   const r=new FileReader();r.onload=()=>{S.brand.logoData=r.result;$("#b-logo-state").textContent="✔ PNG";toast(t("savedOk"))};r.readAsDataURL(f)};
+   const r=new FileReader();r.onload=()=>{S.brand.logoData=r.result;saveSettings();$("#b-logo-state").textContent="✔ PNG";toast(t("savedOk"))};r.readAsDataURL(f)};
  $("#b-logo-clear").onclick=()=>{S.brand.logoData="";$("#b-logo-state").textContent="";saveSettings()};
  $("#b-save").onclick=()=>{const logo=S.brand.logoData;
    S.brand={enabled:chk("b-enabled"),useProfileName:chk("b-profile"),customText:val("b-text"),
@@ -1311,6 +1430,7 @@ PAGE_RENDER.bulk=function(main){
  '<button class="btn-orange big-btn" id="bk-save">💾 '+esc(t("saveAll"))+'</button>'+
  '<button class="btn-red big-btn" id="bk-delete-selected">🗑 '+esc(t("deleteSelected"))+'</button>'+
  '<input type="text" id="bk-search" placeholder="'+esc(t("searchProfile"))+'" style="flex:1;min-width:150px"></div>'+
+ '<div class="panel" style="padding:12px 16px"><span id="bk-folder-status">📁 …</span></div>'+
  '<div class="panel"><h3>'+esc(t("bulkProfiles"))+'</h3><div id="bk-list"></div></div>'+
  '<div class="panel"><h3>'+esc(t("clipSettings"))+'</h3>'+
  checkRow("bk-clips-on",t("clipsEnabled"),S.clips.enabled)+
@@ -1361,7 +1481,7 @@ PAGE_RENDER.bulk=function(main){
     if(p){p.name=name;p.daily=Number(val("bk-daily"))||5;p.links=links;p.done=p.done.filter(u=>links.includes(u))}
     else upsertBulkProfile(name,links,Number(val("bk-daily"))||5);
     saveLocal();closeModal();after();toast(t("savedOk"))}};
- renderList();
+ renderList();updateFolderStatusUI();
  $("#bk-search").oninput=renderList;
  $("#bk-add").onclick=()=>editBulk(null,renderList);
  $("#bk-download-all").onclick=()=>{bulkProfiles.filter(p=>p.download!==false)
@@ -1371,8 +1491,16 @@ PAGE_RENDER.bulk=function(main){
    if(!selIdx.length)return toast(t("selectProfilesFirst"));
    confirmModal(t("confirmDelete"),()=>{bulkProfiles=bulkProfiles.filter((_,i)=>!selIdx.includes(i));
      saveLocal();renderList()})};
- $("#bk-folder").onclick=async()=>{if(!window.showDirectoryPicker)return toast(t("folderNote2"));
-   try{folderHandle=await showDirectoryPicker({mode:"readwrite"});await folderDB.set(folderHandle);toast(t("folderChosen"))}catch(e){}};
+ $("#bk-folder").onclick=async()=>{if(!window.showDirectoryPicker)return toast(t("folderNote2"),6000);
+   await restoreFolderHandle();
+   if(folderHandle&&await folderPermState()!=="granted"){
+     let perm="denied";
+     try{perm=await folderHandle.requestPermission({mode:"readwrite"})}catch(e){}
+     folderPermission=perm;
+     if(perm==="granted"){folderChoice="folder";toast(t("folderChosen"));updateFolderStatusUI();return}}
+   try{folderHandle=await showDirectoryPicker({mode:"readwrite"});
+     folderPermission="granted";await folderDB.set(folderHandle);
+     folderChoice="folder";toast(t("folderChosen"));updateFolderStatusUI()}catch(e){}};
  $("#bk-clips-save").onclick=()=>{S.clips.enabled=chk("bk-clips-on");
    S.clips.perVideo=Number(val("bk-clips-per"))||2;S.clips.fixedSeconds=Number(val("bk-clips-fixed"))||60;
    S.clips.ratio=val("bk-clips-ratio");saveSettings();toast(t("savedOk"))};
@@ -1401,20 +1529,24 @@ PAGE_RENDER.settings=function(main){
  checkRow("s-datasaver",t("dataSaver"),S.sizeMode==="small")+'</div>'+
  '<div class="row"><button class="btn-pale big-btn" id="s-save">💾 '+esc(t("saveSettings"))+'</button>'+
  '<button class="btn-blue big-btn" id="s-install">⬇ '+esc(t("installApp"))+'</button>'+
- '<button class="btn-green big-btn" id="s-check-update">⬆ '+esc(t("checkUpdates"))+'</button>'+
+ '<button class="btn-orange big-btn" id="s-reset">↺ '+esc(t("resetSettings"))+'</button>'+
  '<button class="btn-red big-btn" id="s-logout">🚪 '+esc(t("logout"))+'</button></div>'+
  '<div class="panel" style="margin-top:16px"><h3>'+esc(t("privacy"))+'</h3><p class="muted" style="line-height:1.6">'+esc(t("privacyNote"))+'</p></div></div>';
  $$("[data-lang]").forEach(b=>b.onclick=()=>{setLanguage(b.dataset.lang);showPage("settings");toast(t("savedOk"))});
  $("#s-scroll").oninput=e=>$("#s-scroll-v").textContent=e.target.value;
  $("#s-install").onclick=installApp;
- $("#s-check-update").onclick=()=>checkForUpdates(true);
  $("#s-logout").onclick=doLogout;
- $("#s-save").onclick=()=>{S.general={askResolution:chk("s-ask-res"),skipDuplicates:chk("s-skip-dup"),
-   saveThumbnail:chk("s-thumbnail"),newPerProfile:Number(val("s-new"))||20,
+ $("#s-reset").onclick=()=>{modal('<h3>↺ '+esc(t("resetSettings"))+'</h3><p style="margin-bottom:16px;line-height:1.6">'+esc(t("resetSettingsNote"))+'</p><div class="row"><button class="btn-red" id="s-reset-yes">'+esc(t("resetSettings"))+'</button><button class="btn-ghost" id="s-reset-no">'+esc(t("cancel"))+'</button></div>');
+   $("#s-reset-no").onclick=closeModal;
+   $("#s-reset-yes").onclick=()=>{S=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+     saveSettings();applyScrollSettings();closeModal();showPage("settings");toast(t("savedOk"))}};
+ $("#s-save").onclick=()=>{S.general=Object.assign({},S.general,{askResolution:chk("s-ask-res"),skipDuplicates:chk("s-skip-dup"),
+   saveThumbnail:chk("s-thumbnail"),newPerProfile:Number(val("s-new"))||5,
    scrollSpeed:Number(val("s-scroll"))||3,smoothScroll:chk("s-smooth"),
-   autoRunWhileOpen:chk("s-auto"),autoRunTime:val("s-auto-time")||"09:00"};
-   S.concurrent=Math.max(1,Math.min(8,Number(val("s-concurrent"))||2));
-   S.sizeMode=chk("s-datasaver")?"small":val("s-size");S.quality=val("s-quality");saveSettings();toast(t("savedOk"))};
+   autoRunWhileOpen:chk("s-auto"),autoRunTime:val("s-auto-time")||"09:00"});
+   S.concurrent=Math.max(1,Math.min(8,Number(val("s-concurrent"))||4));
+   S.sizeMode=chk("s-datasaver")?"small":val("s-size");S.quality=val("s-quality");
+   saveSettings();applyScrollSettings();toast(t("savedOk"))};
 };
 PAGE_RENDER.usage=function(main){
  const max=Math.max(1,...Object.values(usage.byProfile));
@@ -1510,16 +1642,24 @@ Object.assign(I18N.roman,{myPlan:"Mera Plan",timeRemaining:"Baqi Waqt",months:"M
 Object.assign(I18N.en,{googleConnectedStatus:"Google Connected",googleNotConnected:"Google Not Connected",googleExpired:"Google Connection Expired — Connect Again",connectAgain:"Connect Again",googleDisconnected:"Google disconnected.",googleChecking:"Checking Google connection…"});
 Object.assign(I18N.ur,{googleConnectedStatus:"گوگل کنیکٹ ہے",googleNotConnected:"گوگل کنیکٹ نہیں ہے",googleExpired:"گوگل کنکشن ختم ہو گیا — دوبارہ کنیکٹ کریں",connectAgain:"دوبارہ کنیکٹ کریں",googleDisconnected:"گوگل منقطع ہو گیا۔",googleChecking:"گوگل کنکشن چیک ہو رہا ہے…"});
 Object.assign(I18N.roman,{googleConnectedStatus:"Google Connected Hai",googleNotConnected:"Google Connected Nahi Hai",googleExpired:"Google Connection Khatam Ho Gaya — Dobara Connect Karain",connectAgain:"Dobara Connect Karain",googleDisconnected:"Google disconnect ho gaya.",googleChecking:"Google connection check ho raha hai…"});
-Object.assign(I18N.en,{selectGoogleDoc:"Select Google Doc",selectDocNote:"You select the Doc yourself. CHK can only see the Doc you select — nothing else in your Google Drive.",pickedDocs:"Selected Docs (this session)",noPickedDocs:"No Doc selected yet. Connect Google, then tap Select Google Doc.",pickerFailed:"Google Picker could not open. Please tap Select Google Doc and try again.",privateDocHint:"Private Doc? Connect Google and select it with Select Google Doc.",docsSub:"Connect Google and select your Doc yourself. CHK only sees the Doc you select, then loads its links.",googleDocsList:"Selected Google Docs",noDocs:"No Doc selected yet. Connect Google, then tap Select Google Doc."});
+
+Object.assign(I18N.en,{multiDlTitle:"Allow Multiple Downloads",multiDlSteps:"These files will save to the Downloads folder one by one. When Chrome asks \"Download multiple files?\" you must click Allow — if you do not, Chrome will save only the first file and block the rest. After clicking Allow, every file will save. Each file below shows Saved or Save Failed, and any blocked file has a Save Again button.",continueBtn:"Continue Download",saveAgain:"Save Again",anchorSavedHint:"Not in Downloads? Chrome may have blocked it — click Save Again."});
+Object.assign(I18N.ur,{multiDlTitle:"متعدد ڈاؤن لوڈز کی اجازت دیں",multiDlSteps:"یہ فائلیں ایک ایک کر کے Downloads فولڈر میں محفوظ ہوں گی۔ جب Chrome پوچھے \"Download multiple files?\" تو Allow ضرور دبائیں — نہ دبایا تو Chrome صرف پہلی فائل محفوظ کرے گا اور باقی روک دے گا۔ Allow دبانے کے بعد ہر فائل محفوظ ہوگی۔ نیچے ہر فائل پر محفوظ یا ناکام لکھا آئے گا، اور رکی ہوئی فائل پر دوبارہ محفوظ کریں کا بٹن ہوگا۔",continueBtn:"ڈاؤن لوڈ جاری رکھیں",saveAgain:"دوبارہ محفوظ کریں",anchorSavedHint:"Downloads میں نہیں ہے؟ Chrome نے روکا ہوگا — دوبارہ محفوظ کریں دبائیں۔"});
+Object.assign(I18N.roman,{multiDlTitle:"Mutaaddid Downloads ki Ijazat Dain",multiDlSteps:"Ye files aik aik kar ke Downloads folder mein mehfooz hongi. Jab Chrome poochay \"Download multiple files?\" to Allow zaroor dabain — na dabaya to Chrome sirf pehli file mehfooz karay ga aur baqi rok day ga. Allow dabanay ke baad har file mehfooz hogi. Neechay har file par mehfooz ya nakaam likha aaye ga, aur ruki hui file par Dobara Mehfooz Karain ka button hoga.",continueBtn:"Download Jaari Rakhain",saveAgain:"Dobara Mehfooz Karain",anchorSavedHint:"Downloads mein nahi hai? Chrome ne roka hoga — Dobara Mehfooz Karain dabain."});
+Object.assign(I18N.en,{folderPromptTitle:"Where should profile videos save?",folderPromptNote:"Choose a folder on this PC. CHK will create a folder with the profile name inside it, and every video of that profile will save inside that profile folder. Or download to the Downloads folder instead — no profile folder will be made there.",folderPromptAllowNote:"Your chosen folder is \"{name}\", but Chrome needs your permission again. Tap Allow Folder Access so CHK can create the profile folder inside it and save videos there. Or download to the Downloads folder instead.",allowFolderAccess:"Allow Folder Access",downloadToDownloads:"Download to Downloads Instead",changeFolder:"Change Download Folder",folderDeniedNote:"Folder permission was not allowed, so videos will save to the Downloads folder with the profile name first. No profile folder will be made.",folderStatusChosen:"Folder: {name} — profile folders will be created inside it.",folderStatusPending:"Folder: {name} — permission needed. Tap Allow Folder Access, otherwise videos go to Downloads.",folderStatusNone:"Folder: Not chosen — videos will go to Downloads with the profile name first. No profile folder will be made.",folderCancelled:"Download cancelled. Choose a folder or Downloads to start.",savedTo:"Saved",savedDownloads:"Saved to Downloads",savingFile:"Saving file",saveFailed:"Save failed",retrySave:"Retry Save",retrySaveNote:"The video is downloaded and kept here. Tap Retry Save to save it without downloading again.",multiDlNote:"If Chrome asks about multiple downloads, click Allow — otherwise only the first file will save."});
+Object.assign(I18N.ur,{folderPromptTitle:"پروفائل ویڈیوز کہاں محفوظ ہوں؟",folderPromptNote:"اس PC پر ایک فولڈر منتخب کریں۔ CHK اس کے اندر پروفائل کے نام کا فولڈر بنائے گا اور اس پروفائل کی ہر ویڈیو اسی پروفائل فولڈر میں محفوظ ہوگی۔ یا Downloads فولڈر میں ڈاؤن لوڈ کریں — وہاں پروفائل فولڈر نہیں بنے گا۔",folderPromptAllowNote:"آپ کا منتخب فولڈر \"{name}\" ہے، لیکن Chrome کو دوبارہ اجازت چاہیے۔ Allow Folder Access دبائیں تاکہ CHK اس کے اندر پروفائل فولڈر بنا کر ویڈیوز وہاں محفوظ کر سکے۔ یا Downloads فولڈر میں ڈاؤن لوڈ کریں۔",allowFolderAccess:"فولڈر اجازت دیں",downloadToDownloads:"Downloads میں ڈاؤن لوڈ کریں",changeFolder:"ڈاؤن لوڈ فولڈر بدلیں",folderDeniedNote:"فولڈر کی اجازت نہیں ملی، اس لیے ویڈیوز پروفائل نام کے ساتھ Downloads فولڈر میں محفوظ ہوں گی۔ پروفائل فولڈر نہیں بنے گا۔",folderStatusChosen:"فولڈر: {name} — پروفائل فولڈر اس کے اندر بنیں گے۔",folderStatusPending:"فولڈر: {name} — اجازت چاہیے۔ فولڈر اجازت دیں دبائیں، ورنہ ویڈیوز Downloads میں جائیں گی۔",folderStatusNone:"فولڈر: منتخب نہیں — ویڈیوز پروفائل نام کے ساتھ Downloads میں جائیں گی۔ پروفائل فولڈر نہیں بنے گا۔",folderCancelled:"ڈاؤن لوڈ منسوخ۔ شروع کرنے کے لیے فولڈر یا Downloads منتخب کریں۔",savedTo:"محفوظ ہو گیا",savedDownloads:"Downloads میں محفوظ ہو گیا",savingFile:"فائل محفوظ ہو رہی ہے",saveFailed:"محفوظ نہیں ہوا",retrySave:"دوبارہ محفوظ کریں",retrySaveNote:"ویڈیو ڈاؤن لوڈ ہو کر یہاں محفوظ ہے۔ دوبارہ ڈاؤن لوڈ کیے بغیر محفوظ کرنے کے لیے دوبارہ محفوظ کریں دبائیں۔",multiDlNote:"اگر Chrome متعدد ڈاؤن لوڈز کے بارے میں پوچھے تو Allow دبائیں — ورنہ صرف پہلی فائل محفوظ ہوگی۔"});
+Object.assign(I18N.roman,{folderPromptTitle:"Profile videos kahan mehfooz hon?",folderPromptNote:"Is PC par aik folder muntakhib karain. CHK us ke andar profile ke naam ka folder banaye ga aur is profile ki har video usi profile folder mein mehfooz hogi. Ya Downloads folder mein download karain — wahan profile folder nahi banay ga.",folderPromptAllowNote:"Aap ka muntakhib folder \"{name}\" hai, lekin Chrome ko dobara ijazat chahiye. Allow Folder Access dabain taake CHK us ke andar profile folder bana kar videos wahan mehfooz kar sakay. Ya Downloads folder mein download karain.",allowFolderAccess:"Folder Ijazat Dain",downloadToDownloads:"Downloads Mein Download Karain",changeFolder:"Download Folder Badlain",folderDeniedNote:"Folder ki ijazat nahi mili, is liye videos profile naam ke saath Downloads folder mein mehfooz hongi. Profile folder nahi banay ga.",folderStatusChosen:"Folder: {name} — profile folder is ke andar banain ge.",folderStatusPending:"Folder: {name} — ijazat chahiye. Folder Ijazat Dain dabain, warna videos Downloads mein jain gi.",folderStatusNone:"Folder: Muntakhib nahi — videos profile naam ke saath Downloads mein jain gi. Profile folder nahi banay ga.",folderCancelled:"Download mansookh. Shuru karnay ke liye folder ya Downloads muntakhib karain.",savedTo:"Mehfooz Ho Gaya",savedDownloads:"Downloads Mein Mehfooz Ho Gaya",savingFile:"File mehfooz ho rahi hai",saveFailed:"Mehfooz nahi hua",retrySave:"Dobara Mehfooz Karain",retrySaveNote:"Video download ho kar yahan mehfooz hai. Dobara download kiye baghair mehfooz karnay ke liye Dobara Mehfooz Karain dabain.",multiDlNote:"Agar Chrome mutaaddid downloads ke baray mein poochay to Allow dabain — warna sirf pehli file mehfooz hogi."});Object.assign(I18N.en,{selectGoogleDoc:"Select Google Doc",selectDocNote:"You select the Doc yourself. CHK can only see the Doc you select — nothing else in your Google Drive.",pickedDocs:"Selected Docs (this session)",noPickedDocs:"No Doc selected yet. Connect Google, then tap Select Google Doc.",pickerFailed:"Google Picker could not open. Please tap Select Google Doc and try again.",privateDocHint:"Private Doc? Connect Google and select it with Select Google Doc.",docsSub:"Connect Google and select your Doc yourself. CHK only sees the Doc you select, then loads its links.",googleDocsList:"Selected Google Docs",noDocs:"No Doc selected yet. Connect Google, then tap Select Google Doc."});
 Object.assign(I18N.ur,{selectGoogleDoc:"گوگل ڈاک منتخب کریں",selectDocNote:"ڈاک آپ خود منتخب کرتے ہیں۔ CHK صرف وہی ڈاک دیکھ سکتا ہے جو آپ منتخب کریں — آپ کی گوگل ڈرائیو میں اور کچھ نہیں۔",pickedDocs:"منتخب ڈاکس (یہ سیشن)",noPickedDocs:"ابھی کوئی ڈاک منتخب نہیں۔ گوگل کنیکٹ کریں، پھر گوگل ڈاک منتخب کریں دبائیں۔",pickerFailed:"گوگل پکر نہیں کھل سکا۔ براہ کرم گوگل ڈاک منتخب کریں دبا کر دوبارہ کوشش کریں۔",privateDocHint:"پرائیویٹ ڈاک؟ گوگل کنیکٹ کریں اور گوگل ڈاک منتخب کریں سے اسے منتخب کریں۔",docsSub:"گوگل کنیکٹ کریں اور اپنا ڈاک خود منتخب کریں۔ CHK صرف وہی ڈاک دیکھتا ہے جو آپ منتخب کریں، پھر اس کے لنکس لوڈ کرتا ہے۔",googleDocsList:"منتخب گوگل ڈاکس",noDocs:"ابھی کوئی ڈاک منتخب نہیں۔ گوگل کنیکٹ کریں، پھر گوگل ڈاک منتخب کریں دبائیں۔"});
 Object.assign(I18N.roman,{selectGoogleDoc:"Google Doc Muntakhib karain",selectDocNote:"Doc aap khud muntakhib kartay hain. CHK sirf wahi Doc dekh sakta hai jo aap muntakhib karain — aap ki Google Drive mein aur kuch nahi.",pickedDocs:"Muntakhib Docs (ye session)",noPickedDocs:"Abhi koi Doc muntakhib nahi. Google connect karain, phir Google Doc Muntakhib karain dabain.",pickerFailed:"Google Picker nahi khul saka. Barah-e-karam Google Doc Muntakhib karain daba kar dobara koshish karain.",privateDocHint:"Private Doc? Google connect karain aur Google Doc Muntakhib karain se usay muntakhib karain.",docsSub:"Google connect karain aur apna Doc khud muntakhib karain. CHK sirf wahi Doc dekhta hai jo aap muntakhib karain, phir us ke links load karta hai.",googleDocsList:"Muntakhib Google Docs",noDocs:"Abhi koi Doc muntakhib nahi. Google connect karain, phir Google Doc Muntakhib karain dabain."});
+Object.assign(I18N.en,{resetSettings:"Reset Settings",resetSettingsNote:"All settings will return to the professional defaults: best quality, fast downloads, no watermark, profile folders, and United States English layout. Your profiles, links, and history will not be deleted."});
+Object.assign(I18N.ur,{resetSettings:"سیٹنگز ری سیٹ کریں",resetSettingsNote:"تمام سیٹنگز پروفیشنل ڈیفالٹ پر واپس آ جائیں گی: بہترین معیار، تیز ڈاؤن لوڈ، کوئی واٹر مارک نہیں، پروفائل فولڈرز۔ آپ کے پروفائلز، لنکس اور ہسٹری حذف نہیں ہوں گے۔"});
+Object.assign(I18N.roman,{resetSettings:"Settings Reset Karain",resetSettingsNote:"Tamam settings professional default par wapas aa jain gi: behtareen mayar, tez download, koi watermark nahi, profile folders. Aap ke profiles, links aur history hazf nahi hon ge."});
 Object.assign(I18N.en,{quality32k:"32K (17280p)",quality16k:"16K (8640p)",quality8k:"8K (4320p)",quality4k:"4K (2160p)",availableUpTo:"Available quality: up to",actualQuality:"Actual"});
 Object.assign(I18N.ur,{quality32k:"32K (17280p)",quality16k:"16K (8640p)",quality8k:"8K (4320p)",quality4k:"4K (2160p)",availableUpTo:"دستیاب معیار: تک",actualQuality:"اصل"});
 Object.assign(I18N.roman,{quality32k:"32K (17280p)",quality16k:"16K (8640p)",quality8k:"8K (4320p)",quality4k:"4K (2160p)",availableUpTo:"Dastiyab mayar: tak",actualQuality:"Asal"});
 Object.assign(I18N.en,{verifiedWord:"Verified",aboutFullName:"Chaudhry Hammad Khalid",aboutSince:"All online services in one place, since 2025",aboutIntro:"CHK is the fast multi-platform downloader by Online Service Hub. Download videos, photos, audio, thumbnails, profile pictures, and captions from social platforms — one link or unlimited batch links — with full descriptions, clips, Bulk Profiles, and Google Docs support, all in one professional place.",aboutOwnerText:"Hammad Chaudhry is the Founder & Owner of Online Service Hub and the owner of CHK. CHK is built and managed under his direction so every member gets a fast, clean, and professional downloading experience on every device.",aboutFeatures:"CHK Features",featMultiT:"Multi-Platform Download",featMultiD:"Videos, photos, posts, and audio from social platforms — single link or unlimited batch links.",featNoWmT:"No Watermark",featNoWmD:"Clean downloads with no watermark wherever the platform provides a no-watermark file.",featDescT:"Full Description + Copy",featDescD:"See the complete video description and copy it in one tap.",featBulkT:"Bulk Profiles",featBulkD:"Save profiles with daily download counts, named folders, and automatic daily runs while CHK is open.",featDocsT:"Google Docs",featDocsD:"Connect Google, select your Doc yourself, and load all its links into CHK.",featClipsT:"Clips",featClipsD:"Cut videos into fixed-second or equal-part clips, saved neatly in your profile folder.",featCapT:"Captions",featCapD:"Professional captions with your colors, font, size, and position where subtitles are available.",featFastT:"Fast Download",featFastD:"Live MB size, downloaded MB, speed, and time left — with pause, resume, and cancel.",featInstallT:"Install App",featInstallD:"Install CHK on your phone or computer for one-tap opening, on every device.",featLangT:"3 Languages",featLangD:"United States English, Urdu, and Roman Urdu — the complete app changes instantly.",whyChoose:"Why Choose CHK",trustAccessT:"Secure Access",trustAccessD:"Only members added by the Admin can run CHK. Your plan and remaining time are always visible in My Plan.",trustPrivacyT:"Your Privacy First",trustPrivacyD:"CHK only sees the Google Doc you select yourself. Download history and saved profiles stay on your device, and passwords are never recorded.",trustAdsT:"No Ads — Ever",trustAdsD:"A clean, professional experience with no advertisements, ever.",aboutContactText:"Questions about CHK or your plan? Chat with us on WhatsApp and we will help you.",aboutFooter:"CHK by Online Service Hub | Owner: Hammad Chaudhry"});
 Object.assign(I18N.ur,{verifiedWord:"تصدیق شدہ",aboutFullName:"چوہدری حماد خالد",aboutSince:"تمام آن لائن سروسز ایک جگہ، 2025 سے",aboutIntro:"CHK آن لائن سروس ہب کا تیز ملٹی پلیٹ فارم ڈاؤن لوڈر ہے۔ سوشل پلیٹ فارمز سے ویڈیوز، تصاویر، آڈیو، تھمب نیلز، پروفائل تصاویر اور کیپشنز ڈاؤن لوڈ کریں — ایک لنک یا لامحدود بیچ لنکس — مکمل تفصیل، کلپس، بلک پروفائلز اور گوگل ڈاکس سپورٹ کے ساتھ، سب ایک پروفیشنل جگہ۔",aboutOwnerText:"حماد چوہدری آن لائن سروس ہب کے بانی و مالک اور CHK کے مالک ہیں۔ CHK ان کی نگرانی میں بنایا اور چلایا جاتا ہے تاکہ ہر ممبر کو ہر ڈیوائس پر تیز، صاف اور پروفیشنل ڈاؤن لوڈنگ کا تجربہ ملے۔",aboutFeatures:"CHK کی خصوصیات",featMultiT:"ملٹی پلیٹ فارم ڈاؤن لوڈ",featMultiD:"سوشل پلیٹ فارمز سے ویڈیوز، تصاویر، پوسٹس اور آڈیو — ایک لنک یا لامحدود بیچ لنکس۔",featNoWmT:"کوئی واٹر مارک نہیں",featNoWmD:"جہاں پلیٹ فارم بغیر واٹر مارک فائل دے، وہاں صاف ڈاؤن لوڈ۔",featDescT:"مکمل تفصیل + کاپی",featDescD:"ویڈیو کی مکمل تفصیل دیکھیں اور ایک ٹیپ میں کاپی کریں۔",featBulkT:"بلک پروفائلز",featBulkD:"روزانہ ڈاؤن لوڈ تعداد، نام والے فولڈرز اور CHK کھلا ہو تو خودکار روزانہ رن کے ساتھ پروفائلز محفوظ کریں۔",featDocsT:"گوگل ڈاکس",featDocsD:"گوگل کنیکٹ کریں، اپنا ڈاک خود منتخب کریں، اور اس کے تمام لنکس CHK میں لوڈ کریں۔",featClipsT:"کلپس",featClipsD:"ویڈیوز کو مقررہ سیکنڈ یا برابر حصوں کے کلپس میں کاٹیں، پروفائل فولڈر میں صاف محفوظ۔",featCapT:"کیپشنز",featCapD:"جہاں سب ٹائٹلز دستیاب ہوں، آپ کے رنگ، فونٹ، سائز اور جگہ کے ساتھ پروفیشنل کیپشنز۔",featFastT:"تیز ڈاؤن لوڈ",featFastD:"لائیو MB سائز، ڈاؤن لوڈ شدہ MB، رفتار اور باقی وقت — پاز، ریزیوم اور کینسل کے ساتھ۔",featInstallT:"ایپ انسٹال کریں",featInstallD:"ایک ٹیپ سے کھولنے کے لیے CHK اپنے فون یا کمپیوٹر پر انسٹال کریں، ہر ڈیوائس پر۔",featLangT:"3 زبانیں",featLangD:"امریکی انگریزی، اردو اور رومن اردو — مکمل ایپ فوراً بدل جاتی ہے۔",whyChoose:"CHK کیوں منتخب کریں",trustAccessT:"محفوظ رسائی",trustAccessD:"صرف ایڈمن کے شامل کردہ ممبرز CHK چلا سکتے ہیں۔ آپ کا پلان اور باقی وقت My Plan میں ہمیشہ نظر آتا ہے۔",trustPrivacyT:"آپ کی پرائیویسی پہلے",trustPrivacyD:"CHK صرف وہی گوگل ڈاک دیکھتا ہے جو آپ خود منتخب کریں۔ ڈاؤن لوڈ ہسٹری اور محفوظ پروفائلز آپ کی ڈیوائس پر رہتے ہیں، اور پاس ورڈ کبھی درج نہیں ہوتے۔",trustAdsT:"کوئی اشتہار نہیں — کبھی نہیں",trustAdsD:"بغیر کسی اشتہار کے صاف، پروفیشنل تجربہ، ہمیشہ۔",aboutContactText:"CHK یا اپنے پلان کے بارے میں سوال ہے؟ واٹس ایپ پر چیٹ کریں، ہم آپ کی مدد کریں گے۔",aboutFooter:"CHK بذریعہ آن لائن سروس ہب | مالک: حماد چوہدری"});
 Object.assign(I18N.roman,{verifiedWord:"Verified",aboutFullName:"Chaudhry Hammad Khalid",aboutSince:"Tamam online services aik jagah, 2025 se",aboutIntro:"CHK Online Service Hub ka fast multi-platform downloader hai. Social platforms se videos, tasaveer, audio, thumbnails, profile tasaveer aur captions download karain — aik link ya lamahdood batch links — mukammal tafseel, clips, Bulk Profiles aur Google Docs support ke saath, sab aik professional jagah.",aboutOwnerText:"Hammad Chaudhry Online Service Hub ke Baani o Maalik aur CHK ke maalik hain. CHK un ki nigrani mein banaya aur chalaya jata hai taake har member ko har device par tez, saaf aur professional downloading ka tajurba milay.",aboutFeatures:"CHK ki Khasoosiyat",featMultiT:"Multi-Platform Download",featMultiD:"Social platforms se videos, tasaveer, posts aur audio — aik link ya lamahdood batch links.",featNoWmT:"Koi Watermark Nahi",featNoWmD:"Jahan platform baghair watermark file de, wahan saaf download.",featDescT:"Mukammal Tafseel + Copy",featDescD:"Video ki mukammal tafseel dekhain aur aik tap mein copy karain.",featBulkT:"Bulk Profiles",featBulkD:"Rozana download tadaad, naam walay folders aur CHK khula ho to khudkar rozana run ke saath profiles mehfooz karain.",featDocsT:"Google Docs",featDocsD:"Google connect karain, apna Doc khud muntakhib karain, aur us ke tamam links CHK mein load karain.",featClipsT:"Clips",featClipsD:"Videos ko muqarrar second ya barabar hisson ke clips mein kaatain, profile folder mein saaf mehfooz.",featCapT:"Captions",featCapD:"Jahan subtitles dastiyab hon, aap ke rang, font, size aur jagah ke saath professional captions.",featFastT:"Tez Download",featFastD:"Live MB size, download shuda MB, raftaar aur baqi waqt — pause, resume aur cancel ke saath.",featInstallT:"App Install karain",featInstallD:"Aik tap se kholnay ke liye CHK apnay phone ya computer par install karain, har device par.",featLangT:"3 Zubaanain",featLangD:"United States English, Urdu aur Roman Urdu — mukammal app foran badal jati hai.",whyChoose:"CHK Kyun Muntakhib Karain",trustAccessT:"Mehfooz Rasai",trustAccessD:"Sirf Admin ke shamil karda members CHK chala saktay hain. Aap ka plan aur baqi waqt My Plan mein hamesha nazar aata hai.",trustPrivacyT:"Aap ki Privacy Pehlay",trustPrivacyD:"CHK sirf wahi Google Doc dekhta hai jo aap khud muntakhib karain. Download history aur mehfooz profiles aap ki device par rehtay hain, aur password kabhi darj nahi hotay.",trustAdsT:"Koi Ishtihar Nahi — Kabhi Nahi",trustAdsD:"Baghair kisi ishtihar ke saaf, professional tajurba, hamesha.",aboutContactText:"CHK ya apnay plan ke baray mein sawal hai? WhatsApp par chat karain, hum aap ki madad karain gay.",aboutFooter:"CHK by Online Service Hub | Maalik: Hammad Chaudhry"});
-S.general=Object.assign({scrollSpeed:3,smoothScroll:true,saveThumbnail:false},S.general);
 function setLanguage(code){LANG=code==="en"?"en-US":code;store.set("chk_new_language",LANG);
  applyLangAttrs();if(session&&$("#app").style.display!=="none"){enterApp()}else if($("#lock-pw"))showLock();else showLogin()}
 /* usage/errors with real local shapes */
@@ -1707,8 +1847,9 @@ PAGE_RENDER.docs=function(main){
      const d=await api(endpoint+encodeURIComponent(url));
      gLoadedLinks=d.links||[];gLoadedName="Google Doc";showLinks()}
    catch(e){toast(e.message)}};
- $("#gd-download").onclick=()=>{if(!gLoadedLinks.length)return toast(t("enterLinks"));
-   gLoadedLinks.forEach(u=>downloadWithClips(u,"video",S.quality,"",{}));showPage("run")};
+ $("#gd-download").onclick=async()=>{if(!gLoadedLinks.length)return toast(t("enterLinks"));
+   if(!await ensureMultiDownloadNotice(gLoadedLinks.length))return;
+   gLoadedLinks.forEach(u=>downloadWithClips(u,"video",S.quality,"",{batchTotal:gLoadedLinks.length}));showPage("run")};
  $("#gd-batch").onclick=()=>{if(!gLoadedLinks.length)return toast(t("enterLinks"));
    showPage("run");setTimeout(()=>{const el=$("#r-batch");if(el){el.value=gLoadedLinks.join("\n");
      el.dispatchEvent(new Event("input"))}},60)};

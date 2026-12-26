@@ -737,8 +737,11 @@ def choose_audio(info):
     raise ValueError("No audio format was found for this link.")
 
 
-def caption_url(info, prefer=("en", "ur")):
-    for source in (info.get("subtitles") or {}, info.get("automatic_captions") or {}):
+def caption_url(info, prefer=("en", "ur"), source_pref="platform"):
+    subs = info.get("subtitles") or {}
+    auto = info.get("automatic_captions") or {}
+    ordered = (auto, subs) if source_pref == "auto" else (subs, auto)
+    for source in ordered:
         for lang in list(prefer) + sorted(source.keys()):
             for track in source.get(lang) or []:
                 if track.get("url") and track.get("ext") in ("srt", "vtt"):
@@ -1729,7 +1732,8 @@ class Handler(BaseHTTPRequestHandler):
                 cmd += ["-t", str(float(clip["duration"]))]
             chain = list(filters)
             if captions_burn:
-                sub_url, ext, lang = caption_url(info)
+                cap_pref = str((body.get("captions") or {}).get("source") or "platform")
+                sub_url, ext, lang = caption_url(info, source_pref=cap_pref)
                 if sub_url:
                     with open_public(sub_url, timeout=30) as resp:
                         sub_data = resp.read(5_000_000)
@@ -1743,7 +1747,10 @@ class Handler(BaseHTTPRequestHandler):
                     size = int(cap.get("font_size") or 18)
                     align = {"bottom": 2, "top": 8, "middle": 5}.get(
                         str(cap.get("position") or "bottom"), 2)
-                    style = (f"FontSize={size},PrimaryColour=&H{color[4:6]}"
+                    font = str(cap.get("font") or "Arial Bold")
+                    if font not in ("Arial Bold", "Arial", "Verdana", "Tahoma"):
+                        font = "Arial Bold"
+                    style = (f"FontName={font},FontSize={size},PrimaryColour=&H{color[4:6]}"
                              f"{color[2:4]}{color[0:2]},OutlineColour=&H"
                              f"{outline[4:6]}{outline[2:4]}{outline[0:2]},"
                              f"BorderStyle=1,Outline=2,Alignment={align}")
