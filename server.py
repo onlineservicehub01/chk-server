@@ -734,12 +734,81 @@ def store_records_clear():
 
 
 # --- Rate limits / concurrency ---
-RATE_LIMITS = {"api": (180, 60), "download": (40, 60), "auth": (60, 60),
-               "admin": (300, 60)}
+def _env_int(name, default):
+    try:
+        return max(1, int(os.environ.get(name, str(default))))
+    except Exception:
+        return default
+
+
+# All-at-once downloading: a member may start 400 downloads in one
+# click, so per-IP download/API limits must never re-impose a small
+# gate. Downloads are authenticated; abuse control is the fair queue
+# below + auth rate limit. All limits env-tunable per instance.
+RATE_LIMITS = {"api": (_env_int("CHK_RATE_API", 6000), 60),
+               "download": (_env_int("CHK_RATE_DOWNLOAD", 100000), 60),
+               "auth": (_env_int("CHK_RATE_AUTH", 60), 60),
+               "admin": (_env_int("CHK_RATE_ADMIN", 6000), 60)}
 _rate = collections.defaultdict(list)
 _rate_lock = threading.Lock()
-_download_sem = threading.BoundedSemaphore(
-    max(1, int(os.environ.get("CHK_DOWNLOAD_CONCURRENCY", "8"))))
+class FairDownloadGate:
+    """FIFO fair queue for downloads (all-at-once, no small gate).
+
+    Every authenticated download request is ACCEPTED and starts in
+    the client immediately; up to `capacity` stream at once on this
+    instance and the rest wait their turn in arrival order instead
+    of being rejected with a busy error. Capacity is env-tunable;
+    add instances/workers to raise total capacity (stateless: the
+    gate is per-instance, sessions/members live in the database).
+    """
+
+    def __init__(self, capacity, wait_seconds):
+        self.capacity = max(1, capacity)
+        self.wait_seconds = max(0, wait_seconds)
+        self._active = 0
+        self._queue = collections.deque()
+        self._cond = threading.Condition()
+
+    def acquire(self, client_gone=None):
+        ticket = object()
+        deadline = time.time() + self.wait_seconds
+        with self._cond:
+            self._queue.append(ticket)
+            try:
+                while True:
+                    if (self._queue[0] is ticket
+                            and self._active < self.capacity):
+                        self._queue.popleft()
+                        self._active += 1
+                        self._cond.notify_all()
+                        return True
+                    remaining = deadline - time.time()
+                    if remaining <= 0:
+                        return False
+                    self._cond.wait(timeout=min(5.0, remaining))
+                    if client_gone is not None and client_gone():
+                        return False
+            finally:
+                try:
+                    self._queue.remove(ticket)
+                except ValueError:
+                    pass
+                self._cond.notify_all()
+
+    def release(self):
+        with self._cond:
+            self._active = max(0, self._active - 1)
+            self._cond.notify_all()
+
+    def stats(self):
+        with self._cond:
+            return {"active": self._active, "waiting": len(self._queue),
+                    "capacity": self.capacity}
+
+
+_download_gate = FairDownloadGate(
+    _env_int("CHK_DOWNLOAD_CONCURRENCY", 128),
+    _env_int("CHK_DOWNLOAD_WAIT_SECONDS", 7200))
 
 
 def rate_ok(bucket, ip):
@@ -1713,10 +1782,12 @@ class Handler(BaseHTTPRequestHandler):
         method = self.command
         # Public endpoints
         if path == "/api/health" and method == "GET":
-            return self.send_json({"ok": True, "app": "CHK",
-                                   "permanent_storage": bool(DATABASE_URL),
-                                   "google_configured": bool(GOOGLE_CLIENT_ID)},
-                                  extra={"Cache-Control": "public, max-age=2"})
+            return self.send_json(
+                {"ok": True, "app": "CHK",
+                 "permanent_storage": bool(DATABASE_URL),
+                 "google_configured": bool(GOOGLE_CLIENT_ID),
+                 "downloads": _download_gate.stats()},
+                extra={"Cache-Control": "public, max-age=2"})
         if path == "/api/version" and method == "GET":
             return self.send_json({"build": build_id()},
                                   extra={"Cache-Control": "public, max-age=10"})
@@ -2068,8 +2139,21 @@ class Handler(BaseHTTPRequestHandler):
             sent += len(data)
         return sent
 
+    def _client_gone(self):
+        try:
+            import select
+            ready, _, _ = select.select([self.connection], [], [], 0)
+            if not ready:
+                return False
+            return self.connection.recv(1, socket.MSG_PEEK) == b""
+        except Exception:
+            return False
+
     def download(self, body):
-        if not _download_sem.acquire(blocking=False):
+        # Accepted immediately; streams when this instance has a free
+        # slot, in fair arrival order. Only a wait beyond the (long,
+        # env-tunable) limit or a disconnected client gives up.
+        if not _download_gate.acquire(client_gone=self._client_gone):
             return self.send_json(
                 {"error": "The server is busy. Please try again in a moment."},
                 503, {"Retry-After": "15"})
@@ -2121,7 +2205,7 @@ class Handler(BaseHTTPRequestHandler):
                                      "Please try again.")
                 raise
         finally:
-            _download_sem.release()
+            _download_gate.release()
 
     def _tiktok_fallback(self, body, url, kind):
         data = tikwm_resolve(url)
@@ -2422,9 +2506,10 @@ class Handler(BaseHTTPRequestHandler):
                 cmd += self._ffmpeg_input_args(audio_fmt)
                 audio_index = 1
             logo_index = None
-            if logo_data.startswith("data:image/") and len(logo_data) < 2_000_000:
+            if (logo_data.startswith("data:image/") and len(logo_data) < 2_000_000
+                    and disk_has_room()):
                 raw = base64.b64decode(logo_data.split(",", 1)[1])
-                fd, logo_path = tempfile.mkstemp(suffix=".png")
+                fd, logo_path = tempfile.mkstemp(prefix="chk-", suffix=".png")
                 with os.fdopen(fd, "wb") as fh:
                     fh.write(raw)
                 temp_files.append(logo_path)
@@ -2438,10 +2523,10 @@ class Handler(BaseHTTPRequestHandler):
             if captions_burn:
                 cap_pref = str((body.get("captions") or {}).get("source") or "platform")
                 sub_url, ext, lang = caption_url(info, source_pref=cap_pref)
-                if sub_url:
+                if sub_url and disk_has_room():
                     with open_public(sub_url, timeout=30) as resp:
                         sub_data = resp.read(5_000_000)
-                    fd, sub_path = tempfile.mkstemp(suffix="." + ext)
+                    fd, sub_path = tempfile.mkstemp(prefix="chk-", suffix="." + ext)
                     with os.fdopen(fd, "wb") as fh:
                         fh.write(sub_data)
                     temp_files.append(sub_path)
@@ -2558,14 +2643,14 @@ class ScaleHTTPServer(ThreadingHTTPServer):
 
     Default request_queue_size=5 drops connection bursts (clients see
     multi-second stalls); unbounded threads let a login storm exhaust
-    memory. Here: backlog 512, at most CHK_MAX_THREADS (default 256)
+    memory. Here: backlog 4096, at most CHK_MAX_THREADS (default 1024)
     concurrent requests, clean 503 + Retry-After beyond that instead
-    of a crash. Downloads have their own smaller semaphore."""
+    of a crash. Downloads have their own fair FIFO gate."""
     daemon_threads = True
     allow_reuse_address = True
-    request_queue_size = 512
+    request_queue_size = _env_int("CHK_LISTEN_BACKLOG", 4096)
     _slots = threading.BoundedSemaphore(
-        max(16, int(os.environ.get("CHK_MAX_THREADS", "256"))))
+        max(16, _env_int("CHK_MAX_THREADS", 1024)))
 
     def process_request(self, request, client_address):
         if not self._slots.acquire(blocking=False):
@@ -2595,7 +2680,36 @@ class ScaleHTTPServer(ThreadingHTTPServer):
             self._slots.release()
 
 
+def _sweep_temp_files():
+    """Downloads stream through; user videos are never stored. Only
+    tiny logo/subtitle temp files exist, deleted in finally blocks.
+    Sweep any orphans from a crashed process so disk can never fill
+    no matter how many GB flow through."""
+    try:
+        import glob
+        cutoff = time.time() - 3600
+        for path in glob.glob(os.path.join(tempfile.gettempdir(), "chk-*")):
+            try:
+                if os.path.isfile(path) and os.path.getmtime(path) < cutoff:
+                    os.unlink(path)
+            except OSError:
+                pass
+    except Exception:
+        pass
+
+
+def disk_has_room(min_free_mb=None):
+    try:
+        import shutil
+        need = (min_free_mb if min_free_mb is not None else
+                _env_int("CHK_MIN_FREE_DISK_MB", 256)) * 1024 * 1024
+        return shutil.disk_usage(tempfile.gettempdir()).free > need
+    except Exception:
+        return True
+
+
 def main():
+    _sweep_temp_files()
     server = ScaleHTTPServer(("0.0.0.0", PORT), Handler)
     print(f"CHK new website server listening on port {PORT}", flush=True)
     server.serve_forever()

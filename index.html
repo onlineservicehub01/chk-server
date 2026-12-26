@@ -371,7 +371,7 @@ applyLangAttrs();
 </script>
 <script>
 /* ---------------- Settings & local data ---------------- */
-const DEFAULT_SETTINGS={outputFormat:"mp4",customSeconds:60,quality:"best",concurrent:4,sizeMode:"turbo",
+const DEFAULT_SETTINGS={outputFormat:"mp4",customSeconds:60,quality:"best",concurrent:"all",sizeMode:"turbo",
  captions:{enabled:false,source:"platform",textColor:"#FFFFFF",outlineColor:"#000000",position:"bottom",font:"Arial Bold",fontSize:18},
  effects:{brightness:0,contrast:1,saturation:1,flipH:false,flipV:false,rotate:0,crop:{enabled:false,width:0,height:0,x:0,y:0}},
  brand:{enabled:false,useProfileName:true,customText:"",position:"bottom-right",opacity:0.85,logoScale:0.18,logoData:""},
@@ -382,6 +382,8 @@ let S=Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),store.get("chk_
 for(const k of["captions","effects","brand","clips","general"])S[k]=Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS[k])),S[k]||{});
 S.effects.crop=Object.assign({},DEFAULT_SETTINGS.effects.crop,S.effects.crop||{});
 S.clips.watermark=Object.assign({},DEFAULT_SETTINGS.clips.watermark,S.clips.watermark||{});
+/* All-at-once default: old numeric defaults (2/4/8 gate) migrate to "all" unless user explicitly chose a limit. */
+if(!S.concurrentChosen)S.concurrent="all";
 function saveSettings(){store.set("chk_new_settings",S)}
 function applyScrollSettings(){try{document.documentElement.style.scrollBehavior=S.general.smoothScroll?"smooth":"auto"}catch(e){}}
 window.addEventListener("wheel",e=>{const sp=Number(S.general.scrollSpeed)||3;
@@ -473,7 +475,7 @@ const PAGES=[
  ["run","▶","run"],["myplan","💳","myPlan"],["profiles","👤","profiles"],["direct","🔗","directUrls"],["output","🎞","outputFormat"],
  ["captions","💬","captions"],["effects","✨","videoEffects"],["brand","🏷","brandOverlay"],["clips","✂","clips"],
  ["original","📥","originalDownload"],["bulk","🗂","bulkProfiles"],["settings","⚙","settings"],["usage","📊","usage"],
- ["errors","⚠","errors"],["mobile","📱","mobileDash"],["about","ℹ","about"],
+ ["errors","⚠","errors"],["mobile","📱","mobileDash"],["share","🔗","shareApp"],["aichat","🤖","chatAi"],["about","ℹ","about"],
  ["docs","📄","googleDocs"],["plans","💎","plans"],["admin","👑","adminBoard"]];
 let currentPage="run";
 /* ---------------- Chrome Extension link (?url=&quality=) ---------------- */
@@ -746,14 +748,24 @@ function buildDownloadBody(item){
 }
 function enqueue(items){for(const it of items){it.id=++dlSeq;it.status="waiting";it.loaded=0;it.total=0;it.paused=false;it.canceled=false;it.controller=new AbortController();dlQueue.push(it)}
  renderQueue();pumpQueue()}
+function concurrentLimit(){
+ if(S.concurrent==="all"||S.concurrent==null)return Infinity;
+ const n=Number(S.concurrent);
+ return Number.isFinite(n)&&n>=1?n:Infinity}
 async function pumpQueue(){
- const limit=Math.max(1,Math.min(8,Number(S.concurrent)||2));
- while(!queuePaused&&activeDownloads()<limit){
-  const next=dlQueue.find(i=>i.status==="waiting"&&!i.paused);
-  if(!next)break;
-  runDownload(next);
+ /* ALL-AT-ONCE: every selected item starts immediately. No 2-at-a-time
+    gate. Only an explicit user-chosen numeric limit in Settings caps
+    starts; default is "all". Server queues fairly if busy. */
+ const limit=concurrentLimit();
+ let started=0;
+ for(const item of dlQueue){
+  if(queuePaused)break;
+  if(item.status!=="waiting"||item.paused)continue;
+  if(activeDownloads()>=limit)break;
+  runDownload(item);started++;
  }
  updateRunStatus();
+ return started;
 }
 function safeFolderName(name){
  let n=String(name||"").replace(/[\\/:*?"<>|\u0000-\u001f]/g," ").replace(/\s+/g," ").trim()
@@ -931,6 +943,8 @@ function finalizeSaved(item,result){
    historyLog.push({time:Math.floor(Date.now()/1000),url:item.url,kind:item.kind,title:item.title||item.filename,profile:item.profileName||""});
    saveLocal();if(item.onDone)item.onDone(true)}
  setWorker("download","done");if(item.clip)setWorker("clip","done");
+ if(item.docId&&!item.clip&&window.queueDocRemoval)
+   queueDocRemoval(item.docId,item.docName,item.docMime,item.url);
  const kept=dlQueue.filter(i=>i.status==="done"&&i.pendingSave);
  while(kept.length>8){const old=kept.shift();if(old!==item)old.pendingSave=null}
 }
@@ -941,13 +955,13 @@ async function runDownload(item){
   if(S.general.skipDuplicates&&historyLog.some(h=>h.url===item.url&&h.kind===item.kind&&!item.clip&&!item.force)){
     item.status="done";item.note="duplicate";renderQueue();pumpQueue();return}
   let res=null;
-  for(let attempt=0;attempt<12;attempt++){
+  for(let attempt=0;attempt<60;attempt++){
     res=await fetch("/api/download",{method:"POST",
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.token},
       body:JSON.stringify(buildDownloadBody(item)),signal:item.controller?.signal});
     if(res.status!==503||item.canceled)break;
     try{await res.text()}catch(e){}
-    await new Promise(r=>setTimeout(r,3000));
+    await new Promise(r=>setTimeout(r,3000+Math.random()*4000));
     if(item.canceled)throw new Error("canceled");
   }
   if(!res.ok){let msg=t("wrongTry");try{msg=(await res.json()).error||msg}catch(e){}throw new Error(msg)}
@@ -992,7 +1006,16 @@ async function runDownload(item){
  renderQueue();pumpQueue();updateRunStatus();
 }
 function renderQueue(){const host=$("#dl-queue");if(!host)return;
- host.innerHTML=dlQueue.slice(-30).map(itemHtml).join("");
+ const act=dlQueue.filter(i=>["downloading","waiting","saving","save-failed"].includes(i.status)).length;
+ const done=dlQueue.filter(i=>i.status==="done").length;
+ const head=dlQueue.length?'<div class="panel" style="margin-bottom:10px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><b>⬇ '+dlQueue.length+" "+esc(t("startedCount"))+" • "+act+" "+esc(t("downloading"))+" • "+done+" "+esc(t("downloaded"))+'</b><span class="muted">'+esc(t("allAtOnce"))+'</span></div>'+
+  (act?'<div class="row" style="margin-top:8px"><button class="btn-orange" data-all="pause">⏸ '+esc(t("pauseAll"))+'</button><button class="btn-green" data-all="resume">▶ '+esc(t("resumeAll"))+'</button><button class="btn-red" data-all="cancel">✖ '+esc(t("cancelAll"))+'</button></div>':"")+'</div>':"";
+ host.innerHTML=head+dlQueue.map(itemHtml).join("");
+ host.querySelectorAll("[data-all]").forEach(b=>b.onclick=()=>{
+  if(b.dataset.all==="pause"){queuePaused=true;dlQueue.forEach(i=>{if(i.status==="downloading"||i.status==="waiting")i.paused=true})}
+  if(b.dataset.all==="resume"){queuePaused=false;dlQueue.forEach(i=>i.paused=false);pumpQueue()}
+  if(b.dataset.all==="cancel"){dlQueue.forEach(i=>{if(["downloading","waiting","save-failed"].includes(i.status)){i.canceled=true;i.paused=false;i.pendingSave=null;if(i.status!=="downloading")i.status="canceled";try{i.controller&&i.controller.abort()}catch(e){}}})}
+  renderQueue();updateRunStatus()});
  renderQueueButtons()}
 function itemHtml(item){
  const pct=item.total?Math.min(100,Math.round(item.loaded/item.total*100)):0;
@@ -1202,15 +1225,24 @@ async function runProfiles(names){
  setWorker("queue","done");updateRunStatus();
 }
 
-function upsertBulkProfile(name,links,daily){
+function upsertBulkProfile(name,links,daily,opts={}){
  const existing=bulkProfiles.find(p=>p.name.trim().toLowerCase()===name.trim().toLowerCase());
- if(existing){const before=existing.links.length;
+ if(existing){
    links.forEach(u=>{if(!existing.links.includes(u))existing.links.push(u)});
-   if(daily)existing.daily=daily;saveLocal();return existing}
+   if(daily)existing.daily=daily;
+   if(opts.docId){existing.docId=opts.docId;existing.docName=opts.docName||existing.docName||"";
+     existing.docMime=opts.docMime||"";existing.docWritable=!!opts.docWritable;
+     existing.autoRemoveDoc=opts.autoRemoveDoc!==false}
+   saveLocal();return existing}
  const p={name,links:[...new Set(links)],done:[],daily:daily||5,todayDate:"",todayCount:0,
    download:true,clips:S.clips.enabled,customSkip:false,videoCount:0,
-   clipCount:S.clips.perVideo,autoDaily:true};
+   clipCount:S.clips.perVideo,autoDaily:true,
+   docId:opts.docId||"",docName:opts.docName||"",docMime:opts.docMime||"",
+   docWritable:!!opts.docWritable,autoRemoveDoc:opts.autoRemoveDoc!==false};
  bulkProfiles.push(p);saveLocal();return p}
+function parseGoogleDocId(url){
+ const m=String(url||"").match(/\/(?:document|spreadsheets)\/d\/([A-Za-z0-9_-]+)/);
+ return m?m[1]:""}
 async function downloadBulkToday(p,quality,explicitQuality){
  if(!await ensureFolderChoice())return;
  const today=new Date().toISOString().slice(0,10);
@@ -1220,11 +1252,14 @@ async function downloadBulkToday(p,quality,explicitQuality){
  const allowance=Math.max(0,(p.daily||5)-p.todayCount);
  if(!allowance){toast(p.name+": "+t("dailyDone"));return}
  if(folderChoice==="downloads"&&!await ensureMultiDownloadNotice(allowance))return;
+ if(p.docId&&p.autoRemoveDoc!==false&&!docIsWritable(p.docId))toast(t("docRemoveNeedsSelect"),7000);
  remaining.slice(0,allowance).forEach((u,idx)=>{
    p.todayCount++;
    const seq=p.done.length+idx+1;
    Promise.resolve(downloadWithClips(u,"video",quality||S.quality,p.name,
-     {seq,profileLinks:p.links,explicitQuality:!!explicitQuality})).then(items=>{
+     {seq,profileLinks:p.links,explicitQuality:!!explicitQuality,
+      docId:p.autoRemoveDoc===false?"":(p.docId||""),docName:p.docName||"",
+      docMime:p.docMime||""})).then(items=>{
      const ids=(items||[]).map(i=>i.id);
      if(!ids.length){p.todayCount=Math.max(0,p.todayCount-1);saveLocal();return}
      const watcher=setInterval(()=>{
@@ -1354,12 +1389,12 @@ PAGE_RENDER.output=function(main){
  field(t("outputFormat"),sel("o-format",[["mp4","MP4"],["webm","WebM"],["mp3","MP3"],["custom",t("customSeconds")]],S.outputFormat))+
  field(t("customSeconds"),num("o-custom",S.customSeconds,1,86400),t("customSecNote"))+
  field(t("downloadQuality"),sel("o-quality",[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["144","144p"]],S.quality))+
- field(t("concurrent"),num("o-concurrent",S.concurrent,1,8),t("concurrentNote"))+
+ field(t("concurrent"),sel("o-concurrent",[["all",t("concurrentAll")],["1","1"],["2","2"],["4","4"],["8","8"],["16","16"],["32","32"],["64","64"],["128","128"],["256","256"],["400","400"],["1000","1000"]],String(S.concurrent)),t("allAtOnce"))+
  field(t("sizeMode"),sel("o-size",[["balanced","Balanced"],["small","Small"],["turbo","Turbo"],["original","Original"]],S.sizeMode),t("sizeNote"))+
  '<p class="muted" style="color:#4ade80">ℹ '+esc(t("mp4Note"))+'</p></div>'+
  '<button class="btn-pale big-btn" id="o-save">💾 '+esc(t("saveSettings"))+'</button></div>';
  $("#o-save").onclick=()=>{S.outputFormat=val("o-format");S.customSeconds=Number(val("o-custom"))||60;
-   S.quality=val("o-quality");S.concurrent=Math.max(1,Math.min(8,Number(val("o-concurrent"))||2));
+   S.quality=val("o-quality");S.concurrent=val("o-concurrent")==="all"?"all":Math.max(1,Number(val("o-concurrent"))||1);S.concurrentChosen=true;
    const prevSize=S.sizeMode;S.sizeMode=val("o-size");
    if(S.sizeMode==="original")S.originalMode=true;
    else if(prevSize==="original")S.originalMode=false;
@@ -1528,16 +1563,32 @@ PAGE_RENDER.bulk=function(main){
   modal('<h3>'+esc(p?t("editProfile"):t("addProfile"))+'</h3>'+
    field(t("profileName"),txt("bk-name",p?p.name:""))+
    field(t("daily"),num("bk-daily",p?p.daily:5,1,100000))+
+   field(t("docLinkField"),txt("bk-doc",p&&p.docId?("https://docs.google.com/document/d/"+p.docId+"/edit"):"","https://docs.google.com/…"))+
+   checkRow("bk-autoremove",t("autoRemoveDoc"),!p||p.autoRemoveDoc!==false)+
+   '<p class="muted" style="line-height:1.6">'+esc(t("docProfileNote"))+'</p>'+
    '<label>'+esc(t("linksOnePerLine"))+'</label><textarea class="links" id="bk-links">'+esc(p?p.links.join("\n"):"")+'</textarea>'+
    '<div class="row" style="margin-top:12px"><button class="btn-green big-btn" id="bk-ok">'+esc(t("save"))+'</button>'+
    '<button class="btn-ghost big-btn" id="bk-cancel">'+esc(t("cancel"))+'</button></div>');
   $("#bk-cancel").onclick=closeModal;
-  $("#bk-ok").onclick=()=>{const name=val("bk-name").trim();
-    const links=[...new Set(val("bk-links").split(/\s+/).filter(x=>x.startsWith("http")))];
-    if(!name||!links.length)return toast(t("enterLinks"));
-    if(p){p.name=name;p.daily=Number(val("bk-daily"))||5;p.links=links;p.done=p.done.filter(u=>links.includes(u))}
-    else upsertBulkProfile(name,links,Number(val("bk-daily"))||5);
-    saveLocal();closeModal();after();toast(t("savedOk"))}};
+  $("#bk-ok").onclick=async()=>{const name=val("bk-name").trim();
+    if(!name)return toast(t("enterLinks"));
+    let links=[...new Set(val("bk-links").split(/\s+/).filter(x=>x.startsWith("http")))];
+    const docUrl=val("bk-doc").trim();
+    const docId=parseGoogleDocId(docUrl);
+    if(docUrl&&!links.length){
+      try{const endpoint=docUrl.includes("spreadsheets")?"/api/gsheet?url=":"/api/gdoc?url=";
+        const d=await api(endpoint+encodeURIComponent(docUrl));links=d.links||[]}
+      catch(e){return toast(e.message)}}
+    if(!links.length)return toast(t("enterLinks"));
+    const opts={docId,docName:p?p.docName||"":"",docMime:docUrl.includes("spreadsheets")?"application/vnd.google-apps.spreadsheet":"application/vnd.google-apps.document",
+      docWritable:docId?docIsWritable(docId):false,autoRemoveDoc:chk("bk-autoremove")};
+    if(p){p.name=name;p.daily=Number(val("bk-daily"))||5;p.links=links;
+      p.done=p.done.filter(u=>links.includes(u));
+      p.docId=opts.docId;p.docMime=opts.docMime;p.docWritable=opts.docWritable;
+      p.autoRemoveDoc=opts.autoRemoveDoc}
+    else upsertBulkProfile(name,links,Number(val("bk-daily"))||5,opts);
+    saveLocal();closeModal();after();toast(t("savedOk"));
+    if(docId&&opts.autoRemoveDoc&&!opts.docWritable)toast(t("docRemoveNeedsSelect"),7000)}};
  renderList();updateFolderStatusUI();
  $("#bk-search").oninput=renderList;
  $("#bk-add").onclick=()=>editBulk(null,renderList);
@@ -1580,7 +1631,7 @@ PAGE_RENDER.settings=function(main){
  field(t("autoTime"),'<input type="time" id="s-auto-time" value="'+esc(g.autoRunTime)+'">')+
  '<p class="muted">ℹ '+esc(t("autoNote"))+'</p></div>'+
  '<div class="panel"><h3>⚡ '+esc(t("speed"))+'</h3>'+
- field(t("concurrent"),num("s-concurrent",S.concurrent,1,8),t("concurrentNote"))+
+ field(t("concurrent"),sel("s-concurrent",[["all",t("concurrentAll")],["1","1"],["2","2"],["4","4"],["8","8"],["16","16"],["32","32"],["64","64"],["128","128"],["256","256"],["400","400"],["1000","1000"]],String(S.concurrent)),t("allAtOnce"))+
  field(t("sizeMode"),sel("s-size",[["balanced","Balanced"],["small","Small"],["turbo","Turbo"],["original","Original"]],S.sizeMode),t("sizeNote"))+
  field(t("downloadQuality"),sel("s-quality",[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["144","144p"]],S.quality))+
  checkRow("s-datasaver",t("dataSaver"),S.sizeMode==="small")+'</div>'+
@@ -1601,7 +1652,7 @@ PAGE_RENDER.settings=function(main){
    saveThumbnail:chk("s-thumbnail"),newPerProfile:Number(val("s-new"))||5,
    scrollSpeed:Number(val("s-scroll"))||3,smoothScroll:chk("s-smooth"),
    autoRunWhileOpen:chk("s-auto"),autoRunTime:val("s-auto-time")||"09:00"});
-   S.concurrent=Math.max(1,Math.min(8,Number(val("s-concurrent"))||4));
+   S.concurrent=val("s-concurrent")==="all"?"all":Math.max(1,Number(val("s-concurrent"))||1);S.concurrentChosen=true;
    S.sizeMode=chk("s-datasaver")?"small":val("s-size");S.quality=val("s-quality");
    saveSettings();applyScrollSettings();toast(t("savedOk"))};
 };
@@ -1647,6 +1698,270 @@ PAGE_RENDER.errors=function(main){
       "<br>✔ "+esc(t("permanentStorage"))+": "+(h.permanent_storage?"✔":esc(t("localFallback")))+
       "<br>✔ "+esc(t("license"))+": "+esc(t("approved"))}
    catch(e){out.textContent="✖ "+t("offline")}};
+};
+
+Object.assign(I18N.en,{shareApp:"Share App",shareTitle:"Share CHK",shareSub:"Share CHK with your friends, family and team. Anyone can open the link; a plan is needed to log in — Ask Admin.",shareMsg:"CHK — Fast Multi-Platform Downloader by Online Service Hub. Download videos, photos and posts from social platforms, all at once, without a watermark wherever the platform provides it. Plans: Ask Admin. Owner: Hammad Chaudhry.",shareNative:"Share…",shareWhatsApp:"Share on WhatsApp",shareFacebook:"Share on Facebook",shareX:"Share on X",shareTelegram:"Share on Telegram",copyShareMsg:"Copy Share Message",scanQr:"Scan to open CHK",allAtOnce:"All at once — every selected video starts downloading together",concurrentAll:"All (every selected video at once)",pauseAll:"Pause All",resumeAll:"Resume All",cancelAll:"Cancel All",startedCount:"started"});
+Object.assign(I18N.ur,{shareApp:"ایپ شیئر کریں",shareTitle:"CHK شیئر کریں",shareSub:"CHK اپنے دوستوں، خاندان اور ٹیم کے ساتھ شیئر کریں۔ لنک کوئی بھی کھول سکتا ہے؛ لاگ اِن کے لیے پلان چاہیے — ایڈمن سے پوچھیں۔",shareMsg:"CHK — آن لائن سروس ہب کا تیز ملٹی پلیٹ فارم ڈاؤن لوڈر۔ سوشل پلیٹ فارمز سے ویڈیوز، تصاویر اور پوسٹس سب ایک ساتھ ڈاؤن لوڈ کریں، جہاں پلیٹ فارم دے وہاں بغیر واٹر مارک کے۔ پلان: ایڈمن سے پوچھیں۔ مالک: حماد چوہدری۔",shareNative:"شیئر کریں…",shareWhatsApp:"واٹس ایپ پر شیئر کریں",shareFacebook:"فیس بک پر شیئر کریں",shareX:"X پر شیئر کریں",shareTelegram:"ٹیلی گرام پر شیئر کریں",copyShareMsg:"شیئر پیغام کاپی کریں",scanQr:"CHK کھولنے کے لیے اسکین کریں",allAtOnce:"سب ایک ساتھ — ہر منتخب ویڈیو ایک ساتھ ڈاؤن لوڈ شروع ہوتی ہے",concurrentAll:"سب (ہر منتخب ویڈیو ایک ساتھ)",pauseAll:"سب روکیں",resumeAll:"سب دوبارہ شروع کریں",cancelAll:"سب منسوخ کریں",startedCount:"شروع ہو گئیں"});
+Object.assign(I18N.roman,{shareApp:"App Share karain",shareTitle:"CHK Share karain",shareSub:"CHK apnay doston, khandan aur team ke saath share karain. Link koi bhi khol sakta hai; login ke liye plan chahiye — Admin se poochhain.",shareMsg:"CHK — Online Service Hub ka Fast Multi-Platform Downloader. Social platforms se videos, tasaveer aur posts sab aik saath download karain, jahan platform de wahan baghair watermark ke. Plans: Ask Admin. Owner: Hammad Chaudhry.",shareNative:"Share karain…",shareWhatsApp:"WhatsApp par Share karain",shareFacebook:"Facebook par Share karain",shareX:"X par Share karain",shareTelegram:"Telegram par Share karain",copyShareMsg:"Share Message Copy karain",scanQr:"CHK kholnay ke liye scan karain",allAtOnce:"Sab aik saath — har muntakhib video aik saath download shuru hoti hai",concurrentAll:"Sab (har muntakhib video aik saath)",pauseAll:"Sab Rokain",resumeAll:"Sab Dobara Shuru karain",cancelAll:"Sab Mansookh karain",startedCount:"shuru ho gayin"});
+
+/* ---------------- Share App + local QR (no external service) ---------------- */
+const CHK_SHARE_URL="https://chk-server.onrender.com";
+function qrMatrix(text){
+ /* Compact QR encoder (byte mode, error correction M, auto version 1-10,
+    mask chosen by penalty). Generated locally; nothing is sent anywhere. */
+ const EXP=new Array(512),LOG=new Array(256);let x=1;
+ for(let i=0;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&256)x^=285}
+ for(let i=255;i<512;i++)EXP[i]=EXP[i-255];
+ const mul=(a,b)=>a&&b?EXP[LOG[a]+LOG[b]]:0;
+ const rsGen=n=>{const g=new Array(n).fill(0);g[n-1]=1;let root=1;
+   for(let i=0;i<n;i++){for(let j=0;j<g.length;j++){g[j]=mul(g[j],root);
+     if(j+1<g.length)g[j]^=g[j+1]}root=mul(root,2)}return g};
+ const rsEncode=(data,n)=>{const g=rsGen(n),res=new Array(n).fill(0);
+   for(const b of data){const f=b^res.shift();res.push(0);
+     for(let i=0;i<n;i++)res[i]^=mul(g[i],f)}return res};
+ // capacity table EC-M: [total codewords, ec per block, blocks(group1 count, data cw), (group2...)]
+ const CAP={1:[26,10,[[1,16]]],2:[44,16,[[1,28]]],3:[70,26,[[1,44]]],4:[100,18,[[2,32]]],
+  5:[134,24,[[2,43]]],6:[172,16,[[4,27]]],7:[196,18,[[4,31]]],8:[242,22,[[2,38],[2,39]]],
+  9:[292,22,[[3,36],[2,37]]],10:[346,26,[[4,43],[1,44]]]};
+ const bytes=[...new TextEncoder().encode(text)];
+ let version=0,dataCw=0;
+ for(let v=1;v<=10;v++){const dc=CAP[v][2].reduce((a,g)=>a+g[0]*g[1],0);
+   const need=4+(v<=9?8:16)+bytes.length*8;
+   if(need<=dc*8){version=v;dataCw=dc;break}}
+ if(!version)throw new Error("too long");
+ const bits=[];const push=(val,len)=>{for(let i=len-1;i>=0;i--)bits.push((val>>i)&1)};
+ push(4,4);push(bytes.length,version<=9?8:16);
+ bytes.forEach(b=>push(b,8));
+ push(0,Math.min(4,dataCw*8-bits.length));
+ while(bits.length%8)bits.push(0);
+ const data=[];for(let i=0;i<bits.length;i+=8){let b=0;for(let j=0;j<8;j++)b=(b<<1)|bits[i+j];data.push(b)}
+ for(let pad=0xEC;data.length<dataCw;pad^=0xEC^0x11)data.push(pad);
+ const blocks=[];let off=0;
+ for(const [count,size] of CAP[version][2])for(let i=0;i<count;i++){
+   const blk=data.slice(off,off+size);off+=size;
+   blocks.push({data:blk,ec:rsEncode(blk,CAP[version][1])})}
+ const final=[];
+ const maxData=Math.max(...blocks.map(b=>b.data.length));
+ for(let i=0;i<maxData;i++)for(const b of blocks)if(i<b.data.length)final.push(b.data[i]);
+ for(let i=0;i<CAP[version][1];i++)for(const b of blocks)final.push(b.ec[i]);
+ const size=version*4+17;
+ const mod=Array.from({length:size},()=>new Array(size).fill(null));
+ const set=(r,c,v)=>{if(r>=0&&r<size&&c>=0&&c<size)mod[r][c]=v};
+ const finder=(r,c)=>{for(let dr=-1;dr<=7;dr++)for(let dc=-1;dc<=7;dc++){
+   const rr=r+dr,cc=c+dc;if(rr<0||rr>=size||cc<0||cc>=size)continue;
+   const inF=dr>=0&&dr<=6&&dc>=0&&dc<=6;
+   set(rr,cc,inF&&(dr===0||dr===6||dc===0||dc===6||(dr>=2&&dr<=4&&dc>=2&&dc<=4))?1:0)}};
+ finder(0,0);finder(0,size-7);finder(size-7,0);
+ for(let i=8;i<size-8;i++){set(6,i,i%2?0:1);set(i,6,i%2?0:1)}
+ const ALIGN={1:[],2:[6,18],3:[6,22],4:[6,26],5:[6,30],6:[6,34],7:[6,22,38],
+  8:[6,24,42],9:[6,26,46],10:[6,28,50]}[version];
+ for(const r of ALIGN)for(const c of ALIGN){
+   const first=ALIGN[0],last=ALIGN[ALIGN.length-1];
+   if((r===first&&c===first)||(r===first&&c===last)||(r===last&&c===first))continue;
+   for(let dr=-2;dr<=2;dr++)for(let dc=-2;dc<=2;dc++)
+     set(r+dr,c+dc,Math.max(Math.abs(dr),Math.abs(dc))!==1?1:0)}
+ if(version>=7){let rem=version;
+   for(let i=0;i<12;i++)rem=(rem<<1)^(((rem>>11)&1)?0x1F25:0);
+   const vbits=(version<<12)|(rem&0xFFF);
+   for(let i=0;i<18;i++){const bit=(vbits>>i)&1;
+     set(Math.floor(i/3),size-11+(i%3),bit);
+     set(size-11+(i%3),Math.floor(i/3),bit)}}
+ set(size-8,8,1); // dark module
+ for(let i=0;i<9;i++){if(mod[8][i]===null)set(8,i,0);if(mod[i][8]===null)set(i,8,0)}
+ for(let i=0;i<8;i++){if(mod[8][size-1-i]===null)set(8,size-1-i,0);
+   if(mod[size-1-i][8]===null)set(size-1-i,8,0)}
+ const dataBits=[];final.forEach(b=>push2(b));
+ function push2(b){for(let i=7;i>=0;i--)dataBits.push((b>>i)&1)}
+ const REMAINDER={1:0,2:7,3:7,4:7,5:7,6:7,7:0,8:0,9:0,10:0}[version];
+ for(let i=0;i<REMAINDER;i++)dataBits.push(0);
+ const masks=[(r,c)=>(r+c)%2===0,(r,c)=>r%2===0,(r,c)=>c%3===0,
+  (r,c)=>(r+c)%3===0,(r,c)=>(Math.floor(r/2)+Math.floor(c/3))%2===0,
+  (r,c)=>{const v=r*c;return v%2+v%3===0},
+  (r,c)=>{const v=r*c;return (v%2+v%3)%2===0},
+  (r,c)=>((r+c)%2+(r*c)%3)%2===0];
+ const fmtBits=mask=>{ // EC level M = 00
+   let d=(0<<3)|mask;let rem=d;
+   for(let i=0;i<10;i++)rem=(rem<<1)^(((rem>>9)&1)?0x537:0);
+   return (((d<<10)|(rem&0x3FF))^0x5412)};
+ const applyFormat=(m,mask)=>{const f=fmtBits(mask);
+   const bit=i=>(f>>i)&1;
+   for(let i=0;i<=5;i++)m[i][8]=bit(i);
+   m[7][8]=bit(6);m[8][8]=bit(7);m[8][7]=bit(8);
+   for(let i=9;i<15;i++)m[8][14-i]=bit(i);
+   for(let i=0;i<8;i++)m[8][size-1-i]=bit(i);
+   for(let i=8;i<15;i++)m[size-15+i][8]=bit(i);
+   m[size-8][8]=1};
+ const penalty=m=>{let pen=0;
+   const runScore=line=>{let sc=0,run=1;
+     for(let i=1;i<=line.length;i++){if(line[i]===line[i-1])run++;
+       else{if(run>=5)sc+=3+run-5;run=1}}return sc};
+   for(let r=0;r<size;r++){pen+=runScore(m[r]);
+     pen+=runScore(m.map(row=>row[r]))}
+   for(let r=0;r<size-1;r++)for(let c=0;c<size-1;c++)
+     if(m[r][c]===m[r][c+1]&&m[r][c]===m[r+1][c]&&m[r][c]===m[r+1][c+1])pen+=3;
+   let dark=0;m.forEach(row=>row.forEach(v=>{if(v)dark++}));
+   pen+=Math.floor(Math.abs(dark*100/(size*size)-50)/5)*10;
+   return pen};
+ let best=null,bestPen=Infinity;
+ for(let mask=0;mask<8;mask++){
+   const m=mod.map(row=>row.slice());
+   let idx=0;
+   for(let col=size-1;col>0;col-=2){
+     if(col===6)col=5;
+     for(let vert=0;vert<size;vert++){
+       for(let j=0;j<2;j++){
+         const c=col-j;
+         const upward=((col+1)&2)===0;
+         const r=upward?size-1-vert:vert;
+         if(m[r][c]===null){
+           let v=idx<dataBits.length?dataBits[idx++]:0;
+           if(masks[mask](r,c))v^=1;
+           m[r][c]=v}}}}
+   applyFormat(m,mask);
+   const pen=penalty(m);
+   if(pen<bestPen){bestPen=pen;best=m}}
+ return best;
+}
+function drawQr(canvas,text){
+ const m=qrMatrix(text),n=m.length,quiet=4,scale=Math.max(4,Math.floor(264/(n+quiet*2)));
+ canvas.width=canvas.height=(n+quiet*2)*scale;
+ const ctx=canvas.getContext("2d");
+ ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle="#061a4d";
+ for(let r=0;r<n;r++)for(let c=0;c<n;c++)
+   if(m[r][c])ctx.fillRect((c+quiet)*scale,(r+quiet)*scale,scale,scale);
+}
+PAGE_RENDER.share=function(main){
+ const msg=t("shareMsg")+"\n"+CHK_SHARE_URL;
+ const enc=encodeURIComponent(msg),encUrl=encodeURIComponent(CHK_SHARE_URL);
+ main.innerHTML=pageHead("shareTitle","shareSub")+
+ '<div class="panel" style="text-align:center">'+
+ '<img src="/osh-logo.png" alt="Online Service Hub" style="width:84px;height:84px;border-radius:18px;background:#fff;padding:6px">'+
+ '<h3 style="margin:10px 0 4px">CHK <span style="color:#38bdf8" aria-label="Verified">✔</span></h3>'+
+ '<p class="muted" style="line-height:1.7">'+esc(t("fastDownloader"))+'<br>Online Service Hub • '+esc(t("owner"))+': Hammad Chaudhry<br>'+esc(t("askAdmin"))+'</p>'+
+ '<div style="margin:14px auto;max-width:280px"><canvas id="share-qr" style="width:100%;height:auto;border-radius:14px" role="img" aria-label="'+esc(t("scanQr"))+'"></canvas>'+
+ '<div class="muted" style="margin-top:6px">'+esc(t("scanQr"))+'</div></div>'+
+ '<div class="row" style="justify-content:center"><input type="text" id="share-link" readonly value="'+CHK_SHARE_URL+'" style="flex:1;min-width:200px;text-align:center">'+
+ '<button class="btn-blue" id="share-copy-link">📋 '+esc(t("copyLink"))+'</button></div>'+
+ '<textarea class="links" id="share-msg" readonly style="margin-top:12px;min-height:96px">'+esc(msg)+'</textarea>'+
+ '<div class="row" style="justify-content:center;margin-top:12px;flex-wrap:wrap">'+
+ '<button class="btn-green big-btn" id="share-native">🔗 '+esc(t("shareNative"))+'</button>'+
+ '<button class="btn-green big-btn" id="share-wa">💬 '+esc(t("shareWhatsApp"))+'</button>'+
+ '<button class="btn-blue big-btn" id="share-fb">f '+esc(t("shareFacebook"))+'</button>'+
+ '<button class="btn-ghost big-btn" id="share-x">𝕏 '+esc(t("shareX"))+'</button>'+
+ '<button class="btn-cyan big-btn" id="share-tg">✈ '+esc(t("shareTelegram"))+'</button>'+
+ '<button class="btn-pale big-btn" id="share-copy-msg">📋 '+esc(t("copyShareMsg"))+'</button>'+
+ '</div></div></div>';
+ try{drawQr($("#share-qr"),CHK_SHARE_URL)}catch(e){}
+ const copy=async text=>{try{await navigator.clipboard.writeText(text);toast(t("copied"))}
+   catch(e){const el=$("#share-msg");el.focus();el.select();
+     try{document.execCommand("copy");toast(t("copied"))}catch(x){toast(text)}}};
+ $("#share-copy-link").onclick=()=>copy(CHK_SHARE_URL);
+ $("#share-copy-msg").onclick=()=>copy(msg);
+ $("#share-native").onclick=async()=>{
+   if(navigator.share){try{await navigator.share({title:"CHK",text:t("shareMsg"),url:CHK_SHARE_URL})}catch(e){}}
+   else copy(msg)};
+ $("#share-wa").onclick=()=>window.open("https://wa.me/?text="+enc,"_blank","noopener");
+ $("#share-fb").onclick=()=>window.open("https://www.facebook.com/sharer/sharer.php?u="+encUrl+"&quote="+encodeURIComponent(t("shareMsg")),"_blank","noopener");
+ $("#share-x").onclick=()=>window.open("https://twitter.com/intent/tweet?text="+enc,"_blank","noopener");
+ $("#share-tg").onclick=()=>window.open("https://t.me/share/url?url="+encUrl+"&text="+encodeURIComponent(t("shareMsg")),"_blank","noopener");
+};
+
+Object.assign(I18N.en,{docLinkField:"Google Doc Link (optional)",autoRemoveDoc:"After download, automatically remove downloaded links from this Google Doc",removedFromDoc:"Removed from Google Doc: {n} links",docRemoveFailed:"Downloaded links could not be removed from the Google Doc yet. They are saved for retry — Connect Google and select the Doc, then they will be removed.",docRemoveNeedsSelect:"To remove downloaded links from the Doc automatically, Connect Google and select this Doc with Select Google Doc. Until then links stay in the Doc.",createProfileDownload:"Create Profile + Download Daily",folderNameAsk:"Folder / profile name?",docProfileNote:"Daily videos download into this profile folder. After each video is saved, its link is automatically removed from the Google Doc."});
+Object.assign(I18N.ur,{docLinkField:"گوگل ڈاک لنک (اختیاری)",autoRemoveDoc:"ڈاؤن لوڈ کے بعد، ڈاؤن لوڈ شدہ لنکس اس گوگل ڈاک سے خودکار حذف کریں",removedFromDoc:"گوگل ڈاک سے حذف ہو گئے: {n} لنکس",docRemoveFailed:"ڈاؤن لوڈ شدہ لنکس ابھی گوگل ڈاک سے حذف نہیں ہو سکے۔ یہ دوبارہ کوشش کے لیے محفوظ ہیں — گوگل کنیکٹ کر کے ڈاک منتخب کریں، پھر حذف ہو جائیں گے۔",docRemoveNeedsSelect:"ڈاؤن لوڈ شدہ لنکس ڈاک سے خودکار حذف کرنے کے لیے گوگل کنیکٹ کریں اور یہ ڈاک منتخب کریں۔ تب تک لنکس ڈاک میں رہیں گے۔",createProfileDownload:"پروفائل بنائیں + روزانہ ڈاؤن لوڈ کریں",folderNameAsk:"فولڈر / پروفائل نام؟",docProfileNote:"روزانہ ویڈیوز اس پروفائل فولڈر میں ڈاؤن لوڈ ہوں گی۔ ہر ویڈیو محفوظ ہوتے ہی اس کا لنک گوگل ڈاک سے خودکار حذف ہو جائے گا۔"});
+Object.assign(I18N.roman,{docLinkField:"Google Doc Link (ikhtiyari)",autoRemoveDoc:"Download ke baad, download shuda links is Google Doc se khudkar hazf karain",removedFromDoc:"Google Doc se hazf ho gaye: {n} links",docRemoveFailed:"Download shuda links abhi Google Doc se hazf nahi ho sakay. Ye dobara koshish ke liye mehfooz hain — Google connect karke Doc muntakhib karain, phir hazf ho jain gay.",docRemoveNeedsSelect:"Download shuda links Doc se khudkar hazf karnay ke liye Google connect karain aur ye Doc muntakhib karain. Tab tak links Doc mein rahain gay.",createProfileDownload:"Profile Banain + Rozana Download karain",folderNameAsk:"Folder / profile naam?",docProfileNote:"Rozana videos is profile folder mein download hon gi. Har video mehfooz hotay hi us ka link Google Doc se khudkar hazf ho jaye ga."});
+
+Object.assign(I18N.en,{chatAi:"Chat with AI",chatAiSub:"Ask anything about using CHK. I guide you step by step to the right page.",chatPlaceholder:"Ask about CHK… e.g. folder is not being created",chatSend:"Send",chatHello:"Hello! I am the CHK AI Assistant. Ask me anything about using CHK — downloading, profiles, Google Docs, folders, plans, or any error you see. Tap a quick question below or type your problem.",chatTeamManager:"Still not solved? Contact our Team Manager on WhatsApp — the Team Manager will solve it for you.",chatTeamBtn:"Chat with Team Manager — 03704984676",chatAdminLine:"Admin: Muhammad Hammad Chaudhry • Online Service Hub",chatAttach:"Attach screenshot",chatShotNote:"Screenshot attached. I cannot read text inside a screenshot, so please also type the exact error words you see — then I will give the exact fix.",chatOffTopic:"I only help with using the CHK app, so I cannot answer that. Ask me about downloading, profiles, Google Docs, folders, plans, quality, or any CHK error — and if your problem is still not solved, contact our Team Manager on WhatsApp below.",chatMadeGuard:"I only guide you in using CHK — here this work is done like this. I cannot share how the app is made or its internal details. Ask me how to download, set up a profile, connect Google Docs, or fix any error, and I will guide you step by step.",chatGoPage:"Open this page",chatTyping:"CHK AI is typing…",accessibleDocs:"Your Accessible Docs & Sheets",accessibleDocsNote:"Docs and Sheets you selected or that CHK can access appear here, newest first. To add more, tap Select Google Doc and select them.",searchDocs:"Search Docs…",loadMoreDocs:"Load More",refreshDocsList:"Refresh List",noAccessibleDocs:"No accessible Doc yet. Connect Google, then tap Select Google Doc to select your Docs."});
+Object.assign(I18N.ur,{chatAi:"AI سے چیٹ کریں",chatAiSub:"CHK استعمال کرنے کے بارے میں کچھ بھی پوچھیں۔ میں آپ کو مرحلہ وار صحیح پیج تک لے جاؤں گا۔",chatPlaceholder:"CHK کے بارے میں پوچھیں… مثلاً فولڈر نہیں بن رہا",chatSend:"بھیجیں",chatHello:"السلام علیکم! میں CHK AI اسسٹنٹ ہوں۔ CHK استعمال کرنے کے بارے میں کچھ بھی پوچھیں — ڈاؤن لوڈ، پروفائلز، گوگل ڈاکس، فولڈر، پلان، یا کوئی بھی error۔ نیچے فوری سوال دبائیں یا اپنا مسئلہ لکھیں۔",chatTeamManager:"ابھی بھی حل نہیں ہوا؟ واٹس ایپ پر ہمارے ٹیم مینیجر سے رابطہ کریں — ٹیم مینیجر آپ کا مسئلہ حل کر دے گا۔",chatTeamBtn:"ٹیم مینیجر سے چیٹ کریں — 03704984676",chatAdminLine:"ایڈمن: محمد حماد چوہدری • آن لائن سروس ہب",chatAttach:"اسکرین شاٹ لگائیں",chatShotNote:"اسکرین شاٹ لگ گیا۔ میں اسکرین شاٹ کے اندر لکھا متن نہیں پڑھ سکتا، اس لیے error کے اصل الفاظ بھی لکھ دیں — پھر میں بالکل صحیح حل دوں گا۔",chatOffTopic:"میں صرف CHK ایپ استعمال کرنے میں مدد کرتا ہوں، اس لیے اس کا جواب نہیں دے سکتا۔ ڈاؤن لوڈ، پروفائلز، گوگل ڈاکس، فولڈر، پلان، کوالٹی یا کسی CHK error کے بارے میں پوچھیں — اور اگر مسئلہ پھر بھی حل نہ ہو تو نیچے واٹس ایپ پر ٹیم مینیجر سے رابطہ کریں۔",chatMadeGuard:"میں صرف CHK استعمال کرنے کی رہنمائی کرتا ہوں — یہاں یہ کام اس طرح ہوتا ہے۔ ایپ کیسے بنی ہے یا اس کی اندرونی تفصیل میں نہیں بتا سکتا۔ ڈاؤن لوڈ، پروفائل، گوگل ڈاکس یا کسی error کا حل پوچھیں، میں مرحلہ وار بتاؤں گا۔",chatGoPage:"یہ پیج کھولیں",chatTyping:"CHK AI لکھ رہا ہے…",accessibleDocs:"آپ کے قابلِ رسائی ڈاکس اور شیٹس",accessibleDocsNote:"جو ڈاکس اور شیٹس آپ نے منتخب کیں یا جن تک CHK کی رسائی ہے وہ یہاں نئی سے پرانی ترتیب میں نظر آتی ہیں۔ مزید شامل کرنے کے لیے گوگل ڈاک منتخب کریں دبا کر منتخب کریں۔",searchDocs:"ڈاکس تلاش کریں…",loadMoreDocs:"مزید لوڈ کریں",refreshDocsList:"فہرست تازہ کریں",noAccessibleDocs:"ابھی کوئی قابلِ رسائی ڈاک نہیں۔ گوگل کنیکٹ کریں، پھر گوگل ڈاک منتخب کریں دبا کر اپنے ڈاکس منتخب کریں۔"});
+Object.assign(I18N.roman,{chatAi:"AI se Chat karain",chatAiSub:"CHK istemal karnay ke baray mein kuch bhi poochhain. Mein aap ko step by step sahi page tak le jaon ga.",chatPlaceholder:"CHK ke baray mein poochhain… masalan folder nahi ban raha",chatSend:"Bhejain",chatHello:"Assalam-o-Alaikum! Mein CHK AI Assistant hoon. CHK istemal karnay ke baray mein kuch bhi poochhain — download, profiles, Google Docs, folder, plan, ya koi bhi error. Neeche quick question dabain ya apna masla likhain.",chatTeamManager:"Abhi bhi hal nahi hua? WhatsApp par hamaray Team Manager se rabta karain — Team Manager aap ka masla hal kar de ga.",chatTeamBtn:"Team Manager se Chat karain — 03704984676",chatAdminLine:"Admin: Muhammad Hammad Chaudhry • Online Service Hub",chatAttach:"Screenshot lagain",chatShotNote:"Screenshot lag gaya. Mein screenshot ke andar likha text nahi parh sakta, is liye error ke asal alfaaz bhi likh dain — phir mein bilkul sahi hal doon ga.",chatOffTopic:"Mein sirf CHK app istemal karnay mein madad karta hoon, is liye is ka jawab nahi de sakta. Download, profiles, Google Docs, folder, plan, quality ya kisi CHK error ke baray mein poochhain — aur agar masla phir bhi hal na ho to neeche WhatsApp par Team Manager se rabta karain.",chatMadeGuard:"Mein sirf CHK istemal karnay ki rehnumai karta hoon — yahan ye kaam is tarah hota hai. App kaisay bani hai ya is ki androoni tafseel mein nahi bata sakta. Download, profile, Google Docs ya kisi error ka hal poochhain, mein step by step bataon ga.",chatGoPage:"Ye page kholain",chatTyping:"CHK AI likh raha hai…",accessibleDocs:"Aap ke Accessible Docs & Sheets",accessibleDocsNote:"Jo Docs aur Sheets aap ne muntakhib keen ya jin tak CHK ki rasai hai woh yahan nayi se purani tarteeb mein nazar aati hain. Mazeed shamil karnay ke liye Google Doc Muntakhib karain daba kar muntakhib karain.",searchDocs:"Docs talaash karain…",loadMoreDocs:"Mazeed Load karain",refreshDocsList:"Fehrist Taza karain",noAccessibleDocs:"Abhi koi accessible Doc nahi. Google connect karain, phir Google Doc Muntakhib karain daba kar apnay Docs muntakhib karain."});
+
+/* ---------------- Chat with AI (built-in CHK help assistant) ----------------
+   Answers ONLY about using CHK. No external AI service or key; the
+   knowledge base below works inside the app. It never explains how
+   the app is made or internal details. */
+const AI_KB=[{"id": "tour", "page": "run", "kw": "tour all pages app kya hai what is chk features tamam page sare page poori app", "en": "CHK tour: Run = download one or unlimited links, all at once. My Plan = your remaining time and amount paid. Profiles = per-profile settings. Direct URLs = saved profile links. Output Format, Captions, Video Effects, Brand Overlay, Clips, Original Download = how videos are made. Bulk Profiles = daily downloading into profile folders. Settings = language and speed. Usage = your download record. Errors = failed items. Mobile Dashboard = install on phone. Share App = share CHK. Chat with AI = me. About = owner and contact. Google Docs = load links from your Doc. Plans/Admin Board are Admin only.", "ur": "CHK کا دورہ: Run = ایک یا لامحدود لنکس سب ایک ساتھ ڈاؤن لوڈ۔ My Plan = آپ کا باقی وقت اور ادا شدہ رقم۔ Profiles = ہر پروفائل کی الگ سیٹنگ۔ Direct URLs = محفوظ پروفائل لنکس۔ Output Format، Captions، Video Effects، Brand Overlay، Clips، Original Download = ویڈیو کیسے بنے گی۔ Bulk Profiles = پروفائل فولڈر میں روزانہ ڈاؤن لوڈ۔ Settings = زبان اور رفتار۔ Usage = ڈاؤن لوڈ ریکارڈ۔ Errors = ناکام آئٹمز۔ Mobile Dashboard = فون پر انسٹال۔ Share App = CHK شیئر کریں۔ Chat with AI = میں۔ About = مالک اور رابطہ۔ Google Docs = ڈاک سے لنکس لوڈ کریں۔ Plans/Admin Board صرف ایڈمن کے لیے ہیں۔", "roman": "CHK tour: Run = aik ya lamahdood links sab aik saath download. My Plan = aap ka baqi waqt aur ada shuda raqam. Profiles = har profile ki alag setting. Direct URLs = mehfooz profile links. Output Format, Captions, Video Effects, Brand Overlay, Clips, Original Download = video kaisay banay gi. Bulk Profiles = profile folder mein rozana download. Settings = zubaan aur raftaar. Usage = download record. Errors = nakaam items. Mobile Dashboard = phone par install. Share App = CHK share karain. Chat with AI = mein. About = owner aur rabta. Google Docs = Doc se links load karain. Plans/Admin Board sirf Admin ke liye hain."}, {"id": "download", "page": "run", "kw": "download kaise how to download video download karna single link aik video", "en": "Go to Run page. 1) Paste the video/photo/post link in the top box. 2) Tap Preview to see title, description and quality. 3) Choose Type and Quality. 4) Tap Download and choose resolution. Downloading starts at once with MB size, downloaded MB, speed and time left. It saves to your device automatically.", "ur": "Run پیج پر جائیں۔ 1) اوپر والے خانے میں ویڈیو/تصویر/پوسٹ کا لنک پیسٹ کریں۔ 2) Preview دبائیں، عنوان، تفصیل اور کوالٹی نظر آئے گی۔ 3) قسم اور کوالٹی منتخب کریں۔ 4) Download دبا کر ریزولوشن منتخب کریں۔ ڈاؤن لوڈ فوراً شروع ہوگا، MB سائز، ڈاؤن لوڈ شدہ MB، رفتار اور باقی وقت نظر آئے گا۔ فائل خود آپ کی ڈیوائس میں محفوظ ہو جائے گی۔", "roman": "Run page par jain. 1) Upar walay khanay mein video/tasveer/post ka link paste karain. 2) Preview dabain, title, tafseel aur quality nazar aye gi. 3) Type aur Quality muntakhib karain. 4) Download daba kar resolution muntakhib karain. Download foran shuru hoga, MB size, downloaded MB, raftaar aur baqi waqt nazar aye ga. File khud aap ki device mein mehfooz ho jaye gi."}, {"id": "batch", "page": "run", "kw": "batch bohat saari 400 sab ek saath all at once unlimited links zyada videos", "en": "On Run page, paste unlimited links in the Batch Download box (one per line), then tap Download All. Every selected video starts downloading together — no 2-at-a-time waiting. If 3 or more links, CHK asks profile name and daily count; Cancel means normal batch. Speed is shared by your internet, so all progress together.", "ur": "Run پیج پر Batch Download خانے میں لامحدود لنکس پیسٹ کریں (ہر لائن میں ایک)، پھر Download All دبائیں۔ ہر منتخب ویڈیو ایک ساتھ ڈاؤن لوڈ شروع ہوگی — دو دو کی باری نہیں۔ 3 یا زیادہ لنکس ہوں تو CHK پروفائل نام اور روزانہ تعداد پوچھے گا؛ Cancel کا مطلب عام بیچ ہے۔ رفتار آپ کے انٹرنیٹ میں تقسیم ہوتی ہے، اس لیے سب ساتھ آگے بڑھتی ہیں۔", "roman": "Run page par Batch Download khanay mein lamahdood links paste karain (har line mein aik), phir Download All dabain. Har muntakhib video aik saath download shuru hogi — 2-2 ki baari nahi. 3 ya zyada links hon to CHK profile naam aur rozana tadaad poochay ga; Cancel ka matlab aam batch hai. Raftaar aap ke internet mein taqseem hoti hai, is liye sab saath aagay barhti hain."}, {"id": "bulk", "page": "bulk", "kw": "bulk profile daily rozana profile banana folder name daily count", "en": "Go to Bulk Profiles. Tap Add Profile, write profile/folder name, daily video count, and links (or a Google Doc link), then Save. Tap Download Today's Videos: today's count downloads into that profile folder. Turn on auto daily and CHK downloads daily while it stays open. Example: daily 3 = 3 videos every day.", "ur": "Bulk Profiles پر جائیں۔ Add Profile دبائیں، پروفائل/فولڈر نام، روزانہ ویڈیو تعداد اور لنکس (یا گوگل ڈاک لنک) لکھ کر Save کریں۔ Download Today's Videos دبائیں: آج کی تعداد اس پروفائل فولڈر میں ڈاؤن لوڈ ہوگی۔ Auto daily آن رکھیں تو CHK کھلا رہتے ہوئے روزانہ ڈاؤن لوڈ کرے گا۔ مثال: روزانہ 3 = ہر روز 3 ویڈیوز۔", "roman": "Bulk Profiles par jain. Add Profile dabain, profile/folder naam, rozana video tadaad aur links (ya Google Doc link) likh kar Save karain. Download Today's Videos dabain: aaj ki tadaad is profile folder mein download hogi. Auto daily ON rakhain to CHK khula rehtay huay rozana download karay ga. Masalan daily 3 = har roz 3 videos."}, {"id": "folder", "page": "bulk", "kw": "folder nahi ban raha folder not created folder masla choose folder allow", "en": "Folder fix: On PC Chrome/Edge, start the profile download. When CHK asks, tap Choose Folder, select any folder, then tap Allow in Chrome's permission box. CHK then creates a folder with your profile name inside it and every video saves there — each video shows 'Saved: ProfileName/01 - title'. If you chose Downloads instead, files go to Downloads with the profile name first and no folder is made. Phones cannot create folders, so files save to Downloads with profile name first. Also allow multiple downloads if Chrome asks, otherwise only the first file saves.", "ur": "فولڈر کا حل: PC Chrome/Edge پر پروفائل ڈاؤن لوڈ شروع کریں۔ CHK پوچھے تو Choose Folder دبائیں، کوئی فولڈر منتخب کریں، پھر Chrome کی اجازت میں Allow دبائیں۔ پھر CHK اس کے اندر آپ کے پروفائل نام کا فولڈر بنائے گا اور ہر ویڈیو وہیں محفوظ ہوگی — ہر ویڈیو پر 'Saved: ProfileName/01 - title' نظر آئے گا۔ اگر Downloads منتخب کیا تو فائلیں پروفائل نام کے ساتھ Downloads میں جائیں گی، فولڈر نہیں بنے گا۔ فون فولڈر نہیں بنا سکتا، اس لیے فائلیں پروفائل نام کے ساتھ Downloads میں محفوظ ہوتی ہیں۔ Chrome متعدد ڈاؤن لوڈ پوچھے تو Allow دبائیں، ورنہ صرف پہلی فائل محفوظ ہوگی۔", "roman": "Folder ka hal: PC Chrome/Edge par profile download shuru karain. CHK poochay to Choose Folder dabain, koi folder muntakhib karain, phir Chrome ki ijazat mein Allow dabain. Phir CHK us ke andar aap ke profile naam ka folder banaye ga aur har video wahin mehfooz hogi — har video par 'Saved: ProfileName/01 - title' nazar aye ga. Agar Downloads muntakhib kiya to files profile naam ke saath Downloads mein jain gi, folder nahi banay ga. Phone folder nahi bana sakta, is liye files profile naam ke saath Downloads mein mehfooz hoti hain. Chrome multiple downloads poochay to Allow dabain, warna sirf pehli file mehfooz hogi."}, {"id": "docs", "page": "docs", "kw": "google docs connect nahi doc load links picker select doc", "en": "Go to Google Docs page. 1) Tap Connect Google and sign in with your Google account. 2) Tap Select Google Doc and select your Doc yourself — CHK only sees the Doc you select. 3) Its links load; then Download All, Send to Batch, or Create Profile + Download Daily. For a public Doc link, paste it and tap Load Public Link. Private Doc needs Connect + Select. If Google shows a warning, do not continue from an old link — reopen CHK and use Connect Google on the Google Docs page.", "ur": "Google Docs پیج پر جائیں۔ 1) Connect Google دبا کر اپنے گوگل اکاؤنٹ سے سائن اِن کریں۔ 2) Select Google Doc دبا کر اپنا ڈاک خود منتخب کریں — CHK صرف وہی ڈاک دیکھتا ہے جو آپ منتخب کریں۔ 3) اس کے لنکس لوڈ ہو جائیں گے؛ پھر Download All، Send to Batch، یا Create Profile + Download Daily کریں۔ عوامی ڈاک لنک ہو تو پیسٹ کر کے Load Public Link دبائیں۔ پرائیویٹ ڈاک کے لیے Connect + Select لازم ہے۔ گوگل وارننگ دے تو پرانے لنک سے آگے نہ بڑھیں — CHK دوبارہ کھول کر Google Docs پیج سے Connect Google کریں۔", "roman": "Google Docs page par jain. 1) Connect Google daba kar apnay Google account se sign in karain. 2) Select Google Doc daba kar apna Doc khud muntakhib karain — CHK sirf wahi Doc dekhta hai jo aap muntakhib karain. 3) Us ke links load ho jain gay; phir Download All, Send to Batch, ya Create Profile + Download Daily karain. Public Doc link ho to paste kar ke Load Public Link dabain. Private Doc ke liye Connect + Select lazmi hai. Google warning de to puranay link se aagay na barhain — CHK dobara khol kar Google Docs page se Connect Google karain."}, {"id": "docremove", "page": "docs", "kw": "doc se link remove delete auto remove downloaded links doc mein reh gaye", "en": "After a video is successfully saved, its link is automatically removed from the Google Doc — you will see 'Removed from Google Doc: N links'. This works when you Connected Google and selected that Doc with Select Google Doc. If you only pasted a public link, CHK cannot edit the Doc: Connect Google, select the same Doc, and pending removals will be done. Downloaded links are never claimed removed until Google confirms.", "ur": "ویڈیو کامیابی سے محفوظ ہوتے ہی اس کا لنک گوگل ڈاک سے خودکار حذف ہو جاتا ہے — آپ کو 'Removed from Google Doc: N links' نظر آئے گا۔ یہ تب کام کرتا ہے جب آپ نے Google Connect کر کے وہ ڈاک Select Google Doc سے منتخب کیا ہو۔ صرف عوامی لنک پیسٹ کیا ہو تو CHK ڈاک تبدیل نہیں کر سکتا: Google Connect کریں، وہی ڈاک منتخب کریں، باقی حذف مکمل ہو جائیں گے۔ گوگل کی تصدیق سے پہلے حذف کا دعویٰ نہیں کیا جاتا۔", "roman": "Video kamyabi se mehfooz hotay hi us ka link Google Doc se khudkar hazf ho jata hai — aap ko 'Removed from Google Doc: N links' nazar aye ga. Ye tab kaam karta hai jab aap ne Google Connect kar ke woh Doc Select Google Doc se muntakhib kiya ho. Sirf public link paste kiya ho to CHK Doc tabdeel nahi kar sakta: Google Connect karain, wahi Doc muntakhib karain, baqi hazf mukammal ho jain gay. Google ki tasdeeq se pehle hazf ka dawa nahi kiya jata."}, {"id": "login", "page": "run", "kw": "login nahi gmail plan password unlock khul nahi raha access", "en": "CHK opens only for a Gmail the Admin has added. First time on a device: tap Login with Gmail, choose your added Gmail, then enter the common password. After that, refresh/reopen asks only the password. After Logout, Gmail + password both again. If your Gmail is not added or plan expired, contact on WhatsApp to buy/renew a plan — plans: Ask Admin.", "ur": "CHK صرف اس Gmail کے لیے کھلتا ہے جو ایڈمن نے شامل کی ہو۔ ڈیوائس پر پہلی بار: Login with Gmail دبائیں، اپنی شامل کردہ Gmail منتخب کریں، پھر عام پاس ورڈ لکھیں۔ اس کے بعد refresh/reopen پر صرف پاس ورڈ پوچھا جائے گا۔ Logout کے بعد Gmail + پاس ورڈ دونوں دوبارہ۔ آپ کی Gmail شامل نہ ہو یا پلان ختم ہو تو پلان خریدنے/تجدید کے لیے واٹس ایپ پر رابطہ کریں — پلان: ایڈمن سے پوچھیں۔", "roman": "CHK sirf us Gmail ke liye khulta hai jo Admin ne shamil ki ho. Device par pehli baar: Login with Gmail dabain, apni shamil karda Gmail muntakhib karain, phir common password likhain. Is ke baad refresh/reopen par sirf password poochha jaye ga. Logout ke baad Gmail + password dono dobara. Aap ki Gmail shamil na ho ya plan khatam ho to plan khareednay/renew ke liye WhatsApp par rabta karain — plans: Ask Admin."}, {"id": "myplan", "page": "myplan", "kw": "my plan kitna time bacha remaining expiry amount paid paisay", "en": "Open My Plan page from the sidebar. It shows your plan, Months/Days/Hours/Minutes remaining, start date, expiry date and time, Amount Paid, and your plan limits. Lifetime shows 'Lifetime — No Expiry'. Tap Refresh to update. If Amount Paid says Ask Admin, no amount was recorded for your plan.", "ur": "سائیڈ بار سے My Plan پیج کھولیں۔ وہاں آپ کا پلان، باقی مہینے/دن/گھنٹے/منٹ، شروع تاریخ، ختم تاریخ و وقت، ادا شدہ رقم اور پلان حدود نظر آتی ہیں۔ Lifetime پر 'Lifetime — No Expiry' نظر آتا ہے۔ تازہ کرنے کے لیے Refresh دبائیں۔ Amount Paid پر Ask Admin ہو تو آپ کے پلان کی رقم درج نہیں ہے۔", "roman": "Sidebar se My Plan page kholain. Wahan aap ka plan, baqi Months/Days/Hours/Minutes, start date, expiry date/time, Amount Paid aur plan limits nazar aati hain. Lifetime par 'Lifetime — No Expiry' nazar aata hai. Taza karnay ke liye Refresh dabain. Amount Paid par Ask Admin ho to aap ke plan ki raqam darj nahi hai."}, {"id": "quality", "page": "output", "kw": "quality resolution 4k 8k 1080 best quality kam", "en": "Choose quality on Run page before Download, or set default in Output Format / Settings. Options: Original/Best, 32K, 16K, 8K, 4K, 1080p, 720p, 480p, 360p, 144p. CHK downloads the best the platform actually provides and shows Actual quality on the download — if the source is 720p, 4K cannot be created from it. Higher quality = bigger file and more time.", "ur": "Download سے پہلے Run پیج پر کوالٹی منتخب کریں، یا Output Format / Settings میں ڈیفالٹ رکھیں۔ اختیارات: Original/Best، 32K، 16K، 8K، 4K، 1080p، 720p، 480p، 360p، 144p۔ CHK وہی بہترین کوالٹی ڈاؤن لوڈ کرتا ہے جو پلیٹ فارم اصل میں دے اور ڈاؤن لوڈ پر Actual quality دکھاتا ہے — ماخذ 720p ہو تو اس سے 4K نہیں بن سکتی۔ زیادہ کوالٹی = بڑی فائل اور زیادہ وقت۔", "roman": "Download se pehle Run page par quality muntakhib karain, ya Output Format / Settings mein default rakhain. Options: Original/Best, 32K, 16K, 8K, 4K, 1080p, 720p, 480p, 360p, 144p. CHK wahi behtareen quality download karta hai jo platform asal mein de aur download par Actual quality dikhata hai — source 720p ho to us se 4K nahi ban sakti. Zyada quality = bari file aur zyada waqt."}, {"id": "pause", "page": "run", "kw": "pause resume cancel rokna dobara shuru", "en": "Every download panel has Pause, Resume and Cancel. Pause holds that download; Resume continues it. Cancel stops it. For all downloads together use Pause All / Resume All / Cancel All at the top of the download list. Stop button on Run page pauses everything; Resume button continues.", "ur": "ہر ڈاؤن لوڈ پینل پر Pause، Resume اور Cancel ہے۔ Pause اس ڈاؤن لوڈ کو روکتا ہے؛ Resume وہیں سے جاری کرتا ہے۔ Cancel ختم کر دیتا ہے۔ سب ڈاؤن لوڈز کے لیے فہرست کے اوپر Pause All / Resume All / Cancel All استعمال کریں۔ Run پیج کا Stop بٹن سب روکتا ہے؛ Resume جاری کرتا ہے۔", "roman": "Har download panel par Pause, Resume aur Cancel hai. Pause us download ko rokta hai; Resume wahin se jaari karta hai. Cancel khatam kar deta hai. Sab downloads ke liye fehrist ke upar Pause All / Resume All / Cancel All istemal karain. Run page ka Stop button sab rokta hai; Resume jaari karta hai."}, {"id": "fail", "page": "errors", "kw": "download fail error nahi ho raha failed platform blocking try again", "en": "Download failed fix: 1) Check the link opens in its app/browser and is public, not private or deleted. 2) Try Original/Best quality, then a lower quality. 3) Wait a moment and tap Resume/Retry on that item — platforms sometimes block for a short time. 4) Check your internet. 5) See Errors page for the exact failed items. If it still fails, copy the exact error words and ask me, or contact the Team Manager on WhatsApp below.", "ur": "ڈاؤن لوڈ ناکام کا حل: 1) چیک کریں لنک اپنی ایپ/براؤزر میں کھلتا ہے اور عوامی ہے، پرائیویٹ یا حذف شدہ نہیں۔ 2) Original/Best کوالٹی آزمائیں، پھر کم کوالٹی۔ 3) تھوڑا انتظار کر کے اس آئٹم پر Resume/Retry دبائیں — پلیٹ فارم کبھی کچھ دیر روک دیتے ہیں۔ 4) انٹرنیٹ چیک کریں۔ 5) Errors پیج پر اصل ناکام آئٹمز دیکھیں۔ پھر بھی نہ ہو تو error کے اصل الفاظ لکھ کر مجھ سے پوچھیں، یا نیچے واٹس ایپ پر ٹیم مینیجر سے رابطہ کریں۔", "roman": "Download fail ka hal: 1) Check karain link apni app/browser mein khulta hai aur public hai, private ya deleted nahi. 2) Original/Best quality azmain, phir kam quality. 3) Thora intezar kar ke us item par Resume/Retry dabain — platform kabhi kuch dair rok dete hain. 4) Internet check karain. 5) Errors page par asal failed items dekhain. Phir bhi na ho to error ke asal alfaaz likh kar mujh se poochhain, ya neeche WhatsApp par Team Manager se rabta karain."}, {"id": "slow", "page": "settings", "kw": "slow speed tez fast internet speed kam", "en": "Speed depends on your internet and the platform — CHK streams at full available speed. For faster results: use Original/Best or a lower quality for smaller files, keep CHK open, use strong Wi-Fi, and in Settings keep Concurrent Downloads on All. On slow internet turn on Data Saver in Settings (up to 480p, less data).", "ur": "رفتار آپ کے انٹرنیٹ اور پلیٹ فارم پر منحصر ہے — CHK دستیاب پوری رفتار سے اسٹریم کرتا ہے۔ تیز نتیجے کے لیے: چھوٹی فائل کے لیے کم کوالٹی رکھیں، CHK کھلا رکھیں، مضبوط Wi-Fi استعمال کریں، اور Settings میں Concurrent Downloads کو All پر رکھیں۔ سست انٹرنیٹ پر Settings میں Data Saver آن کریں (480p تک، کم ڈیٹا)۔", "roman": "Raftaar aap ke internet aur platform par munhasir hai — CHK dastiyab poori raftaar se stream karta hai. Tez nateejay ke liye: chhoti file ke liye kam quality rakhain, CHK khula rakhain, mazboot Wi-Fi istemal karain, aur Settings mein Concurrent Downloads ko All par rakhain. Sust internet par Settings mein Data Saver ON karain (480p tak, kam data)."}, {"id": "watermark", "page": "run", "kw": "watermark logo nishan baghair", "en": "CHK downloads without a watermark wherever the platform provides a no-watermark file. If a platform only gives a watermarked file for that post, that is what exists — try Original/Best quality. Your own brand logo can be added from Brand Overlay page if you want.", "ur": "جہاں پلیٹ فارم بغیر واٹر مارک فائل دے، CHK بغیر واٹر مارک ڈاؤن لوڈ کرتا ہے۔ کسی پوسٹ کے لیے پلیٹ فارم صرف واٹر مارک والی فائل دے تو وہی موجود ہے — Original/Best کوالٹی آزمائیں۔ اپنا برانڈ لوگو چاہیے تو Brand Overlay پیج سے لگایا جا سکتا ہے۔", "roman": "Jahan platform baghair watermark file de, CHK baghair watermark download karta hai. Kisi post ke liye platform sirf watermark wali file de to wahi mojood hai — Original/Best quality azmain. Apna brand logo chahiye to Brand Overlay page se lagaya ja sakta hai."}, {"id": "extension", "page": "share", "kw": "extension chrome side panel right click", "en": "CHK Chrome Extension: extract the ZIP, open chrome://extensions, turn Developer mode ON, tap Load unpacked and select the extracted folder, then pin CHK. Click the CHK toolbar icon: the full CHK app opens in Chrome's side panel. Right-click any link/video/image and choose Download with CHK — the link comes into the app and preview starts. Shortcut: Alt+Shift+C.", "ur": "CHK Chrome Extension: ZIP extract کریں، chrome://extensions کھولیں، Developer mode آن کریں، Load unpacked دبا کر extract کیا فولڈر منتخب کریں، پھر CHK pin کریں۔ CHK ٹول بار آئیکن دبائیں: پوری CHK ایپ Chrome کے side panel میں کھل جائے گی۔ کسی لنک/ویڈیو/تصویر پر right-click کر کے Download with CHK منتخب کریں — لنک ایپ میں آ جائے گا اور preview شروع ہو جائے گا۔ شارٹ کٹ: Alt+Shift+C۔", "roman": "CHK Chrome Extension: ZIP extract karain, chrome://extensions kholain, Developer mode ON karain, Load unpacked daba kar extract kiya folder muntakhib karain, phir CHK pin karain. CHK toolbar icon dabain: poori CHK app Chrome ke side panel mein khul jaye gi. Kisi link/video/image par right-click kar ke Download with CHK muntakhib karain — link app mein aa jaye ga aur preview shuru ho jaye ga. Shortcut: Alt+Shift+C."}, {"id": "install", "page": "mobile", "kw": "install app phone home screen mobile", "en": "Open Mobile Dashboard page. Android/Chrome: menu ⋮ → Install App / Add to Home Screen. iPhone/Safari: Share → Add to Home Screen. PC/Chrome: install icon in address bar → Install. Then CHK opens in one tap like an app.", "ur": "Mobile Dashboard پیج کھولیں۔ Android/Chrome: مینو ⋮ → Install App / Add to Home Screen۔ iPhone/Safari: Share → Add to Home Screen۔ PC/Chrome: ایڈریس بار میں انسٹال آئیکن → Install۔ پھر CHK ایک ٹیپ میں ایپ کی طرح کھلے گا۔", "roman": "Mobile Dashboard page kholain. Android/Chrome: menu ⋮ → Install App / Add to Home Screen. iPhone/Safari: Share → Add to Home Screen. PC/Chrome: address bar mein install icon → Install. Phir CHK aik tap mein app ki tarah khulay ga."}, {"id": "share", "page": "share", "kw": "share app doston ko bhejna link share", "en": "Open Share App page. Share CHK on WhatsApp, Facebook, X or Telegram, copy the link or share message, or let anyone scan the QR code. The link opens for everyone; logging in needs a plan — Ask Admin.", "ur": "Share App پیج کھولیں۔ CHK واٹس ایپ، فیس بک، X یا ٹیلی گرام پر شیئر کریں، لنک یا شیئر پیغام کاپی کریں، یا کوئی بھی QR code اسکین کر لے۔ لنک سب کے لیے کھلتا ہے؛ لاگ اِن کے لیے پلان چاہیے — ایڈمن سے پوچھیں۔", "roman": "Share App page kholain. CHK WhatsApp, Facebook, X ya Telegram par share karain, link ya share message copy karain, ya koi bhi QR code scan kar le. Link sab ke liye khulta hai; login ke liye plan chahiye — Ask Admin."}, {"id": "captions", "page": "captions", "kw": "captions subtitle text video par", "en": "Open Captions page, turn captions ON, choose source (platform subtitles or auto captions), colors, font, size and position, then Save. Downloads then include captions where the platform provides subtitles. To download only the captions file, choose Type = Captions on Run page.", "ur": "Captions پیج کھولیں، کیپشن آن کریں، ماخذ (پلیٹ فارم سب ٹائٹلز یا آٹو کیپشن)، رنگ، فونٹ، سائز اور جگہ منتخب کر کے Save کریں۔ پھر جہاں پلیٹ فارم سب ٹائٹلز دے، ڈاؤن لوڈ میں کیپشن شامل ہوں گے۔ صرف کیپشن فائل چاہیے تو Run پیج پر Type = Captions منتخب کریں۔", "roman": "Captions page kholain, captions ON karain, source (platform subtitles ya auto captions), rang, font, size aur jagah muntakhib kar ke Save karain. Phir jahan platform subtitles de, download mein captions shamil hon gay. Sirf captions file chahiye to Run page par Type = Captions muntakhib karain."}, {"id": "clips", "page": "clips", "kw": "clips cut tukray parts seconds", "en": "Open Clips page: turn clips ON, choose clips per video, Fixed seconds or Equal parts, ratio, and whether to keep the original full video. Save. Profile downloads then also save clips into the profile folder's Clips folder.", "ur": "Clips پیج کھولیں: کلپس آن کریں، فی ویڈیو کلپس، Fixed seconds یا Equal parts، ratio، اور اصل مکمل ویڈیو رکھنی ہے یا نہیں منتخب کریں۔ Save کریں۔ پھر پروفائل ڈاؤن لوڈز میں کلپس پروفائل فولڈر کے Clips فولڈر میں بھی محفوظ ہوں گے۔", "roman": "Clips page kholain: clips ON karain, per video clips, Fixed seconds ya Equal parts, ratio, aur original full video rakhni hai ya nahi muntakhib karain. Save karain. Phir profile downloads mein clips profile folder ke Clips folder mein bhi mehfooz hon gay."}, {"id": "settings", "page": "settings", "kw": "settings language zubaan urdu english roman reset", "en": "Open Settings page. Language: English (United States), Urdu, or Roman Urdu — the complete app changes instantly and your choice is saved. There you also set Concurrent Downloads (keep All), quality, Data Saver, scroll and auto-run. Reset Settings restores professional defaults without deleting profiles or links.", "ur": "Settings پیج کھولیں۔ زبان: English (United States)، اردو، یا Roman Urdu — مکمل ایپ فوراً بدل جائے گی اور انتخاب محفوظ رہے گا۔ وہیں Concurrent Downloads (All رکھیں)، کوالٹی، Data Saver، اسکرول اور آٹو رن بھی ہیں۔ Reset Settings پروفائلز یا لنکس حذف کیے بغیر پروفیشنل ڈیفالٹ واپس لاتا ہے۔", "roman": "Settings page kholain. Zubaan: English (United States), Urdu, ya Roman Urdu — mukammal app foran badal jaye gi aur intikhab mehfooz rahay ga. Wahin Concurrent Downloads (All rakhain), quality, Data Saver, scroll aur auto-run bhi hain. Reset Settings profiles ya links hazf kiye baghair professional defaults wapas lata hai."}, {"id": "description", "page": "run", "kw": "description copy tafseel caption text", "en": "Paste the link on Run page and tap Preview. The full video description appears under the title. Tap Copy Description to copy it in one tap, ready to paste wherever you upload.", "ur": "Run پیج پر لنک پیسٹ کر کے Preview دبائیں۔ عنوان کے نیچے ویڈیو کی مکمل تفصیل نظر آئے گی۔ Copy Description دبائیں، ایک ٹیپ میں کاپی ہو جائے گی، جہاں اپلوڈ کریں وہاں پیسٹ کر دیں۔", "roman": "Run page par link paste kar ke Preview dabain. Title ke neeche video ki mukammal tafseel nazar aye gi. Copy Description dabain, aik tap mein copy ho jaye gi, jahan upload karain wahan paste kar dain."}, {"id": "owner", "page": "about", "kw": "owner admin malik hammad contact rabta team manager whatsapp number", "en": "CHK is by Online Service Hub. Admin: Muhammad Hammad Chaudhry. For plan purchase or any unsolved problem, contact our Team Manager on WhatsApp: 03704984676 — the Team Manager will solve it for you. More detail is on the About page.", "ur": "CHK آن لائن سروس ہب کی ہے۔ ایڈمن: محمد حماد چوہدری۔ پلان خریدنے یا کسی حل نہ ہونے والے مسئلے کے لیے واٹس ایپ پر ہمارے ٹیم مینیجر سے رابطہ کریں: 03704984676 — ٹیم مینیجر آپ کا مسئلہ حل کر دے گا۔ مزید تفصیل About پیج پر ہے۔", "roman": "CHK Online Service Hub ki hai. Admin: Muhammad Hammad Chaudhry. Plan khareednay ya kisi hal na honay walay maslay ke liye WhatsApp par hamaray Team Manager se rabta karain: 03704984676 — Team Manager aap ka masla hal kar de ga. Mazeed tafseel About page par hai."}, {"id": "update", "page": "settings", "kw": "update new version purana refresh", "en": "CHK updates itself silently — there is no update button to press. Keep CHK open and it moves to the newest version by itself after downloads finish; a closed app is fresh on next open. If something looks old, refresh once.", "ur": "CHK خود بخود خاموشی سے اپڈیٹ ہوتی ہے — کوئی اپڈیٹ بٹن دبانا نہیں۔ CHK کھلا رکھیں، ڈاؤن لوڈ مکمل ہوتے ہی یہ خود نئی شکل میں آ جائے گی؛ بند ایپ اگلی بار کھلنے پر تازہ ہوگی۔ کچھ پرانا لگے تو ایک بار refresh کر لیں۔", "roman": "CHK khud-ba-khud khamoshi se update hoti hai — koi update button dabana nahi. CHK khula rakhain, downloads mukammal hotay hi ye khud nayi shakal mein aa jaye gi; band app agli baar khulnay par taza hogi. Kuch purana lagay to aik baar refresh kar lain."}, {"id": "savefail", "page": "run", "kw": "save failed retry save file nahi mili downloads mein nahi gayi", "en": "If a video downloaded but saving failed, the panel shows Retry Save — tap it and the same video saves without downloading again. If only the first file saved, Chrome blocked multiple downloads: start again and tap Allow when Chrome asks about multiple downloads, or choose a folder so profile videos save into the profile folder.", "ur": "ویڈیو ڈاؤن لوڈ ہو گئی مگر محفوظ نہ ہوئی تو پینل پر Retry Save نظر آئے گا — دبائیں، وہی ویڈیو دوبارہ ڈاؤن لوڈ کیے بغیر محفوظ ہو جائے گی۔ صرف پہلی فائل محفوظ ہوئی تو Chrome نے متعدد ڈاؤن لوڈ روکے ہیں: دوبارہ شروع کریں اور Chrome پوچھے تو Allow دبائیں، یا فولڈر منتخب کریں تاکہ پروفائل ویڈیوز پروفائل فولڈر میں محفوظ ہوں۔", "roman": "Video download ho gayi magar mehfooz na hui to panel par Retry Save nazar aye ga — dabain, wahi video dobara download kiye baghair mehfooz ho jaye gi. Sirf pehli file mehfooz hui to Chrome ne multiple downloads rokay hain: dobara shuru karain aur Chrome poochay to Allow dabain, ya folder muntakhib karain taake profile videos profile folder mein mehfooz hon."}, {"id": "private", "page": "run", "kw": "private video login wala band account", "en": "Private, deleted, or login-only posts cannot be downloaded — the platform does not give that file. Make sure the link is public and opens without login, then try again. Public videos, photos and posts from social platforms work on Run page.", "ur": "پرائیویٹ، حذف شدہ یا صرف لاگ اِن والی پوسٹس ڈاؤن لوڈ نہیں ہو سکتیں — پلیٹ فارم وہ فائل نہیں دیتا۔ یقینی بنائیں لنک عوامی ہے اور بغیر لاگ اِن کھلتا ہے، پھر دوبارہ کوشش کریں۔ سوشل پلیٹ فارمز کی عوامی ویڈیوز، تصاویر اور پوسٹس Run پیج پر چلتی ہیں۔", "roman": "Private, deleted ya sirf login wali posts download nahi ho sakteen — platform woh file nahi deta. Yaqeeni banain link public hai aur baghair login khulta hai, phir dobara koshish karain. Social platforms ki public videos, tasaveer aur posts Run page par chalti hain."}];
+const AI_GUARD_WORDS=["how is this app made","how was this app made","how did you make","who made this app","which website made","which tool","source code","code dikhao","app kaisay bani","app kaise bani","kis ne banai","kis website","server kahan","hosting","database kahan","api key","password batao","admin password","secret","internal","technology kya hai","کس نے بنائی","کیسے بنی","کوڈ دکھاؤ"];
+let aiChat=[];try{aiChat=JSON.parse(localStorage.getItem("chk_ai_chat")||"[]")}catch(e){aiChat=[]}
+function aiLangKey(){return LANG==="ur"?"ur":LANG==="roman"?"roman":"en"}
+function aiAnswer(q){
+ const text=String(q||"").toLowerCase();
+ if(AI_GUARD_WORDS.some(w=>text.includes(w)))
+   return {text:t("chatMadeGuard"),page:"run"};
+ let best=null,bestScore=0;
+ for(const e of AI_KB){
+   let score=0;
+   for(const w of e.kw.split(" ")){
+     if(w.length>2&&text.includes(w))score+=w.length}
+   if(score>bestScore){bestScore=score;best=e}}
+ if(best&&bestScore>=4)return {text:best[aiLangKey()]||best.en,page:best.page};
+ return {text:t("chatOffTopic"),page:"run",fallback:true};
+}
+window.aiAnswer=aiAnswer;window.AI_KB=AI_KB;
+PAGE_RENDER.aichat=function(main){
+ main.innerHTML=pageHead("chatAi","chatAiSub")+
+ '<div class="panel" style="padding:0;overflow:hidden">'+
+ '<div id="ai-msgs" style="max-height:52dvh;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px"></div>'+
+ '<div id="ai-shot" style="padding:0 16px"></div>'+
+ '<div class="row" id="ai-chips" style="padding:10px 16px;flex-wrap:wrap;gap:8px"></div>'+
+ '<div class="row" style="padding:12px 16px;border-top:1px solid rgba(61,111,224,.4);gap:8px">'+
+ '<label class="btn-ghost" style="cursor:pointer" title="'+esc(t("chatAttach"))+'">📎<input type="file" id="ai-file" accept="image/*" style="display:none"></label>'+
+ '<input type="text" id="ai-input" placeholder="'+esc(t("chatPlaceholder"))+'" style="flex:1;min-width:160px">'+
+ '<button class="btn-green big-btn" id="ai-send">'+esc(t("chatSend"))+'</button></div></div>'+
+ '<div class="panel" style="text-align:center"><p style="line-height:1.7;margin:0 0 10px">'+esc(t("chatTeamManager"))+'</p>'+
+ '<button class="btn-green big-btn" id="ai-wa">💬 '+esc(t("chatTeamBtn"))+'</button>'+
+ '<p class="muted" style="margin:10px 0 0">'+esc(t("chatAdminLine"))+'</p></div></div>';
+ const msgs=$("#ai-msgs");
+ const bubble=(role,text,page)=>{
+   const mine=role==="user";
+   const div=document.createElement("div");
+   div.style.cssText="max-width:86%;padding:11px 14px;border-radius:16px;line-height:1.65;white-space:pre-wrap;"+
+     (mine?"align-self:flex-end;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border-bottom-right-radius:4px"
+          :"align-self:flex-start;background:rgba(15,42,110,.85);color:#e0f2fe;border:1px solid rgba(61,111,224,.5);border-bottom-left-radius:4px");
+   div.textContent=(mine?"":"🤖 ")+text;
+   if(!mine&&page){
+     const b=document.createElement("button");
+     b.className="btn-cyan";b.style.cssText="display:block;margin-top:9px";
+     b.textContent="➜ "+t("chatGoPage");
+     b.onclick=()=>showPage(page);div.appendChild(b)}
+   msgs.appendChild(div);msgs.scrollTop=msgs.scrollHeight;return div};
+ const save=()=>{try{localStorage.setItem("chk_ai_chat",
+   JSON.stringify(aiChat.slice(-50)))}catch(e){}};
+ if(!aiChat.length)aiChat.push({role:"ai",text:t("chatHello"),page:"run"});
+ aiChat.forEach(m=>bubble(m.role,m.text,m.page));
+ const chips=[["download"],["batch"],["folder"],["docs"],["docremove"],["myplan"],["quality"],["fail"],["extension"],["tour"]];
+ const chipLabel={download:"⬇ Download",batch:"⬇⬇ All at once",folder:"📁 Folder",docs:"📄 Google Docs",
+   docremove:"🗑 Doc auto-remove",myplan:"💳 My Plan",quality:"🎞 Quality",fail:"⚠ Download failed",
+   extension:"🧩 Extension",tour:"🧭 App tour"};
+ $("#ai-chips").innerHTML=chips.map(c=>'<button class="btn-ghost" data-chip="'+c[0]+'">'+chipLabel[c[0]]+'</button>').join("");
+ const ask=q=>{
+   q=String(q||"").trim();if(!q)return;
+   bubble("user",q);aiChat.push({role:"user",text:q});save();
+   const typing=bubble("ai",t("chatTyping"));
+   setTimeout(()=>{
+     const a=aiAnswer(q);typing.remove();
+     bubble("ai",a.text,a.page);
+     aiChat.push({role:"ai",text:a.text,page:a.page});save();
+   },450)};
+ $$("[data-chip]").forEach(b=>b.onclick=()=>{
+   const e=AI_KB.find(x=>x.id===b.dataset.chip);
+   bubble("user",chipLabel[b.dataset.chip]);
+   aiChat.push({role:"user",text:chipLabel[b.dataset.chip]});save();
+   const typing=bubble("ai",t("chatTyping"));
+   setTimeout(()=>{typing.remove();
+     const text=e[aiLangKey()]||e.en;
+     bubble("ai",text,e.page);
+     aiChat.push({role:"ai",text,page:e.page});save()},450)});
+ $("#ai-send").onclick=()=>{ask($("#ai-input").value);$("#ai-input").value=""};
+ $("#ai-input").onkeydown=e=>{if(e.key==="Enter"){$("#ai-send").click()}};
+ $("#ai-file").onchange=e=>{
+   const f=e.target.files&&e.target.files[0];if(!f)return;
+   const reader=new FileReader();
+   reader.onload=()=>{
+     $("#ai-shot").innerHTML='<img src="'+reader.result+'" alt="" style="max-width:220px;max-height:220px;border-radius:12px;margin:8px 0">';
+     bubble("ai",t("chatShotNote"));
+     aiChat.push({role:"ai",text:t("chatShotNote")});save()};
+   reader.readAsDataURL(f)};
+ $("#ai-wa").onclick=()=>window.open("https://wa.me/923704984676","_blank","noopener");
 };
 PAGE_RENDER.mobile=function(main){
  main.innerHTML=pageHead("mobileTitle","mobileSub")+
@@ -1759,7 +2074,8 @@ PAGE_RENDER.errors=function(main){
 let gDocs=[];try{gDocs=JSON.parse(gStore0())}catch(e){gDocs=[]}
 function gStore0(){try{return sessionStorage.getItem("chk_g_picked")||"[]"}catch(e){return"[]"}}
 function savePickedDocs(){try{sessionStorage.setItem("chk_g_picked",JSON.stringify(gDocs))}catch(e){}}
-let gLoadedLinks=[],gLoadedName="";
+let gLoadedLinks=[],gLoadedName="",gLoadedDoc=null;
+let gAccessibleDocs=[],gDocsNextPage="",gDocsLoading=false;
 const gStore={get(k){try{return sessionStorage.getItem(k)||""}catch(e){return""}},
  set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
 let gToken=gStore.get("chk_g_token"),gTokenExp=Number(gStore.get("chk_g_exp"))||0,
@@ -1858,6 +2174,7 @@ async function openGooglePicker(){
          if(!gDocs.some(x=>x.id===d.id))gDocs.unshift({id:d.id,name:d.name,mimeType:d.mimeType||""});
          all.push(...await loadDocLinks(d.id,d.name,d.mimeType))}
        savePickedDocs();
+       docs.forEach(d=>flushDocRemovals(d.id));
        gLoadedLinks=[...new Set(all)];
        gLoadedName=docs.length===1?docs[0].name:docs[0].name;
        showPage("docs");
@@ -1871,13 +2188,116 @@ async function loadDocLinks(id,name,mimeType){
  const r=await driveFetch("files/"+id+"/export?mimeType="+encodeURIComponent(exp));
  const text=await r.text();
  gLoadedLinks=[...new Set(text.match(/https?:\/\/[^\s"'<>\)\]]+/g)||[])].map(u=>u.replace(/[.,;]+$/,""));
- gLoadedName=name||"Google Doc";return gLoadedLinks}
+ gLoadedName=name||"Google Doc";
+ gLoadedDoc={id,name:gLoadedName,mimeType:mimeType||"",writable:true};
+ return gLoadedLinks}
+
+/* ---- Automatic Google Doc link removal after successful download ----
+   Write access exists only for a Doc the user selected with the
+   Picker (drive.file scope). Removals are batched per Doc, persisted
+   for retry, and never claimed done until Drive confirms the update. */
+function docIsWritable(docId){
+ return !!docId&&googleState()==="on"&&gDocs.some(d=>d.id===docId)}
+function removeLinksFromDocText(text,urls){
+ const targets=new Set(urls);let removed=0;
+ const out=String(text||"").split("\n").map(line=>{
+   let next=line;
+   for(const u of targets){
+     if(next.includes(u)){removed++;next=next.split(u).join("")}}
+   return next.replace(/[ \t]{2,}/g," ").trimEnd();
+ }).filter((line,i,arr)=>line.trim()!==""||arr[i-1]&&arr[i-1].trim()!=="");
+ return {text:out.join("\n").replace(/\n{3,}/g,"\n\n"),removed};
+}
+let docRemovalTimers={};
+function loadDocRemovals(){try{return JSON.parse(localStorage.getItem("chk_doc_removals")||"[]")}catch(e){return[]}}
+function saveDocRemovals(list){try{localStorage.setItem("chk_doc_removals",JSON.stringify(list))}catch(e){}}
+function queueDocRemoval(docId,docName,docMime,url){
+ if(!docId||!url)return;
+ const list=loadDocRemovals();
+ let entry=list.find(e=>e.docId===docId);
+ if(!entry){entry={docId,docName:docName||"",docMime:docMime||"",urls:[]};list.push(entry)}
+ if(!entry.urls.includes(url))entry.urls.push(url);
+ saveDocRemovals(list);
+ clearTimeout(docRemovalTimers[docId]);
+ docRemovalTimers[docId]=setTimeout(()=>flushDocRemovals(docId),2500);
+}
+async function driveUpdateDocText(docId,mimeType,text){
+ const isSheet=(mimeType||"").includes("spreadsheet");
+ const contentType=isSheet?"text/csv":"text/plain";
+ const r=await fetch("https://www.googleapis.com/upload/drive/v3/files/"+
+   encodeURIComponent(docId)+"?uploadType=media",
+   {method:"PATCH",
+    headers:{Authorization:"Bearer "+gToken,"Content-Type":contentType},
+    body:text});
+ if(r.status===401){markGoogleExpired();throw new Error(t("googleExpired"))}
+ if(!r.ok)throw new Error(t("wrongTry"));
+ return r;
+}
+async function flushDocRemovals(docId){
+ const list=loadDocRemovals();
+ const entry=list.find(e=>e.docId===docId);
+ if(!entry||!entry.urls.length)return {removed:0};
+ if(!docIsWritable(docId)){toast(t("docRemoveFailed"),8000);return {removed:0,pending:entry.urls.length}}
+ const urls=[...entry.urls];
+ let lastErr=null;
+ for(let attempt=0;attempt<3;attempt++){
+   try{
+     const isSheet=(entry.docMime||"").includes("spreadsheet");
+     const exp=isSheet?"text/csv":"text/plain";
+     const r=await driveFetch("files/"+encodeURIComponent(docId)+
+       "/export?mimeType="+encodeURIComponent(exp));
+     const before=await r.text();
+     const result=removeLinksFromDocText(before,urls);
+     if(result.removed>0)
+       await driveUpdateDocText(docId,entry.docMime,result.text);
+     const fresh=loadDocRemovals();
+     const cur=fresh.find(e=>e.docId===docId);
+     if(cur){cur.urls=cur.urls.filter(u=>!urls.includes(u));
+       saveDocRemovals(fresh.filter(e=>e.urls.length))}
+     if(result.removed>0)
+       toast(t("removedFromDoc").replace("{n}",String(urls.length)),7000);
+     return {removed:urls.length};
+   }catch(e){lastErr=e;
+     await new Promise(res=>setTimeout(res,1500*(attempt+1)))}}
+ toast(t("docRemoveFailed"),9000);
+ return {removed:0,pending:urls.length,error:lastErr&&lastErr.message};
+}
+window.queueDocRemoval=queueDocRemoval;
+window.flushDocRemovals=flushDocRemovals;
+window.removeLinksFromDocText=removeLinksFromDocText;
+
+async function loadAccessibleDocs(more){
+ if(googleState()!=="on"||gDocsLoading)return;
+ gDocsLoading=true;
+ try{
+   const q=encodeURIComponent("(mimeType='application/vnd.google-apps.document' or mimeType='application/vnd.google-apps.spreadsheet') and trashed=false");
+   let path="files?q="+q+"&pageSize=100&orderBy=modifiedTime%20desc"+
+     "&fields="+encodeURIComponent("nextPageToken,files(id,name,mimeType,modifiedTime)");
+   if(more&&gDocsNextPage)path+="&pageToken="+encodeURIComponent(gDocsNextPage);
+   const r=await driveFetch(path);
+   const d=await r.json();
+   const files=(d.files||[]).map(f=>({id:f.id,name:f.name,mimeType:f.mimeType||"",modifiedTime:f.modifiedTime||""}));
+   if(more){for(const f of files)if(!gAccessibleDocs.some(x=>x.id===f.id))gAccessibleDocs.push(f)}
+   else gAccessibleDocs=files;
+   gDocsNextPage=d.nextPageToken||"";
+   for(const f of files)if(!gDocs.some(x=>x.id===f.id))gDocs.push(f);
+   savePickedDocs();
+ }catch(e){/* list is best-effort; picked docs still show */}
+ gDocsLoading=false;
+ if(window.renderAccessibleDocs)renderAccessibleDocs();
+}
+window.loadAccessibleDocs=loadAccessibleDocs;
 PAGE_RENDER.docs=function(main){
  main.innerHTML=pageHead("docsTitle","docsSub")+
  '<div class="row" style="margin-bottom:14px"><span class="g-status" data-gstatus></span>'+
  '<button class="btn-blue big-btn" id="gd-select">📄 '+esc(t("selectGoogleDoc"))+'</button></div>'+
  '<p class="muted" style="margin:0 0 14px">'+esc(t("selectDocNote"))+'</p>'+
- '<div class="panel"><h3>'+esc(t("pickedDocs"))+'</h3><div id="gd-list"></div></div>'+
+ '<div class="panel"><h3>'+esc(t("accessibleDocs"))+'</h3>'+
+ '<p class="muted" style="margin:0 0 10px">'+esc(t("accessibleDocsNote"))+'</p>'+
+ '<div class="row" style="margin-bottom:10px"><input type="text" id="gd-search" placeholder="'+esc(t("searchDocs"))+'" style="flex:1;min-width:160px">'+
+ '<button class="btn-cyan" id="gd-refresh-list">↻ '+esc(t("refreshDocsList"))+'</button></div>'+
+ '<div id="gd-list"></div>'+
+ '<button class="btn-ghost" id="gd-more" style="margin-top:10px;display:none">'+esc(t("loadMoreDocs"))+'</button></div>'+
  '<div class="panel"><h3>'+esc(t("pasteDoc"))+'</h3>'+
  '<div class="row"><input type="text" id="gd-url" placeholder="https://docs.google.com/…" style="flex:1;min-width:200px">'+
  '<button class="btn-green big-btn" id="gd-public">'+esc(t("loadPublic"))+'</button></div>'+
@@ -1887,34 +2307,63 @@ PAGE_RENDER.docs=function(main){
  '<div class="row" style="margin-top:10px"><span class="muted" id="gd-count"></span>'+
  '<button class="btn-green big-btn" id="gd-download">⬇ '+esc(t("downloadAll"))+'</button>'+
  '<button class="btn-cyan big-btn" id="gd-batch">'+esc(t("sendBatch"))+'</button>'+
- '<button class="btn-blue big-btn" id="gd-profile">'+esc(t("sendProfile"))+'</button>'+
+ '<button class="btn-blue big-btn" id="gd-profile">'+esc(t("createProfileDownload"))+'</button>'+
  '<button class="btn-ghost big-btn" id="gd-copy">'+esc(t("copyLinks2"))+'</button></div></div></div>';
- const renderDocs=()=>{$("#gd-list").innerHTML=gDocs.length?
-   gDocs.map(d=>'<div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(61,111,224,.35);padding:9px 0"><span><b>'+esc(d.name)+'</b></span><button class="btn-cyan" data-doc="'+esc(d.id)+'" data-name="'+esc(d.name)+'" data-mime="'+esc(d.mimeType||"")+'">'+esc(t("loadDoc"))+'</button></div>').join("")
-   :'<p class="muted">'+esc(t("noDocs"))+'</p>';
+ const renderDocs=()=>{
+   const merged=[...gAccessibleDocs];
+   for(const d of gDocs)if(!merged.some(x=>x.id===d.id))merged.push(d);
+   const q=(val("gd-search")||"").toLowerCase();
+   const rows=merged.filter(d=>!q||String(d.name||"").toLowerCase().includes(q));
+   $("#gd-list").innerHTML=rows.length?
+   rows.map(d=>'<div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(61,111,224,.35);padding:9px 0"><span><b>'+esc(d.name)+'</b>'+(d.modifiedTime?'<div class="muted">'+esc(String(d.modifiedTime).slice(0,10))+'</div>':"")+'</span><button class="btn-cyan" data-doc="'+esc(d.id)+'" data-name="'+esc(d.name)+'" data-mime="'+esc(d.mimeType||"")+'">'+esc(t("loadDoc"))+'</button></div>').join("")
+   :'<p class="muted">'+esc(t("noAccessibleDocs"))+'</p>';
+   const more=$("#gd-more");if(more)more.style.display=gDocsNextPage?"":"none";
   $$("[data-doc]").forEach(b=>b.onclick=async()=>{setWorker("docs","working");
     try{await loadDocLinks(b.dataset.doc,b.dataset.name,b.dataset.mime);showLinks();setWorker("docs","done")}
     catch(e){setWorker("docs","error");toast(e.message)}})};
  const showLinks=()=>{$("#gd-links").value=gLoadedLinks.join("\n");
    $("#gd-count").textContent=gLoadedLinks.length+" "+t("linksFound")};
+ window.renderAccessibleDocs=renderDocs;
  renderDocs();showLinks();updateGoogleStatusUI();validateGoogleConnection();
+ loadAccessibleDocs(false);
+ $("#gd-search").oninput=renderDocs;
+ $("#gd-refresh-list").onclick=()=>loadAccessibleDocs(false);
+ $("#gd-more").onclick=()=>loadAccessibleDocs(true);
  $("#gd-select").onclick=()=>openGooglePicker();
  $("#gd-public").onclick=async()=>{const url=val("gd-url").trim();if(!url)return toast(t("enterLink"));
    try{const endpoint=url.includes("spreadsheets")?"/api/gsheet?url=":"/api/gdoc?url=";
      const d=await api(endpoint+encodeURIComponent(url));
-     gLoadedLinks=d.links||[];gLoadedName="Google Doc";showLinks()}
+     gLoadedLinks=d.links||[];gLoadedName="Google Doc";
+     const did=parseGoogleDocId(url);
+     gLoadedDoc=did?{id:did,name:gLoadedName,
+       mimeType:url.includes("spreadsheets")?"application/vnd.google-apps.spreadsheet":"application/vnd.google-apps.document",
+       writable:docIsWritable(did)}:null;
+     showLinks();
+     if(did&&!docIsWritable(did))toast(t("docRemoveNeedsSelect"),7000)}
    catch(e){toast(e.message)}};
  $("#gd-download").onclick=async()=>{if(!gLoadedLinks.length)return toast(t("enterLinks"));
    if(!await ensureMultiDownloadNotice(gLoadedLinks.length))return;
-   gLoadedLinks.forEach(u=>downloadWithClips(u,"video",S.quality,"",{batchTotal:gLoadedLinks.length}));showPage("run")};
+   if(gLoadedDoc&&!docIsWritable(gLoadedDoc.id))toast(t("docRemoveNeedsSelect"),7000);
+   gLoadedLinks.forEach(u=>downloadWithClips(u,"video",S.quality,"",
+     {batchTotal:gLoadedLinks.length,docId:gLoadedDoc?gLoadedDoc.id:"",
+      docName:gLoadedDoc?gLoadedDoc.name:"",docMime:gLoadedDoc?gLoadedDoc.mimeType:""}));
+   showPage("run")};
  $("#gd-batch").onclick=()=>{if(!gLoadedLinks.length)return toast(t("enterLinks"));
    showPage("run");setTimeout(()=>{const el=$("#r-batch");if(el){el.value=gLoadedLinks.join("\n");
      el.dispatchEvent(new Event("input"))}},60)};
- $("#gd-profile").onclick=()=>{if(!gLoadedLinks.length)return toast(t("enterLinks"));
-   const name=prompt(t("profileNameAsk"),gLoadedName)||gLoadedName;
-   bulkProfiles.push({name,links:[...gLoadedLinks],done:[],daily:5,todayDate:"",todayCount:0,
-     download:true,clips:S.clips.enabled,customSkip:false,videoCount:0,clipCount:S.clips.perVideo,autoDaily:true});
-   saveLocal();toast(t("addedOk"))};
+ $("#gd-profile").onclick=async()=>{if(!gLoadedLinks.length)return toast(t("enterLinks"));
+   const name=(prompt(t("folderNameAsk"),gLoadedName)||"").trim();
+   if(!name)return;
+   const dailyRaw=prompt(t("dailyAsk"),"3");
+   if(dailyRaw===null)return;
+   const daily=Math.max(1,Number(dailyRaw)||3);
+   const profile=upsertBulkProfile(name,[...gLoadedLinks],daily,{
+     docId:gLoadedDoc?gLoadedDoc.id:"",docName:gLoadedDoc?gLoadedDoc.name:gLoadedName,
+     docMime:gLoadedDoc?gLoadedDoc.mimeType:"",
+     docWritable:gLoadedDoc?docIsWritable(gLoadedDoc.id):false,autoRemoveDoc:true});
+   toast(t("addedOk"));
+   showPage("run");
+   downloadBulkToday(profile,S.quality)};
  $("#gd-copy").onclick=async()=>{await navigator.clipboard.writeText(gLoadedLinks.join("\n"));toast(t("copied"))};
 };
 
