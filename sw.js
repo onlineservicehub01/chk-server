@@ -1,4 +1,4 @@
-const CACHE = "chk-shell-all-at-once-share-ai";
+const CACHE = "chk-shell-login-persistence";
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png",
   "/apple-touch-icon.png", "/chk-logo.png", "/osh-logo.png", "/admin-photo.jpg"];
 self.addEventListener("install", e => {

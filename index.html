@@ -403,15 +403,26 @@ function logError(profile,msg){errorLog.push({time:Math.floor(Date.now()/1000),p
 function bumpUsage(ok,profile){const m=new Date().toISOString().slice(0,7);if(usage.month!==m){usage.month=m;usage.monthCount=0}
  if(ok){usage.downloaded++;usage.monthCount++;if(profile){const p=usage.perProfile[profile]||{count:0,last:0};p.count++;p.last=Math.floor(Date.now()/1000);usage.perProfile[profile]=p}}else usage.failed++;saveLocal();if(window.renderMyPlan)renderMyPlan()}
 
+Object.assign(I18N.en,{sessionRetry:"Connection problem. Your login is safe on this device — please enter the password and try again in a moment."});
+Object.assign(I18N.ur,{sessionRetry:"کنکشن کا مسئلہ ہے۔ آپ کا لاگ ان اس ڈیوائس پر محفوظ ہے — براہ کرم پاس ورڈ درج کر کے تھوڑی دیر بعد دوبارہ کوشش کریں۔"});
+Object.assign(I18N.roman,{sessionRetry:"Connection ka masla hai. Aap ka login is device par mehfooz hai — barah-e-karam password darj kar ke thori dair baad dobara koshish karain."});
 /* ---------------- Auth ---------------- */
 let session=store.get("chk_new_session",null); // {token,role,name,plan,expires,main_admin}
 let googleClientId="",googlePickerKey="";
 async function api(path,opts={}){const headers={"Content-Type":"application/json",...(opts.headers||{})};
  if(session&&session.token)headers.Authorization="Bearer "+session.token;
- const res=await fetch(path,{...opts,headers});
+ let res;try{res=await fetch(path,{...opts,headers})}
+ catch(e){const err=new Error(t("sessionRetry"));err.code="network";err.status=0;throw err}
  let data=null;try{data=await res.json()}catch(e){}
- if(!res.ok)throw new Error((data&&data.error)||t("wrongTry"));
+ if(!res.ok){const err=new Error((data&&data.error)||t("wrongTry"));
+  err.status=res.status;err.code=(data&&data.code)||"";err.data=data;throw err}
  return data}
+/* Only these server codes mean the saved login is truly finished.
+   Network problems, server restarts/deploys and temporary errors must
+   NEVER clear the saved session or send the user back to Gmail login. */
+const SESSION_DEAD_CODES=["revoked","not_added","expired","other_device","access_changed","invalid_token","no_session"];
+function sessionIsDead(e){return !!(e&&SESSION_DEAD_CODES.includes(e.code))}
+function clearSessionToLogin(msg){session=null;store.set("chk_new_session",null);showLogin(msg)}
 function gateShell(inner){$("#app").style.display="none";$("#gate").style.display="flex";
  $("#gate").innerHTML='<div class="gate-card"><div class="gate-logos"><img class="chk" src="/chk-logo.png" alt="CHK"><img class="osh" src="/osh-logo.png" alt="Online Service Hub"></div><h1>'+CHK_NAME+'</h1><div class="gate-sub">'+esc(t("fastDownloader"))+'<br>CHK by Online Service Hub • Hammad Chaudhry</div><div class="gate-error" id="gate-error"></div>'+inner+'</div>'}
 function gateError(msg){const e=$("#gate-error");if(e){e.textContent=msg;e.style.display="block"}}
@@ -455,7 +466,9 @@ function showLock(msg){
  if(msg)gateError(msg);
  const go=async()=>{try{const d=await api("/api/auth/unlock",{method:"POST",body:JSON.stringify({password:$("#lock-pw").value})});
    session.token=d.token;session.role=d.role;session.plan=d.plan;session.expires=d.expires;session.main_admin=d.main_admin;if(d.plan_status)session.plan_status=d.plan_status;
-   store.set("chk_new_session",session);enterApp()}catch(e){gateError(e.message)}};
+   store.set("chk_new_session",session);enterApp()}
+  catch(e){if(sessionIsDead(e))clearSessionToLogin(e.message);
+   else gateError(e.code==="network"||e.status>=500||e.status===429?t("sessionRetry"):e.message)}};
  $("#btn-unlock").onclick=go;$("#lock-pw").onkeydown=e=>{if(e.key==="Enter")go()};
  $("#btn-lock-logout").onclick=doLogout;setTimeout(()=>$("#lock-pw")&&$("#lock-pw").focus(),80);
 }
@@ -464,8 +477,14 @@ async function doLogout(){try{await api("/api/auth/logout",{method:"POST",body:"
 async function boot(){
  applyLangAttrs();registerSW();captureInstall();startVersionWatch();pingNetwork();
  if(session&&session.token){
-   try{await api("/api/auth/relock",{method:"POST",body:"{}"});showLock();return}
-   catch(e){session=null;store.set("chk_new_session",null);showLogin(e.message);return}}
+   /* Saved login on this device: ALWAYS password lock first, never the
+      Gmail page. Relock runs in the background; only a truly finished
+      session (revoked/removed/expired/other device) goes to Gmail. */
+   showLock();
+   try{await api("/api/auth/relock",{method:"POST",body:"{}"})}
+   catch(e){if(sessionIsDead(e))clearSessionToLogin(e.message);
+    else if($("#lock-pw"))gateError(t("sessionRetry"))}
+   return}
  showLogin();
 }
 </script>

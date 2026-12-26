@@ -990,11 +990,11 @@ def _session_state_uncached(payload):
     """Validate a session payload against current access. Returns
     (ok, error_message, info_dict)."""
     if not payload:
-        return False, "Please log in first.", {}
+        return False, "Please log in first.", {"code": "invalid_token"}
     jti = payload.get("jti", "")
     state = store_session_flags(jti)
     if state == "revoked":
-        return False, "You have been logged out. Please log in again.", {}
+        return False, "You have been logged out. Please log in again.", {"code": "revoked"}
     role = payload.get("role")
     email = payload.get("email", "")
     info = {"role": role, "email": email, "name": payload.get("name", ""),
@@ -1007,18 +1007,22 @@ def _session_state_uncached(payload):
         return True, "", info
     current_role, row = access_for_email(email)
     if current_role is None:
+        info["code"] = "not_added"
         return False, ("Your Gmail is not added. If you have not purchased a plan, "
                        "please contact us on WhatsApp."), info
     if current_role != role:
+        info["code"] = "access_changed"
         return False, "Your access has changed. Please log in again.", info
     info["plan"] = (row or {}).get("plan", info["plan"])
     info["expires"] = (row or {}).get("expires")
     info["plan_status"] = plan_status(role, row)
     if role == "member":
         if not member_active(row):
+            info["code"] = "expired"
             return False, ("Your plan has expired. Please contact us on WhatsApp "
                            "to renew."), info
         if row.get("device_jti") and row["device_jti"] != jti:
+            info["code"] = "other_device"
             return False, ("This Gmail was logged in on another device, so this "
                            "device has been logged out."), info
         info["plan"] = row.get("plan", "")
@@ -1030,20 +1034,34 @@ _session_state_impl = _session_state_uncached
 
 
 def session_state(payload):
-    if not payload or SESSION_CACHE_TTL <= 0:
+    """Validate a session. A temporary store/DB failure returns
+    code="temporary" (HTTP 503 at the endpoint) so clients keep the
+    saved login and show the password lock with a retry message —
+    it must never look like a finished/revoked session. Failures are
+    never cached, so recovery and re-added access apply immediately.
+    Tokens are stateless HMAC signed with the env secret, so deploys
+    and restarts do not invalidate existing sessions; only the
+    DB-backed revoked/locked flags can finish a session."""
+    if not payload:
         return _session_state_impl(payload)
     key = (payload.get("jti", ""), bool(payload.get("unlocked")),
            payload.get("role"), payload.get("email", ""))
     now = time.time()
-    with _session_cache_lock:
-        hit = _session_cache.get(key)
-        if hit and now - hit[0] < SESSION_CACHE_TTL:
-            return hit[1], hit[2], copy.deepcopy(hit[3])
-    ok, message, info = _session_state_impl(payload)
-    with _session_cache_lock:
-        if len(_session_cache) > 50000:
-            _session_cache.clear()
-        _session_cache[key] = (now, ok, message, copy.deepcopy(info))
+    if SESSION_CACHE_TTL > 0:
+        with _session_cache_lock:
+            hit = _session_cache.get(key)
+            if hit and now - hit[0] < SESSION_CACHE_TTL:
+                return hit[1], hit[2], copy.deepcopy(hit[3])
+    try:
+        ok, message, info = _session_state_impl(payload)
+    except Exception:
+        return False, ("Connection problem. Your login is safe — "
+                       "please try again in a moment."), {"code": "temporary"}
+    if ok and SESSION_CACHE_TTL > 0:
+        with _session_cache_lock:
+            if len(_session_cache) > 50000:
+                _session_cache.clear()
+            _session_cache[key] = (now, ok, message, copy.deepcopy(info))
     return ok, message, info
 
 
@@ -1599,11 +1617,16 @@ class Handler(BaseHTTPRequestHandler):
             return read_token(auth[7:].strip())
         return None
 
+    def send_session_error(self, message, info):
+        code = (info or {}).get("code", "")
+        status = 503 if code == "temporary" else 403
+        self.send_json({"error": message, "code": code}, status)
+
     def require_session(self, admin=False):
         payload = self.bearer_payload()
         ok, message, info = session_state(payload)
         if not ok:
-            self.send_json({"error": message}, 403)
+            self.send_session_error(message, info)
             return None, None
         if info["locked"]:
             self.send_json({"error": "Please enter the password to open CHK.",
@@ -1909,14 +1932,19 @@ class Handler(BaseHTTPRequestHandler):
         payload = self.bearer_payload()
         ok, message, info = session_state(payload)
         if not ok:
-            return self.send_json({"error": message}, 403)
+            return self.send_session_error(message, info)
         body = self.read_json()
         digest = hashlib.sha256(
             (REOPEN_SALT + str(body.get("password") or "")).encode()).hexdigest()
         if not hmac.compare_digest(digest, REOPEN_HASH):
             return self.send_json(
                 {"error": "Wrong password. Please enter the correct password."}, 401)
-        store_unlock(payload["jti"])
+        try:
+            store_unlock(payload["jti"])
+        except Exception:
+            return self.send_session_error(
+                "Connection problem. Your login is safe — "
+                "please try again in a moment.", {"code": "temporary"})
         payload = dict(payload, unlocked=True)
         self.send_json({"token": renew_token(payload), "unlocked": True, **info,
                         "locked": False})
@@ -1925,8 +1953,13 @@ class Handler(BaseHTTPRequestHandler):
         payload = self.bearer_payload()
         ok, message, info = session_state(payload)
         if not ok:
-            return self.send_json({"error": message}, 403)
-        store_lock(payload["jti"])
+            return self.send_session_error(message, info)
+        try:
+            store_lock(payload["jti"])
+        except Exception:
+            return self.send_session_error(
+                "Connection problem. Your login is safe — "
+                "please try again in a moment.", {"code": "temporary"})
         self.send_json({**info, "locked": True})
 
     def auth_logout(self):
@@ -1939,7 +1972,7 @@ class Handler(BaseHTTPRequestHandler):
         payload = self.bearer_payload()
         ok, message, info = session_state(payload)
         if not ok:
-            return self.send_json({"error": message}, 403)
+            return self.send_session_error(message, info)
         self.send_json({"token": renew_token(payload), **info})
 
     # ---------- Google Doc / Sheet (public link) ----------
