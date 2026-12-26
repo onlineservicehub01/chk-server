@@ -1801,7 +1801,7 @@ async function downloadBulkToday(p,quality,explicitQuality,opts={}){
 }
 let autoDailyTimer=null,autoDailyListeners=false,autoDailyRunning=false;
 async function autoDailyDownloads(reason){
- if(!appUnlocked||autoDailyRunning)return 0;
+ return 0; if(!appUnlocked||autoDailyRunning)return 0;
  if(!S.general.autoRunWhileOpen)return 0;
  if(typeof navigator!=="undefined"&&navigator.onLine===false)return 0;
  autoDailyRunning=true;
