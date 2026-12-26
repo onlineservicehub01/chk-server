@@ -2123,8 +2123,7 @@ PAGE_RENDER.bulk=function(main){
  $("#bk-desel-clips").onclick=()=>{bulkProfiles.forEach(p=>{p.clips=false;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=false});saveLocal();renderList()};
  const bkApply=$("#bk-apply");if(bkApply)bkApply.onclick=()=>{const n=Math.max(1,Number(val("bk-apply-count"))||2);const sel=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);const targets=sel.length?sel:bulkProfiles.map((_,i)=>i);targets.forEach(i=>{const p=bulkProfiles[i];p.clips=true;p.clipCount=n;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=true;overrides[p.name].clipCount=n});S.clips.enabled=true;S.clips.mode="parts";S.clips.perVideo=n;saveSettings();saveLocal();renderList();toast(t("savedOk"))};
  $("#bk-add").onclick=()=>editBulk(null,renderList);
- $("#bk-download-all").onclick=()=>{bulkProfiles.filter(p=>p.download!==false)
-   .forEach(p=>downloadBulkToday(p,S.quality));showPage("run")};
+ $("#bk-download-all").onclick=()=>{const sel=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);const targets=sel.length?sel.map(i=>bulkProfiles[i]):bulkProfiles.filter(p=>p.download!==false);targets.forEach(p=>downloadBulkToday(p,S.quality));showPage("run")};
  $("#bk-save").onclick=()=>{saveLocal();toast(t("savedOk"))};
  $("#bk-delete-selected").onclick=()=>{const selIdx=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);
    if(!selIdx.length)return toast(t("selectProfilesFirst"));
