@@ -476,6 +476,54 @@ const PAGES=[
  ["errors","⚠","errors"],["mobile","📱","mobileDash"],["about","ℹ","about"],
  ["docs","📄","googleDocs"],["plans","💎","plans"],["admin","👑","adminBoard"]];
 let currentPage="run";
+/* ---------------- Chrome Extension link (?url=&quality=) ---------------- */
+const EXT_QUALITIES=["17280","8640","4320","2160","1080","720","480","360","144"];
+let extPending=null,extApplied=false,preferredQuality="";
+function validExtUrl(u){
+ try{u=String(u||"").trim();if(!u||u.length>2048)return "";
+  const x=new URL(u);
+  if((x.protocol!=="http:"&&x.protocol!=="https:")||x.username||x.password)return "";
+  return x.href}catch(e){return ""}}
+function captureExtensionLink(){
+ try{
+  const params=new URLSearchParams(location.search);
+  if(params.has("url")||params.has("quality")){
+   const url=validExtUrl(params.get("url"));
+   const q=params.get("quality");
+   const quality=q===null?"best":(EXT_QUALITIES.includes(q)?q:"");
+   params.delete("url");params.delete("quality");
+   const rest=params.toString();
+   history.replaceState(null,"",location.pathname+(rest?"?"+rest:"")+location.hash);
+   if(url){extPending={url,quality};
+    try{sessionStorage.setItem("chk_ext_link",JSON.stringify(extPending))}catch(e){}
+    return}
+  }
+  try{const saved=JSON.parse(sessionStorage.getItem("chk_ext_link")||"null");
+   if(saved){const url=validExtUrl(saved.url);
+    const quality=(EXT_QUALITIES.includes(saved.quality)||saved.quality==="best")?saved.quality:"";
+    if(url)extPending={url,quality};else sessionStorage.removeItem("chk_ext_link")}}catch(e){}
+ }catch(e){}}
+captureExtensionLink();
+function applyExtensionLink(){
+ if(extApplied||!extPending)return;
+ const app=document.getElementById("app");
+ if(!app||app.style.display==="none")return;
+ extApplied=true;
+ const data=extPending;extPending=null;
+ try{sessionStorage.removeItem("chk_ext_link")}catch(e){}
+ currentPage="run";showPage("run");
+ const input=document.getElementById("r-url");
+ if(input)input.value=data.url;
+ if(data.quality){
+  preferredQuality=data.quality;S.quality=data.quality;saveSettings();
+  ["r-quality","o-quality","s-quality"].forEach(id=>{
+   const el=document.getElementById(id);if(el)el.value=data.quality});
+  const rq=document.getElementById("r-quality");
+  if(rq)rq.addEventListener("change",()=>{preferredQuality=""},{once:true});
+ }
+ const btn=document.getElementById("r-preview");
+ if(btn)btn.click();
+}
 function isAdmin(){return session&&session.role==="admin"}
 function visiblePages(){return PAGES.filter(p=>isAdmin()||(p[0]!=="plans"&&p[0]!=="admin"))}
 let planFetchedLocal=0;
@@ -561,7 +609,7 @@ function enterApp(){
  $("#gate").style.display="none";$("#app").style.display="block";
  $("#brand-sub").textContent=t("brandSub");
  $("#lic-status").textContent="✔ "+t("license")+": "+t("approved")+" — "+(isAdmin()?t("admin"):t("member"));
- renderSidebar();showPage(currentPage);pingNetwork();maybeAutoRun();fetchPlanStatus();
+ renderSidebar();showPage(currentPage);pingNetwork();maybeAutoRun();fetchPlanStatus();applyExtensionLink();
 }
 function renderSidebar(){
  const nav=$("#sidebar");
@@ -1018,6 +1066,8 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
  return items;
 }
 function askResolution(cb){
+ if(preferredQuality&&(EXT_QUALITIES.includes(preferredQuality)||preferredQuality==="best")){
+  const q=preferredQuality;preferredQuality="";return cb(q)}
  if(!S.general.askResolution)return cb(S.quality);
  const opts=[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["144","144p"]];
  modal('<h3>'+esc(t("chooseRes"))+'</h3><div class="res-grid">'+
