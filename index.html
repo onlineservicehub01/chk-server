@@ -2044,106 +2044,7 @@ PAGE_RENDER.clips=function(main){
  '<button class="btn-pale big-btn" id="cl-download" disabled>⬇ '+esc(t("downloadAllClips"))+'</button></div>'+
  '<div id="cl-plan" style="margin-top:14px"></div></div>'+
  '<div id="dl-queue"></div>'+
- '<div class="panel"><h3>'+esc(t("clipSettings"))+'</h3>'+
- checkRow("cl-enabled",t("clipsEnabled"),c.enabled)+
- field(t("outputRatio"),sel("cl-ratio",[["original",t("originalRatio")],["9:16","9:16"],["16:9","16:9"],["1:1","1:1"],["4:5","4:5"]],c.ratio))+
- checkRow("cl-delete",t("deleteOriginal"),c.deleteOriginal)+
- '<button class="btn-pale big-btn" id="cl-save">💾 '+esc(t("saveSettings"))+'</button></div></div>';
- let curMode=mode;clipsProbe=[];
- const fmtSec=v=>{v=Math.round(Number(v)*100)/100;
-   return (Number.isInteger(v)?String(v):v.toFixed(2))+" "+t("secondsWord")};
- const paintMode=()=>{
-   $("#cl-parts-wrap").style.display=curMode==="parts"?"":"none";
-   $("#cl-seconds-wrap").style.display=curMode==="seconds"?"":"none";
-   $("#cl-mode-parts").style.outline=curMode==="parts"?"3px solid #facc15":"";
-   $("#cl-mode-seconds").style.outline=curMode==="seconds"?"3px solid #facc15":""};
- const invalidate=()=>{clipsProbe=[];$("#cl-plan").innerHTML="";
-   $("#cl-download").disabled=true};
- paintMode();renderQueue();
- $("#cl-mode-parts").onclick=()=>{curMode="parts";paintMode();invalidate()};
- $("#cl-mode-seconds").onclick=()=>{curMode="seconds";paintMode();invalidate()};
- ["cl-links","cl-parts","cl-seconds"].forEach(id=>
-   $("#"+id).addEventListener("input",invalidate));
- $("#cl-check").onclick=async()=>{
-   const links=val("cl-links").split(/\s+/).map(x=>x.trim()).filter(Boolean);
-   if(!links.length){toast(t("clipsNeedLink"));return}
-   const value=curMode==="seconds"?Number(val("cl-seconds")):Number(val("cl-parts"));
-   if(!value||value<1){toast(t("clipsNeedLink"));return}
-   $("#cl-plan").innerHTML='<p class="muted">'+esc(t("clipsChecking"))+'</p>';
-   $("#cl-download").disabled=true;
-   clipsProbe=await Promise.all(links.map(async url=>{
-     try{const info=await api("/api/info?url="+encodeURIComponent(url));
-       const plan=clipPlan(info.duration,curMode,value);
-       return{url,info,plan,error:plan.length?"":t("clipsProbeFail")}}
-     catch(e){return{url,info:null,plan:[],error:e.message||t("clipsProbeFail")}}}));
-   const ok=clipsProbe.filter(x=>x.plan.length);
-   $("#cl-plan").innerHTML='<h3>'+esc(t("clipsPreview"))+'</h3>'+
-    clipsProbe.map(x=>{
-      if(!x.plan.length)return '<div class="panel" style="margin-bottom:8px"><b>'+esc(x.url)+'</b><div style="color:#fca5a5">'+esc(x.error)+'</div></div>';
-      const each=x.plan[0].duration,last=x.plan[x.plan.length-1].duration;
-      const equal=x.plan.every(pg=>Math.abs(pg.duration-each)<0.001);
-      return '<div class="panel" style="margin-bottom:8px"><b>'+esc(x.info.title||x.url)+'</b>'+
-       '<div class="muted">'+esc(t("videoDuration"))+': '+fmtSec(x.info.duration)+
-       ' • '+esc(t("totalParts"))+': <b>'+x.plan.length+'</b>'+
-       ' • '+esc(t("eachPart"))+': <b>'+fmtSec(each)+'</b>'+
-       (equal?'':' • '+esc(t("lastPart"))+': <b>'+fmtSec(last)+'</b>')+'</div>'+
-       (equal&&curMode==="parts"?'<div style="color:#4ade80;font-weight:700">'+esc(t("clipsAllEqual"))+'</div>':"")+
-       '<div class="muted">'+x.plan.map((pg,i)=>esc(t("partWord"))+" "+String(i+1).padStart(2,"0")+" ("+fmtSec(pg.duration)+")").join(" • ")+'</div></div>'}).join("")+
-    (ok.length?'<p style="color:#4ade80;font-weight:700">'+esc(t("clipsReady"))+'</p>':"");
-   $("#cl-download").disabled=!ok.length};
- $("#cl-download").onclick=async()=>{
-   const ok=clipsProbe.filter(x=>x.plan.length);
-   if(!ok.length)return;
-   const folder=val("cl-folder").trim();
-   if(folder&&!await ensureFolderChoice())return;
-   const total=ok.reduce((n,x)=>n+x.plan.length,0);
-   if(!folder&&!await ensureMultiDownloadNotice(total))return;
-   const items=[];
-   ok.forEach(x=>{x.plan.forEach((seg,i)=>{
-     items.push({url:x.url,kind:"video",quality:S.quality,
-       profileName:folder,title:(x.info.title||"BH BROTHER")+" — "+t("partWord")+" "+String(i+1).padStart(2,"0"),
-       author:x.info.author,thumbnail:x.info.thumbnail,seq:i+1,
-       profileLinks:ok.map(y=>y.url),
-       clip:{start:seg.start,duration:seg.duration,no_watermark:true,
-         ratio:S.clips.ratio==="original"?"":S.clips.ratio}})})});
-   enqueue(items);renderQueue();
-   $("#dl-queue").scrollIntoView({behavior:"smooth"})};
- $("#cl-save").onclick=()=>{S.clips={...S.clips,enabled:chk("cl-enabled"),
-   perVideo:Math.max(1,Number(val("cl-parts"))||2),
-   mode:curMode==="seconds"?"fixed":"equal",
-   fixedSeconds:Math.max(1,Number(val("cl-seconds"))||60),
-   ratio:val("cl-ratio"),deleteOriginal:chk("cl-delete")};
-   saveSettings();toast(t("savedOk"))};
-};
-PAGE_RENDER.original=function(main){
- main.innerHTML=pageHead("originalTitle","originalSub")+
- '<div class="panel"><h3>'+esc(t("general"))+'</h3>'+
- '<label class="check" style="color:#4ade80;font-weight:700"><input type="checkbox" id="or-on"'+(S.originalMode?" checked":"")+'>'+esc(t("originalMode"))+'</label>'+
- '<p class="muted">'+esc(t("originalNote"))+'</p></div>'+
- '<button class="btn-pale big-btn" id="or-save">💾 '+esc(t("saveOriginal"))+'</button></div>';
- $("#or-save").onclick=()=>{S.originalMode=chk("or-on");saveSettings();toast(t("savedOk"))};
-};
-</script>
-<script>
-PAGE_RENDER.bulk=function(main){
- main.innerHTML=pageHead("bulkTitle","bulkSub")+
- '<div class="row" style="margin-bottom:14px">'+
- '<button class="btn-green big-btn" id="bk-add">+ '+esc(t("addProfile"))+'</button>'+
- '<button class="btn-cyan big-btn" id="bk-download-all">⬇ '+esc(t("downloadAllToday"))+'</button>'+
- '<button class="btn-blue big-btn" id="bk-folder">📁 '+esc(t("chooseFolder"))+'</button>'+
- '<button class="btn-orange big-btn" id="bk-save">💾 '+esc(t("saveAll"))+'</button>'+
- '<button class="btn-red big-btn" id="bk-delete-selected">🗑 '+esc(t("deleteSelected"))+'</button>'+
- '<input type="text" id="bk-search" placeholder="'+esc(t("searchProfile"))+'" style="flex:1;min-width:150px"></div>'+
- '<div class="panel" style="padding:12px 16px"><span id="bk-folder-status">📁 …</span></div>'+
- '<div class="row" style="margin-bottom:10px"><button class="btn-blue" id="bk-refresh">Refresh List</button><button class="btn-cyan" id="bk-sort">Sort A-Z</button><button class="btn-green" id="bk-sel-dl">Select All (Download)</button><button class="btn-red" id="bk-desel-dl">Deselect All (Download)</button><button class="btn-pale" id="bk-sel-clips">Select All (Clips)</button><button class="btn-red" id="bk-desel-clips">Deselect All (Clips)</button></div>'+
- '<div class="panel"><h3>'+esc(t("bulkProfiles"))+'</h3><div id="bk-list"></div></div>'+
- '<div class="panel"><h3>Selected Profiles pe Clip Settings Apply Karo</h3><div class="row"><label>Clip Count: <input type="number" id="bk-apply-count" value="2" min="1" style="width:70px"></label><button class="btn-green big-btn" id="bk-apply">Save Bulk Settings</button></div></div>'+
- '<div class="panel"><h3>'+esc(t("clipSettings"))+'</h3>'+
- checkRow("bk-clips-on",t("clipsEnabled"),S.clips.enabled)+
- field(t("clipsPerVideo"),num("bk-clips-per",S.clips.perVideo,1,50))+
- field(t("fixedDuration"),num("bk-clips-fixed",S.clips.fixedSeconds,1,3600))+
- field(t("outputRatio"),sel("bk-clips-ratio",[["original",t("originalRatio")],["9:16","9:16"],["16:9","16:9"],["1:1","1:1"],["4:5","4:5"]],S.clips.ratio))+
- '<button class="btn-pale big-btn" id="bk-clips-save">💾 '+esc(t("saveSettings"))+'</button></div>'+
+
  '<p class="muted" style="line-height:1.7">ℹ '+esc(t("autoDailyNote"))+'</p>'+
  '<p class="muted">ℹ '+esc(t("folderNote2"))+'</p></div>';
  const renderList=()=>{const q=val("bk-search").toLowerCase();
@@ -2231,9 +2132,6 @@ PAGE_RENDER.bulk=function(main){
    try{folderHandle=await showDirectoryPicker({mode:"readwrite"});
      folderPermission="granted";await folderDB.set(folderHandle);
      folderChoice="folder";toast(t("folderChosen"));updateFolderStatusUI()}catch(e){}};
- $("#bk-clips-save").onclick=()=>{S.clips.enabled=chk("bk-clips-on");
-   S.clips.perVideo=Number(val("bk-clips-per"))||2;S.clips.fixedSeconds=Number(val("bk-clips-fixed"))||60;
-   S.clips.ratio=val("bk-clips-ratio");saveSettings();toast(t("savedOk"))};
 };
 PAGE_RENDER.settings=function(main){
  const g=S.general;
