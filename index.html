@@ -109,7 +109,7 @@ h1 .tick svg,h2 .tick svg{width:22px;height:22px}
 .g-status .g-dot{width:12px;height:12px;border-radius:50%;flex:0 0 12px;background:#94a3b8;box-shadow:0 0 0 3px rgba(148,163,184,.25)}
 .g-status.on{border-color:#22c55e}.g-status.on .g-dot{background:#22c55e;box-shadow:0 0 10px #22c55e;animation:gpulse 1.6s ease-in-out infinite}
 .g-status.off{border-color:#ef4444}.g-status.off .g-dot{background:#ef4444;box-shadow:0 0 8px rgba(239,68,68,.8)}
-.g-status.exp{border-color:#f59e0b}.g-status.exp .g-dot{background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.85)}
+.g-status.reconnect{border-color:#22c55e}.g-status.reconnect .g-dot{background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.85);animation:gpulse 1.6s ease-in-out infinite}
 .g-status .g-name{color:var(--yellow);font-weight:800;word-break:break-word}
 .g-status button{padding:8px 14px;font-size:13.5px;border-radius:999px}
 @keyframes gpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
@@ -290,7 +290,11 @@ $$("[data-tick]").forEach(el=>el.innerHTML=TICK);
 const CHK_NAME='CHK<span class="tick">'+TICK+'</span>';
 const WA_LINK="https://wa.me/923704984676?text="+encodeURIComponent("Hello, I want to purchase a CHK plan. Please share the details.");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const store={get(k,d){try{const v=localStorage.getItem(k);if(!v)return d;
+  try{return JSON.parse(v)}catch(e){/* corrupted value: keep raw backup, never silently wipe user data */
+   try{if(!localStorage.getItem(k+"_backup"))localStorage.setItem(k+"_backup",v)}catch(_){}return d}}
+ catch(e){return d}},
+ set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
 function toast(msg,ms=3400){const t=document.createElement("div");t.className="toast";t.textContent=msg;$("#toast-root").appendChild(t);setTimeout(()=>t.remove(),ms)}
 function fmtMB(b){if(b==null)return"—";return (b/1048576).toFixed(b>104857600?0:1)+" MB"}
 function fmtDate(ts){if(!ts)return t("lifetime");return new Date(ts*1000).toLocaleDateString("en-US",{year:"numeric",month:"short",day:"numeric"})}
@@ -378,13 +382,30 @@ const DEFAULT_SETTINGS={outputFormat:"mp4",customSeconds:60,quality:"best",concu
  clips:{enabled:false,perVideo:2,mode:"fixed",fixedSeconds:60,ratio:"original",deleteOriginal:false,watermark:{enabled:false,text:"",position:"bottom-right",opacity:0.8,size:36}},
  originalMode:false,
  general:{newPerProfile:5,autoRunTime:"09:00",autoRunWhileOpen:true,skipDuplicates:true,askResolution:true,saveThumbnail:false,scrollSpeed:3,smoothScroll:true}};
-let S=Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),store.get("chk_new_settings",{}));
-for(const k of["captions","effects","brand","clips","general"])S[k]=Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS[k])),S[k]||{});
-S.effects.crop=Object.assign({},DEFAULT_SETTINGS.effects.crop,S.effects.crop||{});
-S.clips.watermark=Object.assign({},DEFAULT_SETTINGS.clips.watermark,S.clips.watermark||{});
-/* All-at-once default: old numeric defaults (2/4/8 gate) migrate to "all" unless user explicitly chose a limit. */
-if(!S.concurrentChosen)S.concurrent="all";
-function saveSettings(){store.set("chk_new_settings",S)}
+/* Settings persistence (owner rule): user settings NEVER reset by the app.
+   Defaults fill only missing keys (deep merge, user values incl. false/0/""
+   and unknown keys always win); Reset happens only on explicit user click. */
+function deepMergeSettings(def,saved){
+ if(saved===undefined||saved===null)return JSON.parse(JSON.stringify(def));
+ if(typeof def!=="object"||def===null||Array.isArray(def)||typeof saved!=="object"||Array.isArray(saved))return saved;
+ const out=JSON.parse(JSON.stringify(def));
+ for(const k of Object.keys(saved))out[k]=k in def?deepMergeSettings(def[k],saved[k]):saved[k];
+ return out}
+const savedSettingsRaw=store.get("chk_new_settings",null);
+let S=deepMergeSettings(DEFAULT_SETTINGS,savedSettingsRaw||{});
+/* One-time migration only: old numeric concurrent defaults (2/4/8 gate)
+   become "all" once; after that the user's value is never touched again. */
+if(savedSettingsRaw&&!S.concurrentChosen&&!store.get("chk_settings_migrated_v2",false)){
+ S.concurrent="all";S.concurrentChosen=true;store.set("chk_settings_migrated_v2",true);
+ store.set("chk_new_settings",S)}
+function saveSettings(){if(store.set("chk_new_settings",S))return true;
+ /* quota (e.g. huge brand logo): keep every setting, drop only logo image */
+ try{const slim=JSON.parse(JSON.stringify(S));
+  if(slim.brand)slim.brand.logoData="";
+  return store.set("chk_new_settings",slim)}catch(e){return false}}
+/* Persist current state when app is hidden/closed so nothing is lost. */
+window.addEventListener("pagehide",()=>{saveSettings();saveLocal()});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){saveSettings();saveLocal()}});
 function applyScrollSettings(){try{document.documentElement.style.scrollBehavior=S.general.smoothScroll?"smooth":"auto"}catch(e){}}
 window.addEventListener("wheel",e=>{const sp=Number(S.general.scrollSpeed)||3;
  if(sp===3||e.ctrlKey)return;
@@ -753,6 +774,7 @@ function buildDownloadBody(item){
  if((ov.outputFormat||S.outputFormat)==="custom"&&body.kind==="video")
    body.clip={start:0,duration:Number(ov.customSeconds||S.customSeconds)||60};
  if(item.clip)body.clip=item.clip;
+ if(item.resumeOffset)body.resume_from=item.resumeOffset;
  if(!original){
    body.fx={brightness:S.effects.brightness,contrast:S.effects.contrast,saturation:S.effects.saturation,
      flip_h:S.effects.flipH,flip_v:S.effects.flipV,rotate:S.effects.rotate,crop:S.effects.crop};
@@ -977,30 +999,67 @@ async function runDownload(item){
  try{
   if(S.general.skipDuplicates&&historyLog.some(h=>h.url===item.url&&h.kind===item.kind&&!item.clip&&!item.force)){
     item.status="done";item.note="duplicate";renderQueue();pumpQueue();return}
-  let res=null;
-  for(let attempt=0;attempt<60;attempt++){
-    res=await fetch("/api/download",{method:"POST",
-      headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.token},
-      body:JSON.stringify(buildDownloadBody(item)),signal:item.controller?.signal});
-    if(res.status!==503||item.canceled)break;
-    try{await res.text()}catch(e){}
-    await new Promise(r=>setTimeout(r,3000+Math.random()*4000));
+  const parts=[];let res=null;
+  /* Auto-resume watchdog: if no bytes arrive for ~3 seconds (and
+     the user has not paused), abort and resume from the exact byte
+     reached via Range, repeatedly with backoff capped at 3s. */
+  for(let resumeAttempt=0;;resumeAttempt++){
+   item.resumeOffset=item.loaded||0;
+   item.controller=new AbortController();
+   item.lastProgressAt=Date.now();item.watchdogAbort=false;
+   const watchdog=setInterval(()=>{
+     if(item.paused||item.canceled){item.lastProgressAt=Date.now();return}
+     if(Date.now()-item.lastProgressAt>3000){
+       item.watchdogAbort=true;try{item.controller.abort()}catch(e){}}
+   },500);
+   try{
+    for(let attempt=0;attempt<60;attempt++){
+      res=await fetch("/api/download",{method:"POST",
+        headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.token},
+        body:JSON.stringify(buildDownloadBody(item)),signal:item.controller?.signal});
+      if(res.status!==503||item.canceled)break;
+      try{await res.text()}catch(e){}
+      item.lastProgressAt=Date.now();
+      await new Promise(r=>setTimeout(r,3000+Math.random()*4000));
+      if(item.canceled)throw new Error("canceled");
+    }
+    if(!res.ok){let msg=t("wrongTry");try{msg=(await res.json()).error||msg}catch(e){}throw new Error(msg)}
+    const disp=res.headers.get("Content-Disposition")||"";
+    const m=disp.match(/filename\*=UTF-8''([^;]+)/);
+    item.filename=m?decodeURIComponent(m[1]):"CHK Download.mp4";
+    const resumedFrom=Number(res.headers.get("X-CHK-Resume")||0);
+    const totalHeader=Number(res.headers.get("X-CHK-Total")||0);
+    if(resumedFrom!==item.resumeOffset){
+      /* Server could not resume (processed stream): restart clean. */
+      parts.length=0;item.loaded=0;item.resumeOffset=0}
+    item.total=totalHeader||(item.resumeOffset+
+      Number(res.headers.get("Content-Length")||0));
+    item.actualHeight=Number(res.headers.get("X-CHK-Height")||0);
+    const reader=res.body.getReader();let lastT=Date.now(),lastLoaded=item.loaded;
+    while(true){
+      while(item.paused&&!item.canceled){
+        item.lastProgressAt=Date.now();
+        await new Promise(r=>setTimeout(r,200))}
+      if(item.canceled){try{await reader.cancel()}catch(e){}throw new Error("canceled")}
+      const{done,value}=await reader.read();if(done)break;
+      parts.push(value);item.loaded+=value.length;
+      item.lastProgressAt=Date.now();
+      const now=Date.now();
+      if(now-lastT>750){item.speed=(item.loaded-lastLoaded)/((now-lastT)/1000);lastT=now;lastLoaded=item.loaded;if(!document.hidden)renderQueueItem(item)}
+    }
+    if(item.total&&item.loaded<item.total)
+      throw new Error("stalled");
+    clearInterval(watchdog);break;
+   }catch(e){
+    clearInterval(watchdog);
+    if(item.canceled||e.message==="canceled")throw e;
+    const retryable=item.watchdogAbort||e.message==="stalled"||
+      e.name==="AbortError"||e instanceof TypeError;
+    if(!retryable||resumeAttempt>=60)throw e;
+    item.speed=0;renderQueueItem(item);
+    await new Promise(r=>setTimeout(r,Math.min(3000,400*(resumeAttempt+1))));
     if(item.canceled)throw new Error("canceled");
-  }
-  if(!res.ok){let msg=t("wrongTry");try{msg=(await res.json()).error||msg}catch(e){}throw new Error(msg)}
-  const disp=res.headers.get("Content-Disposition")||"";
-  const m=disp.match(/filename\*=UTF-8''([^;]+)/);
-  item.filename=m?decodeURIComponent(m[1]):"CHK Download.mp4";
-  item.total=Number(res.headers.get("Content-Length")||0);
-  item.actualHeight=Number(res.headers.get("X-CHK-Height")||0);
-  const reader=res.body.getReader();const parts=[];let lastT=Date.now(),lastLoaded=0;
-  while(true){
-    while(item.paused&&!item.canceled)await new Promise(r=>setTimeout(r,200));
-    if(item.canceled){try{await reader.cancel()}catch(e){}throw new Error("canceled")}
-    const{done,value}=await reader.read();if(done)break;
-    parts.push(value);item.loaded+=value.length;
-    const now=Date.now();
-    if(now-lastT>500){item.speed=(item.loaded-lastLoaded)/((now-lastT)/1000);lastT=now;lastLoaded=item.loaded;renderQueueItem(item)}
+   }
   }
   const blob=new Blob(parts,{type:res.headers.get("Content-Type")||"application/octet-stream"});
   item.total=item.total||blob.size;
@@ -2034,9 +2093,9 @@ Object.assign(I18N.roman,{autoNote:"Khudkar run sirf us waqt hota hai jab CHK is
 Object.assign(I18N.en,{myPlan:"My Plan",timeRemaining:"Time Remaining",months:"Months",hours:"Hours",minutes:"Minutes",leftWord:"left",lifetimeNoExpiry:"Lifetime — No Expiry",expiryDateTime:"Expiry Date & Time",startDate:"Start Date",amountPaid:"Amount Paid",notApplicable:"Not applicable",planLimits:"Your Plan Limit",videosPerDay:"Videos per day",profilesLimit:"Profiles",clipsPerVideo:"Clips per video",unlimitedWord:"Unlimited",usedTodayDevice:"Used today (on this device)",remainingToday:"Remaining today",bestQuality:"Best quality"});
 Object.assign(I18N.ur,{myPlan:"میرا پلان",timeRemaining:"باقی وقت",months:"مہینے",hours:"گھنٹے",minutes:"منٹ",leftWord:"باقی",lifetimeNoExpiry:"لائف ٹائم — کوئی اختتام نہیں",expiryDateTime:"ختم ہونے کی تاریخ اور وقت",startDate:"شروع کی تاریخ",amountPaid:"ادا شدہ رقم",notApplicable:"لاگو نہیں",planLimits:"آپ کے پلان کی حد",videosPerDay:"روزانہ ویڈیوز",profilesLimit:"پروفائلز",clipsPerVideo:"ہر ویڈیو کلپس",unlimitedWord:"لامحدود",usedTodayDevice:"آج استعمال شدہ (اس ڈیوائس پر)",remainingToday:"آج باقی",bestQuality:"بہترین معیار"});
 Object.assign(I18N.roman,{myPlan:"Mera Plan",timeRemaining:"Baqi Waqt",months:"Mahinay",hours:"Ghantay",minutes:"Minute",leftWord:"baqi",lifetimeNoExpiry:"Lifetime — Koi Ikhtitam Nahi",expiryDateTime:"Khatam honay ki tareekh aur waqt",startDate:"Shuru ki tareekh",amountPaid:"Ada Shuda Raqam",notApplicable:"Laagu nahi",planLimits:"Aap ke plan ki hadd",videosPerDay:"Rozana videos",profilesLimit:"Profiles",clipsPerVideo:"Har video clips",unlimitedWord:"Lamahdood",usedTodayDevice:"Aaj istemal shuda (is device par)",remainingToday:"Aaj baqi",bestQuality:"Behtareen mayar"});
-Object.assign(I18N.en,{googleConnectedStatus:"Google Connected",googleNotConnected:"Google Not Connected",googleExpired:"Google Connection Expired — Connect Again",connectAgain:"Connect Again",googleDisconnected:"Google disconnected.",googleChecking:"Checking Google connection…"});
-Object.assign(I18N.ur,{googleConnectedStatus:"گوگل کنیکٹ ہے",googleNotConnected:"گوگل کنیکٹ نہیں ہے",googleExpired:"گوگل کنکشن ختم ہو گیا — دوبارہ کنیکٹ کریں",connectAgain:"دوبارہ کنیکٹ کریں",googleDisconnected:"گوگل منقطع ہو گیا۔",googleChecking:"گوگل کنکشن چیک ہو رہا ہے…"});
-Object.assign(I18N.roman,{googleConnectedStatus:"Google Connected Hai",googleNotConnected:"Google Connected Nahi Hai",googleExpired:"Google Connection Khatam Ho Gaya — Dobara Connect Karain",connectAgain:"Dobara Connect Karain",googleDisconnected:"Google disconnect ho gaya.",googleChecking:"Google connection check ho raha hai…"});
+Object.assign(I18N.en,{googleConnectedStatus:"Google Connected",googleNotConnected:"Google Not Connected",googleExpired:"Google Connected — Tap to Reconnect",connectAgain:"Tap to Reconnect",googleDisconnected:"Google disconnected.",googleChecking:"Checking Google connection…",googleTapReconnect:"Google is connected. Tap to reconnect to continue."});
+Object.assign(I18N.ur,{googleConnectedStatus:"گوگل کنیکٹ ہے",googleNotConnected:"گوگل کنیکٹ نہیں ہے",googleExpired:"گوگل کنیکٹ ہے — دوبارہ کنیکٹ کے لیے ٹیپ کریں",connectAgain:"دوبارہ کنیکٹ کے لیے ٹیپ کریں",googleDisconnected:"گوگل منقطع ہو گیا۔",googleChecking:"گوگل کنکشن چیک ہو رہا ہے…",googleTapReconnect:"گوگل کنیکٹ ہے۔ جاری رکھنے کے لیے دوبارہ کنیکٹ پر ٹیپ کریں۔"});
+Object.assign(I18N.roman,{googleConnectedStatus:"Google Connected Hai",googleNotConnected:"Google Connected Nahi Hai",googleExpired:"Google Connected Hai — Dobara Connect Ke Liye Tap Karain",connectAgain:"Dobara Connect Ke Liye Tap Karain",googleDisconnected:"Google disconnect ho gaya.",googleChecking:"Google connection check ho raha hai…",googleTapReconnect:"Google connected hai. Jaari rakhnay ke liye dobara connect par tap karain."});
 
 Object.assign(I18N.en,{multiDlTitle:"Allow Multiple Downloads",multiDlSteps:"These files will save to the Downloads folder one by one. When Chrome asks \"Download multiple files?\" you must click Allow — if you do not, Chrome will save only the first file and block the rest. After clicking Allow, every file will save. Each file below shows Saved or Save Failed, and any blocked file has a Save Again button.",continueBtn:"Continue Download",saveAgain:"Save Again",anchorSavedHint:"Not in Downloads? Chrome may have blocked it — click Save Again."});
 Object.assign(I18N.ur,{multiDlTitle:"متعدد ڈاؤن لوڈز کی اجازت دیں",multiDlSteps:"یہ فائلیں ایک ایک کر کے Downloads فولڈر میں محفوظ ہوں گی۔ جب Chrome پوچھے \"Download multiple files?\" تو Allow ضرور دبائیں — نہ دبایا تو Chrome صرف پہلی فائل محفوظ کرے گا اور باقی روک دے گا۔ Allow دبانے کے بعد ہر فائل محفوظ ہوگی۔ نیچے ہر فائل پر محفوظ یا ناکام لکھا آئے گا، اور رکی ہوئی فائل پر دوبارہ محفوظ کریں کا بٹن ہوگا۔",continueBtn:"ڈاؤن لوڈ جاری رکھیں",saveAgain:"دوبارہ محفوظ کریں",anchorSavedHint:"Downloads میں نہیں ہے؟ Chrome نے روکا ہوگا — دوبارہ محفوظ کریں دبائیں۔"});
@@ -2094,36 +2153,86 @@ PAGE_RENDER.errors=function(main){
    catch(e){out.textContent="✖ "+t("offline")}}};
 
 /* ---------------- Google Docs ---------------- */
-let gDocs=[];try{gDocs=JSON.parse(gStore0())}catch(e){gDocs=[]}
-function gStore0(){try{return sessionStorage.getItem("chk_g_picked")||"[]"}catch(e){return"[]"}}
-function savePickedDocs(){try{sessionStorage.setItem("chk_g_picked",JSON.stringify(gDocs))}catch(e){}}
+/* Google connection persistence (owner rule): once connected, the app
+   NEVER disconnects by itself. Connected flag + name + selected Docs live
+   in localStorage across refresh/reopen/silent update/deploy. The access
+   token itself stays in sessionStorage only and is silently renewed;
+   token expiry never clears the connection or selected Docs. Only the
+   user's explicit Disconnect button ends the connection. */
+function gLocalGet(k){try{return localStorage.getItem(k)||""}catch(e){return""}}
+function gLocalSet(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+/* Migrate old sessionStorage state forward without losing anything. */
+try{
+ if(!gLocalGet("chk_g_picked")&&sessionStorage.getItem("chk_g_picked"))
+  gLocalSet("chk_g_picked",sessionStorage.getItem("chk_g_picked"));
+ if(sessionStorage.getItem("chk_g_token")&&!gLocalGet("chk_g_connected"))
+  gLocalSet("chk_g_connected","1");
+ if(!gLocalGet("chk_g_name")&&sessionStorage.getItem("chk_g_name"))
+  gLocalSet("chk_g_name",sessionStorage.getItem("chk_g_name"));
+}catch(e){}
+let gDocs=[];try{gDocs=JSON.parse(gLocalGet("chk_g_picked")||"[]")}catch(e){gDocs=[]}
+if(!Array.isArray(gDocs))gDocs=[];
+function savePickedDocs(){gLocalSet("chk_g_picked",JSON.stringify(gDocs))}
 let gLoadedLinks=[],gLoadedName="",gLoadedDoc=null;
 let gAccessibleDocs=[],gDocsNextPage="",gDocsLoading=false;
 const gStore={get(k){try{return sessionStorage.getItem(k)||""}catch(e){return""}},
  set(k,v){try{v?sessionStorage.setItem(k,v):sessionStorage.removeItem(k)}catch(e){}}};
+let gConnected=gLocalGet("chk_g_connected")==="1";
 let gToken=gStore.get("chk_g_token"),gTokenExp=Number(gStore.get("chk_g_exp"))||0,
- gName=gStore.get("chk_g_name"),gChecking=false,gLastValidate=0;
-function saveGoogleSession(){gStore.set("chk_g_token",gToken);gStore.set("chk_g_exp",gTokenExp?String(gTokenExp):"");gStore.set("chk_g_name",gName)}
-function googleState(){if(!gToken)return"off";return(gTokenExp&&gTokenExp>Date.now()+15000)?"on":"exp"}
+ gName=gLocalGet("chk_g_name"),gChecking=false,gLastValidate=0,
+ gNeedsReconnect=false,gSilentRenewAt=0,gRenewTimer=null;
+function saveGoogleSession(){gStore.set("chk_g_token",gToken);
+ gStore.set("chk_g_exp",gTokenExp?String(gTokenExp):"");
+ gLocalSet("chk_g_connected",gConnected?"1":"");
+ gLocalSet("chk_g_name",gName);savePickedDocs()}
+function googleTokenValid(){return !!(gToken&&gTokenExp&&gTokenExp>Date.now()+15000)}
+function googleState(){if(googleTokenValid())return"on";
+ return gConnected?"reconnect":"off"}
 function googleStatusHtml(){const st=googleState();
  if(gChecking&&st==="on")return'<span class="g-dot" aria-hidden="true"></span><span>'+esc(t("googleChecking"))+'</span>';
  if(st==="on")return'<span class="g-dot" aria-hidden="true"></span><span>✔ '+esc(t("googleConnectedStatus"))+'</span>'+
   (gName?'<span class="g-name">'+esc(gName)+'</span>':"")+
   '<button class="btn-red" data-gact="disconnect">'+esc(t("disconnectGoogle"))+'</button>';
- if(st==="exp")return'<span class="g-dot" aria-hidden="true"></span><span>⚠ '+esc(t("googleExpired"))+'</span>'+
+ if(st==="reconnect")return'<span class="g-dot" aria-hidden="true"></span><span>✔ '+esc(t("googleConnectedStatus"))+'</span>'+
+  (gName?'<span class="g-name">'+esc(gName)+'</span>':"")+
   '<button class="btn-cyan" data-gact="connect">🔗 '+esc(t("connectAgain"))+'</button>'+
   '<button class="btn-ghost" data-gact="disconnect">'+esc(t("disconnectGoogle"))+'</button>';
  return'<span class="g-dot" aria-hidden="true"></span><span>✖ '+esc(t("googleNotConnected"))+'</span>'+
   '<button class="btn-cyan" data-gact="connect">🔗 '+esc(t("connectGoogle"))+'</button>'}
 function updateGoogleStatusUI(){const st=googleState();
  $$("[data-gstatus]").forEach(el=>{el.className="g-status "+st;el.innerHTML=googleStatusHtml()})}
-function markGoogleExpired(){if(gTokenExp>Date.now())gTokenExp=Date.now();saveGoogleSession();updateGoogleStatusUI()}
+function markGoogleExpired(){/* token expired/rejected: connection, name and
+   selected Docs stay saved; try silent renewal, else gentle reconnect. */
+ if(gTokenExp>Date.now())gTokenExp=Date.now();
+ gNeedsReconnect=true;saveGoogleSession();updateGoogleStatusUI();
+ silentRenewGoogle().catch(()=>{})}
+function scheduleGoogleRenewal(){clearTimeout(gRenewTimer);
+ if(!gConnected)return;
+ const wait=googleTokenValid()?Math.max(5000,gTokenExp-Date.now()-120000):3000;
+ gRenewTimer=setTimeout(()=>{silentRenewGoogle().catch(()=>{})},wait)}
+async function silentRenewGoogle(){if(!gConnected||googleTokenValid())return googleTokenValid();
+ if(Date.now()-gSilentRenewAt<30000)return false;
+ gSilentRenewAt=Date.now();
+ try{await connectGoogle({silent:true});gNeedsReconnect=false;
+  updateGoogleStatusUI();scheduleGoogleRenewal();return true}
+ catch(e){gNeedsReconnect=true;updateGoogleStatusUI();return false}}
+async function ensureGoogleToken(){if(googleTokenValid())return true;
+ if(gConnected&&await silentRenewGoogle())return true;
+ if(gConnected){gNeedsReconnect=true;updateGoogleStatusUI();
+  throw new Error(t("googleTapReconnect"))}
+ throw new Error(t("googleNotConnected"))}
+window.addEventListener("focus",()=>{if(gConnected&&!googleTokenValid())silentRenewGoogle().catch(()=>{})});
+document.addEventListener("visibilitychange",()=>{
+ if(document.visibilityState==="visible"&&gConnected&&!googleTokenValid())
+  silentRenewGoogle().catch(()=>{})});
 async function fetchGoogleName(){const r=await fetch("https://openidconnect.googleapis.com/v1/userinfo",
   {headers:{Authorization:"Bearer "+gToken}});
  if(r.status===401){markGoogleExpired();return false}
  if(!r.ok)return false;
  const d=await r.json();gName=d.name||gName;saveGoogleSession();return true}
 async function validateGoogleConnection(){updateGoogleStatusUI();
+ if(gConnected&&!googleTokenValid()){silentRenewGoogle().then(ok=>{
+   if(ok)validateGoogleConnection()}).catch(()=>{});return}
  if(googleState()!=="on")return;
  if(Date.now()-gLastValidate<60000&&gName)return;
  gLastValidate=Date.now();gChecking=true;updateGoogleStatusUI();
@@ -2131,7 +2240,8 @@ async function validateGoogleConnection(){updateGoogleStatusUI();
  gChecking=false;updateGoogleStatusUI()}
 function disconnectGoogle(){if(gToken&&window.google&&google.accounts&&google.accounts.oauth2)
   try{google.accounts.oauth2.revoke(gToken,()=>{})}catch(e){}
- gToken="";gTokenExp=0;gName="";gDocs=[];savePickedDocs();gLastValidate=0;saveGoogleSession();updateGoogleStatusUI();
+ gToken="";gTokenExp=0;gName="";gDocs=[];gConnected=false;gNeedsReconnect=false;
+ clearTimeout(gRenewTimer);gLastValidate=0;saveGoogleSession();updateGoogleStatusUI();
  const list=$("#gd-list");if(list)list.innerHTML='<p class="muted">'+esc(t("noDocs"))+'</p>';
  const links=$("#gd-links");if(links)links.value="";
  const count=$("#gd-count");if(count)count.textContent=""}
@@ -2142,8 +2252,12 @@ async function googleConnectFlow(){setWorker("docs","working");
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gact]");if(!b)return;
  if(b.dataset.gact==="disconnect"){disconnectGoogle();toast(t("googleDisconnected"))}
  else googleConnectFlow()});
-setInterval(()=>{if($("[data-gstatus]"))updateGoogleStatusUI()},20000);
-function connectGoogle(){return new Promise(async(resolve,reject)=>{
+setInterval(()=>{if($("[data-gstatus]"))updateGoogleStatusUI();
+ if(gConnected&&gTokenExp&&gTokenExp-Date.now()<120000&&!googleTokenValid())
+  silentRenewGoogle().catch(()=>{})},20000);
+scheduleGoogleRenewal();
+function connectGoogle(opts){const silent=!!(opts&&opts.silent);
+ return new Promise(async(resolve,reject)=>{
  const cid=await ensureGoogleConfig();
  if(!cid)return reject(new Error(t("googleNotConfigured")));
  const wait=()=>new Promise(r=>{const c=setInterval(()=>{if(window.google&&google.accounts&&google.accounts.oauth2){clearInterval(c);r()}},120);
@@ -2153,16 +2267,28 @@ function connectGoogle(){return new Promise(async(resolve,reject)=>{
  const client=google.accounts.oauth2.initTokenClient({client_id:cid,
   scope:"openid profile https://www.googleapis.com/auth/drive.file",
   callback:resp=>{if(resp&&resp.access_token){gToken=resp.access_token;
-    gTokenExp=Date.now()+((Number(resp.expires_in)||3600)*1000);gName="";gLastValidate=0;
-    saveGoogleSession();updateGoogleStatusUI();
+    gTokenExp=Date.now()+((Number(resp.expires_in)||3600)*1000);
+    gConnected=true;gNeedsReconnect=false;gLastValidate=0;
+    saveGoogleSession();updateGoogleStatusUI();scheduleGoogleRenewal();
     fetchGoogleName().then(()=>updateGoogleStatusUI()).catch(()=>{});resolve()}
-   else reject(new Error(t("wrongTry")))},
-  error_callback:()=>reject(new Error(t("wrongTry")))});
- client.requestAccessToken()})}
-async function driveFetch(path){if(googleState()==="exp"){markGoogleExpired();throw new Error(t("googleExpired"))}
- const r=await fetch("https://www.googleapis.com/drive/v3/"+path,
- {headers:{Authorization:"Bearer "+gToken}});
- if(r.status===401){markGoogleExpired();throw new Error(t("googleExpired"))}
+   else reject(new Error(silent?t("googleTapReconnect"):t("wrongTry")))},
+  error_callback:()=>reject(new Error(silent?t("googleTapReconnect"):t("wrongTry")))});
+ /* silent: prompt "none" renews without any popup when Google allows;
+    interactive connect keeps the normal account/consent flow. */
+ client.requestAccessToken(silent?{prompt:"none"}:{})})}
+async function googleAuthedFetch(url,opts){await ensureGoogleToken();
+ let r=await fetch(url,{...(opts||{}),
+  headers:{...((opts&&opts.headers)||{}),Authorization:"Bearer "+gToken}});
+ if(r.status===401){/* token rejected: silent renew + one retry, never disconnect */
+  gTokenExp=Date.now();gSilentRenewAt=0;
+  if(await silentRenewGoogle()){
+   r=await fetch(url,{...(opts||{}),
+    headers:{...((opts&&opts.headers)||{}),Authorization:"Bearer "+gToken}})}
+  if(r.status===401){markGoogleExpired();
+   throw new Error(t("googleTapReconnect"))}}
+ return r}
+async function driveFetch(path){
+ const r=await googleAuthedFetch("https://www.googleapis.com/drive/v3/"+path);
  if(!r.ok)throw new Error(t("wrongTry"));return r}
 let gapiLoading=null;
 function loadGapiPicker(){if(window.google&&google.picker)return Promise.resolve();
@@ -2176,7 +2302,9 @@ function loadGapiPicker(){if(window.google&&google.picker)return Promise.resolve
   document.head.appendChild(sc)});
  return gapiLoading}
 async function openGooglePicker(){
- if(googleState()!=="on"){try{await connectGoogle()}catch(e){toast(e.message);return}}
+ if(googleState()!=="on"){
+  if(!(gConnected&&await silentRenewGoogle())){
+   try{await connectGoogle()}catch(e){toast(e.message);return}}}
  const cid=await ensureGoogleConfig();
  try{await loadGapiPicker()}catch(e){toast(t("pickerFailed"));return}
  try{
@@ -2220,7 +2348,7 @@ async function loadDocLinks(id,name,mimeType){
    Picker (drive.file scope). Removals are batched per Doc, persisted
    for retry, and never claimed done until Drive confirms the update. */
 function docIsWritable(docId){
- return !!docId&&googleState()==="on"&&gDocs.some(d=>d.id===docId)}
+ return !!docId&&gConnected&&gDocs.some(d=>d.id===docId)}
 function removeLinksFromDocText(text,urls){
  const targets=new Set(urls);let removed=0;
  const out=String(text||"").split("\n").map(line=>{
@@ -2247,12 +2375,9 @@ function queueDocRemoval(docId,docName,docMime,url){
 async function driveUpdateDocText(docId,mimeType,text){
  const isSheet=(mimeType||"").includes("spreadsheet");
  const contentType=isSheet?"text/csv":"text/plain";
- const r=await fetch("https://www.googleapis.com/upload/drive/v3/files/"+
+ const r=await googleAuthedFetch("https://www.googleapis.com/upload/drive/v3/files/"+
    encodeURIComponent(docId)+"?uploadType=media",
-   {method:"PATCH",
-    headers:{Authorization:"Bearer "+gToken,"Content-Type":contentType},
-    body:text});
- if(r.status===401){markGoogleExpired();throw new Error(t("googleExpired"))}
+   {method:"PATCH",headers:{"Content-Type":contentType},body:text});
  if(!r.ok)throw new Error(t("wrongTry"));
  return r;
 }
@@ -2290,7 +2415,8 @@ window.flushDocRemovals=flushDocRemovals;
 window.removeLinksFromDocText=removeLinksFromDocText;
 
 async function loadAccessibleDocs(more){
- if(googleState()!=="on"||gDocsLoading)return;
+ if(gDocsLoading||!gConnected)return;
+ if(!googleTokenValid()&&!(await silentRenewGoogle()))return;
  gDocsLoading=true;
  try{
    const q=encodeURIComponent("(mimeType='application/vnd.google-apps.document' or mimeType='application/vnd.google-apps.spreadsheet') and trashed=false");
