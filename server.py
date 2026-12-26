@@ -61,6 +61,14 @@ REOPEN_HASH = os.environ.get(
     "CHK_REOPEN_HASH",
     "aeb0aaeea73430d72398517bbd74d19f67c242ed0daad6de819e9ad8fac78983")
 SESSION_SECRET = (os.environ.get("CHK_SESSION_SECRET") or secrets.token_hex(32)).encode()
+def verify_reopen_password(password):
+    """Common app-open password check (hash only). Used for unlock and
+    for password-gated removals (admin/member/device record)."""
+    digest = hashlib.sha256(
+        (REOPEN_SALT + str(password or "")).encode()).hexdigest()
+    return hmac.compare_digest(digest, REOPEN_HASH)
+
+
 SESSION_TTL = 400 * 24 * 3600
 DEFAULT_ADMIN_LIMIT = 100
 RECORDS_MAX = 1000
@@ -1934,9 +1942,7 @@ class Handler(BaseHTTPRequestHandler):
         if not ok:
             return self.send_session_error(message, info)
         body = self.read_json()
-        digest = hashlib.sha256(
-            (REOPEN_SALT + str(body.get("password") or "")).encode()).hexdigest()
-        if not hmac.compare_digest(digest, REOPEN_HASH):
+        if not verify_reopen_password(body.get("password")):
             return self.send_json(
                 {"error": "Wrong password. Please enter the correct password."}, 401)
         try:
@@ -2093,6 +2099,10 @@ class Handler(BaseHTTPRequestHandler):
                 store_member_extend(email, body, self._days_from))
         if path == "/api/admin/members/remove" and method == "POST":
             body = self.read_json()
+            if not verify_reopen_password(body.get("password")):
+                return self.send_json(
+                    {"error": "Wrong password. Please enter the correct password.",
+                     "code": "wrong_password"}, 401)
             email = str(body.get("email") or "").strip().lower()
             return self.send_json(store_member_remove(email))
         if path == "/api/admin/admins" and method == "POST":
@@ -2106,6 +2116,10 @@ class Handler(BaseHTTPRequestHandler):
                 email, info["email"] or "Admin"))
         if path == "/api/admin/admins/remove" and method == "POST":
             body = self.read_json()
+            if not verify_reopen_password(body.get("password")):
+                return self.send_json(
+                    {"error": "Wrong password. Please enter the correct password.",
+                     "code": "wrong_password"}, 401)
             email = str(body.get("email") or "").strip().lower()
             if is_main_admin(email):
                 return self.send_json(
@@ -2127,6 +2141,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(store_records())
         if path == "/api/admin/records/remove" and method == "POST":
             body = self.read_json()
+            if not verify_reopen_password(body.get("password")):
+                return self.send_json(
+                    {"error": "Wrong password. Please enter the correct password.",
+                     "code": "wrong_password"}, 401)
             return self.send_json(store_records_remove(
                 str(body.get("id") or ""), str(body.get("key") or "")))
         if path == "/api/admin/records/clear" and method == "POST":
