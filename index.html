@@ -2868,7 +2868,7 @@ function connectGoogle(opts){const silent=!!(opts&&opts.silent);
  await wait();
  if(!(window.google&&google.accounts&&google.accounts.oauth2))return reject(new Error(t("wrongTry")));
  const client=google.accounts.oauth2.initTokenClient({client_id:cid,
-  scope:"openid profile https://www.googleapis.com/auth/drive.file",
+  scope:"openid profile https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/spreadsheets",
   callback:resp=>{if(resp&&resp.access_token){gToken=resp.access_token;
     gTokenExp=Date.now()+((Number(resp.expires_in)||3600)*1000);
     gConnected=true;gNeedsReconnect=false;gLastValidate=0;gLocalSet("chk_g_connected_at",String(Math.floor(Date.now()/1000)));
@@ -3111,7 +3111,7 @@ async function loadAccessibleDocs(more){
  gDocsLoading=true;
  try{
    const q=encodeURIComponent("(mimeType='application/vnd.google-apps.document' or mimeType='application/vnd.google-apps.spreadsheet') and trashed=false");
-   let path="files?q="+q+"&pageSize=100&orderBy=modifiedTime%20desc"+
+   let path="files?q="+q+"&pageSize=1000&orderBy=modifiedTime%20desc"+
      "&fields="+encodeURIComponent("nextPageToken,files(id,name,mimeType,modifiedTime)");
    if(more&&gDocsNextPage)path+="&pageToken="+encodeURIComponent(gDocsNextPage);
    const r=await driveFetch(path);
