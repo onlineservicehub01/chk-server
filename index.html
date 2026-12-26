@@ -2135,7 +2135,9 @@ PAGE_RENDER.bulk=function(main){
  '<button class="btn-red big-btn" id="bk-delete-selected">🗑 '+esc(t("deleteSelected"))+'</button>'+
  '<input type="text" id="bk-search" placeholder="'+esc(t("searchProfile"))+'" style="flex:1;min-width:150px"></div>'+
  '<div class="panel" style="padding:12px 16px"><span id="bk-folder-status">📁 …</span></div>'+
+ '<div class="row" style="margin-bottom:10px"><button class="btn-blue" id="bk-refresh">Refresh List</button><button class="btn-cyan" id="bk-sort">Sort A-Z</button><button class="btn-green" id="bk-sel-dl">Select All (Download)</button><button class="btn-red" id="bk-desel-dl">Deselect All (Download)</button><button class="btn-pale" id="bk-sel-clips">Select All (Clips)</button><button class="btn-red" id="bk-desel-clips">Deselect All (Clips)</button></div>'+
  '<div class="panel"><h3>'+esc(t("bulkProfiles"))+'</h3><div id="bk-list"></div></div>'+
+ '<div class="panel"><h3>Selected Profiles pe Clip Settings Apply Karo</h3><div class="row"><label>Clip Count: <input type="number" id="bk-apply-count" value="2" min="1" style="width:70px"></label><button class="btn-green big-btn" id="bk-apply">Save Bulk Settings</button></div></div>'+
  '<div class="panel"><h3>'+esc(t("clipSettings"))+'</h3>'+
  checkRow("bk-clips-on",t("clipsEnabled"),S.clips.enabled)+
  field(t("clipsPerVideo"),num("bk-clips-per",S.clips.perVideo,1,50))+
@@ -2209,6 +2211,13 @@ PAGE_RENDER.bulk=function(main){
     if(docId&&opts.autoRemoveDoc&&!opts.docWritable)toast(t("docRemoveNeedsSelect"),7000)}};
  renderList();updateFolderStatusUI();
  $("#bk-search").oninput=renderList;
+ $("#bk-refresh").onclick=async()=>{await loadAccessibleDocs(true);for(const d of gAccessibleDocs){try{const links=await loadDocLinks(d.id,d.name,d.mimeType);if(links.length)upsertBulkProfile(d.name,links,3,{docId:d.id,docName:d.name,docMime:d.mimeType||"",docWritable:docIsWritable(d.id),autoRemoveDoc:true})}catch(e){}}renderList();toast(t("savedOk"))};
+ $("#bk-sort").onclick=()=>{bulkProfiles.sort((a,b)=>a.name.localeCompare(b.name));saveLocal();renderList()};
+ $("#bk-sel-dl").onclick=()=>{bulkProfiles.forEach(p=>p.download=true);saveLocal();renderList()};
+ $("#bk-desel-dl").onclick=()=>{bulkProfiles.forEach(p=>p.download=false);saveLocal();renderList()};
+ $("#bk-sel-clips").onclick=()=>{bulkProfiles.forEach(p=>{p.clips=true;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=true});saveLocal();renderList()};
+ $("#bk-desel-clips").onclick=()=>{bulkProfiles.forEach(p=>{p.clips=false;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=false});saveLocal();renderList()};
+ $("#bk-apply").onclick=()=>{const n=Math.max(1,Number(val("bk-apply-count"))||2);const sel=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);const targets=sel.length?sel:bulkProfiles.map((_,i)=>i);targets.forEach(i=>{const p=bulkProfiles[i];p.clips=true;p.clipCount=n;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=true;overrides[p.name].clipCount=n});S.clips.enabled=true;S.clips.mode="parts";S.clips.perVideo=n;saveSettings();saveLocal();renderList();toast(t("savedOk"))};
  $("#bk-add").onclick=()=>editBulk(null,renderList);
  $("#bk-download-all").onclick=()=>{bulkProfiles.filter(p=>p.download!==false)
    .forEach(p=>downloadBulkToday(p,S.quality));showPage("run")};
