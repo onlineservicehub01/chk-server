@@ -24,7 +24,9 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import copy
 import os
+import queue
 import re
 import secrets
 import socket
@@ -74,24 +76,153 @@ DATA_FILE = os.environ.get("CHK_DATA_FILE") or os.path.join(
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 _data_lock = threading.Lock()
 _db_ready = False
+_db_init_lock = threading.Lock()
+# Scale hardening (2026-12-26): members/admins/records live in indexed
+# Postgres tables, NOT one giant JSONB row. The old design loaded and
+# rewrote the ENTIRE member list on every login/check under one global
+# lock with a fresh DB connection per operation; at millions of members
+# that collapses. Now: PK lookup by email, connection pool, COUNT(*)
+# totals, paginated admin list, bulk insert. The JSON file / chk_state
+# row remain only as local fallback + one-time migration source.
+DB_POOL_SIZE = max(1, int(os.environ.get("CHK_DB_POOL", "10")))
+_db_pool = queue.Queue(maxsize=DB_POOL_SIZE)
+_db_pool_count = [0]
+_db_pool_lock = threading.Lock()
 
 
-def _db_conn():
+def _db_new_conn():
     import psycopg
     return psycopg.connect(DATABASE_URL, connect_timeout=10)
+
+
+def _db_get():
+    try:
+        conn = _db_pool.get_nowait()
+        if conn.closed:
+            raise Exception("closed")
+        return conn
+    except Exception:
+        return _db_new_conn()
+
+
+def _db_put(conn):
+    try:
+        if conn.closed:
+            return
+        conn.rollback()
+        _db_pool.put_nowait(conn)
+    except Exception:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+class _Db:
+    """Pooled connection context manager."""
+    def __enter__(self):
+        self.conn = _db_get()
+        _db_init(self.conn)
+        return self.conn
+
+    def __exit__(self, *exc):
+        if exc[0] is not None:
+            try:
+                self.conn.rollback()
+            except Exception:
+                pass
+        _db_put(self.conn)
+        return False
 
 
 def _db_init(conn):
     global _db_ready
     if _db_ready:
         return
-    with conn.cursor() as cur:
-        cur.execute("CREATE TABLE IF NOT EXISTS chk_state "
-                    "(id INTEGER PRIMARY KEY, data JSONB NOT NULL)")
-        cur.execute("INSERT INTO chk_state (id, data) VALUES (1, '{}'::jsonb) "
-                    "ON CONFLICT (id) DO NOTHING")
-    conn.commit()
-    _db_ready = True
+    with _db_init_lock:
+        if _db_ready:
+            return
+        with conn.cursor() as cur:
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_state "
+                        "(id INTEGER PRIMARY KEY, data JSONB NOT NULL)")
+            cur.execute("INSERT INTO chk_state (id, data) VALUES (1, '{}'::jsonb) "
+                        "ON CONFLICT (id) DO NOTHING")
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_members ("
+                        "email TEXT PRIMARY KEY, plan TEXT DEFAULT '', "
+                        "added BIGINT, expires BIGINT, price TEXT DEFAULT '', "
+                        "note TEXT DEFAULT '', device_jti TEXT)")
+            cur.execute("CREATE INDEX IF NOT EXISTS chk_members_added_idx "
+                        "ON chk_members (added DESC)")
+            cur.execute("CREATE INDEX IF NOT EXISTS chk_members_expires_idx "
+                        "ON chk_members (expires)")
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_admins ("
+                        "email TEXT PRIMARY KEY, added BIGINT, "
+                        "added_by TEXT DEFAULT '')")
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_meta ("
+                        "key TEXT PRIMARY KEY, value TEXT)")
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_records ("
+                        "id TEXT PRIMARY KEY, time BIGINT, event TEXT, "
+                        "role TEXT, name TEXT, email TEXT, device TEXT, "
+                        "browser TEXT, os TEXT, ip_hash TEXT)")
+            cur.execute("CREATE INDEX IF NOT EXISTS chk_records_time_idx "
+                        "ON chk_records (time DESC)")
+            cur.execute("CREATE INDEX IF NOT EXISTS chk_records_email_idx "
+                        "ON chk_records (email)")
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_revoked ("
+                        "jti TEXT PRIMARY KEY, ts BIGINT)")
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_locked ("
+                        "jti TEXT PRIMARY KEY, ts BIGINT)")
+            try:
+                cur.execute("SAVEPOINT chk_trgm")
+                cur.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+                cur.execute("CREATE INDEX IF NOT EXISTS chk_members_email_trgm "
+                            "ON chk_members USING gin (email gin_trgm_ops)")
+                cur.execute("RELEASE SAVEPOINT chk_trgm")
+            except Exception:
+                # Savepoint rollback only: table creation above must
+                # never be undone by an optional extension failure.
+                cur.execute("ROLLBACK TO SAVEPOINT chk_trgm")
+            # One-time migration from the old single JSONB row.
+            cur.execute("SELECT value FROM chk_meta WHERE key='migrated_v2'")
+            if not cur.fetchone():
+                cur.execute("SELECT data FROM chk_state WHERE id = 1")
+                row = cur.fetchone()
+                old = row[0] if row and isinstance(row[0], dict) else {}
+                for email, r in (old.get("members") or {}).items():
+                    cur.execute(
+                        "INSERT INTO chk_members VALUES (%s,%s,%s,%s,%s,%s,%s) "
+                        "ON CONFLICT (email) DO NOTHING",
+                        (email, r.get("plan", ""), r.get("added"),
+                         r.get("expires"), r.get("price", ""),
+                         r.get("note", ""), r.get("device_jti")))
+                for email, r in (old.get("admins") or {}).items():
+                    cur.execute(
+                        "INSERT INTO chk_admins VALUES (%s,%s,%s) "
+                        "ON CONFLICT (email) DO NOTHING",
+                        (email, r.get("added"), r.get("added_by", "")))
+                for r in (old.get("records") or []):
+                    cur.execute(
+                        "INSERT INTO chk_records VALUES "
+                        "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                        "ON CONFLICT (id) DO NOTHING",
+                        (r.get("id"), r.get("time"), r.get("event"),
+                         r.get("role"), r.get("name"), r.get("email"),
+                         r.get("device"), r.get("browser"), r.get("os"),
+                         r.get("ip_hash")))
+                for jti, ts in (old.get("revoked") or {}).items():
+                    cur.execute("INSERT INTO chk_revoked VALUES (%s,%s) "
+                                "ON CONFLICT DO NOTHING", (jti, ts))
+                for jti, ts in (old.get("locked") or {}).items():
+                    cur.execute("INSERT INTO chk_locked VALUES (%s,%s) "
+                                "ON CONFLICT DO NOTHING", (jti, ts))
+                cur.execute(
+                    "INSERT INTO chk_meta VALUES ('admin_limit', %s) "
+                    "ON CONFLICT (key) DO NOTHING",
+                    (str(old.get("admin_limit") or DEFAULT_ADMIN_LIMIT),))
+                cur.execute("INSERT INTO chk_meta VALUES ('migrated_v2','1') "
+                            "ON CONFLICT (key) DO NOTHING")
+        conn.commit()
+        _db_ready = True
 
 
 def _defaults(data):
@@ -104,17 +235,7 @@ def _defaults(data):
     return data
 
 
-def _load_data():
-    if DATABASE_URL:
-        try:
-            with _db_conn() as conn:
-                _db_init(conn)
-                with conn.cursor() as cur:
-                    cur.execute("SELECT data FROM chk_state WHERE id = 1")
-                    row = cur.fetchone()
-                return _defaults(row[0] if row and isinstance(row[0], dict) else {})
-        except Exception:
-            pass  # fall through to local file so CHK keeps running
+def _load_file():
     try:
         with open(DATA_FILE, encoding="utf-8") as fh:
             data = json.load(fh)
@@ -123,18 +244,7 @@ def _load_data():
     return _defaults(data)
 
 
-def _save_data(data):
-    if DATABASE_URL:
-        try:
-            with _db_conn() as conn:
-                _db_init(conn)
-                with conn.cursor() as cur:
-                    cur.execute("UPDATE chk_state SET data = %s::jsonb WHERE id = 1",
-                                (json.dumps(data),))
-                conn.commit()
-                return
-        except Exception:
-            pass  # fall through to local file
+def _save_file(data):
     tmp = DATA_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(data, fh)
@@ -142,16 +252,485 @@ def _save_data(data):
 
 
 def data_update(fn):
+    """Local-file fallback only (no DATABASE_URL)."""
     with _data_lock:
-        data = _load_data()
+        data = _load_file()
         result = fn(data)
-        _save_data(data)
+        _save_file(data)
         return result
 
 
 def data_read(fn):
     with _data_lock:
-        return fn(_load_data())
+        return fn(_load_file())
+
+
+# Session-validation short cache: at massive scale every API call must
+# not hit the DB. 5s TTL; cleared instantly on any local access change
+# (remove/extend/lock/revoke/device bind). Removal therefore applies
+# at the next check, at most 5s later on another instance.
+SESSION_CACHE_TTL = float(os.environ.get("CHK_SESSION_CACHE_TTL", "5"))
+_session_cache = {}
+_session_cache_lock = threading.Lock()
+
+
+def _session_cache_clear():
+    with _session_cache_lock:
+        _session_cache.clear()
+
+
+def _member_row(r):
+    return {"plan": r[0] or "", "added": r[1], "expires": r[2],
+            "price": r[3] or "", "note": r[4] or "", "device_jti": r[5]}
+
+
+def store_access(email):
+    """(role, row) by indexed PK lookup, or (None, None)."""
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT added FROM chk_admins WHERE email=%s", (email,))
+            row = cur.fetchone()
+            if row:
+                return "admin", {"plan": "Unlimited", "expires": None,
+                                 "added": row[0]}
+            cur.execute("SELECT plan,added,expires,price,note,device_jti "
+                        "FROM chk_members WHERE email=%s", (email,))
+            row = cur.fetchone()
+            if row:
+                return "member", _member_row(row)
+            return None, None
+    def lookup(data):
+        if email in data["admins"]:
+            return "admin", {"plan": "Unlimited", "expires": None,
+                             "added": data["admins"][email].get("added")}
+        row = data["members"].get(email)
+        return ("member", row) if row else (None, None)
+    return data_read(lookup)
+
+
+def store_session_flags(jti):
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM chk_revoked WHERE jti=%s", (jti,))
+            if cur.fetchone():
+                return "revoked"
+            cur.execute("SELECT 1 FROM chk_locked WHERE jti=%s", (jti,))
+            return "locked" if cur.fetchone() else "open"
+    def check(data):
+        if jti in data["revoked"]:
+            return "revoked"
+        return "locked" if jti in data["locked"] else "open"
+    return data_read(check)
+
+
+def store_bind_device(email, jti):
+    _session_cache_clear()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE chk_members SET device_jti=%s WHERE email=%s",
+                        (jti, email))
+            conn.commit()
+        return
+    def bind(data):
+        if email in data["members"]:
+            data["members"][email]["device_jti"] = jti
+    data_update(bind)
+
+
+def store_unlock(jti):
+    _session_cache_clear()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM chk_locked WHERE jti=%s", (jti,))
+            conn.commit()
+        return
+    data_update(lambda d: d["locked"].pop(jti, None))
+
+
+def store_lock(jti):
+    _session_cache_clear()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("INSERT INTO chk_locked VALUES (%s,%s) "
+                        "ON CONFLICT (jti) DO UPDATE SET ts=EXCLUDED.ts",
+                        (jti, int(time.time())))
+            conn.commit()
+        return
+    data_update(lambda d: d["locked"].__setitem__(jti, int(time.time())))
+
+
+def store_revoke(jti, email):
+    _session_cache_clear()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("INSERT INTO chk_revoked VALUES (%s,%s) "
+                        "ON CONFLICT DO NOTHING", (jti, int(time.time())))
+            cur.execute("DELETE FROM chk_locked WHERE jti=%s", (jti,))
+            cur.execute("UPDATE chk_members SET device_jti=NULL "
+                        "WHERE email=%s AND device_jti=%s", (email, jti))
+            conn.commit()
+        return
+    def revoke(data):
+        data["revoked"][jti] = int(time.time())
+        data["locked"].pop(jti, None)
+        row = data["members"].get(email)
+        if row and row.get("device_jti") == jti:
+            row["device_jti"] = None
+    data_update(revoke)
+
+
+def store_add_record(entry):
+    if DATABASE_URL:
+        cutoff = int(time.time() - RECORDS_KEEP_DAYS * 86400)
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO chk_records VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT (id) DO NOTHING",
+                (entry["id"], entry["time"], entry["event"], entry["role"],
+                 entry["name"], entry["email"], entry["device"],
+                 entry["browser"], entry["os"], entry["ip_hash"]))
+            cur.execute("DELETE FROM chk_records WHERE time <= %s", (cutoff,))
+            cur.execute("DELETE FROM chk_records WHERE id IN "
+                        "(SELECT id FROM chk_records ORDER BY time DESC "
+                        "OFFSET %s)", (RECORDS_MAX,))
+            conn.commit()
+        return
+    def add(data):
+        cutoff = time.time() - RECORDS_KEEP_DAYS * 86400
+        data["records"] = [r for r in data["records"] if r["time"] > cutoff]
+        data["records"].append(entry)
+        data["records"] = data["records"][-RECORDS_MAX:]
+    data_update(add)
+
+
+def store_admin_state(search="", page=1, per_page=50):
+    page = max(1, page)
+    per_page = min(200, max(1, per_page))
+    offset = (page - 1) * per_page
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM chk_members")
+            total = cur.fetchone()[0]
+            if search:
+                cur.execute("SELECT COUNT(*) FROM chk_members "
+                            "WHERE email ILIKE %s", ("%" + search + "%",))
+                filtered = cur.fetchone()[0]
+                cur.execute(
+                    "SELECT email,plan,added,expires,price,note "
+                    "FROM chk_members WHERE email ILIKE %s "
+                    "ORDER BY email LIMIT %s OFFSET %s",
+                    ("%" + search + "%", per_page, offset))
+            else:
+                filtered = total
+                cur.execute(
+                    "SELECT email,plan,added,expires,price,note "
+                    "FROM chk_members ORDER BY added DESC NULLS LAST, email "
+                    "LIMIT %s OFFSET %s", (per_page, offset))
+            members = [{"email": r[0], "plan": r[1] or "", "added": r[2],
+                        "expires": r[3], "price": r[4] or "",
+                        "note": r[5] or "",
+                        "active": r[3] is None or r[3] > time.time()}
+                       for r in cur.fetchall()]
+            cur.execute("SELECT email,added FROM chk_admins ORDER BY email")
+            added_admins = cur.fetchall()
+            cur.execute("SELECT value FROM chk_meta WHERE key='admin_limit'")
+            row = cur.fetchone()
+            limit = int(row[0]) if row else DEFAULT_ADMIN_LIMIT
+    else:
+        def build(data):
+            items = sorted(data["members"].items(),
+                           key=lambda kv: -(kv[1].get("added") or 0))
+            total = len(items)
+            if search:
+                items = [(e, r) for e, r in items if search in e]
+            filtered = len(items)
+            members = [{"email": e, "plan": r.get("plan", ""),
+                        "added": r.get("added"), "expires": r.get("expires"),
+                        "price": r.get("price", ""), "note": r.get("note", ""),
+                        "active": member_active(r)}
+                       for e, r in items[offset:offset + per_page]]
+            added_admins = [(e, r.get("added"))
+                            for e, r in sorted(data["admins"].items())]
+            return total, filtered, members, added_admins, data["admin_limit"]
+        total, filtered, members, added_admins, limit = data_read(build)
+    admins = [{"email": None, "main": True, "label": "Main Admin 1"},
+              {"email": None, "main": True, "label": "Main Admin 2"}]
+    admins += [{"email": e, "main": False, "added": a}
+               for e, a in added_admins]
+    return {"members": members, "admins": admins,
+            "admin_count": 2 + len(added_admins), "admin_limit": limit,
+            "member_count": total, "filtered_count": filtered,
+            "page": page, "per_page": per_page,
+            "pages": max(1, -(-filtered // per_page))}
+
+
+def store_member_add(email, plan, expires, price, note):
+    _session_cache_clear()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM chk_admins WHERE email=%s", (email,))
+            if cur.fetchone():
+                raise ValueError("This Gmail is already an Admin.")
+            cur.execute(
+                "INSERT INTO chk_members VALUES (%s,%s,%s,%s,%s,%s,NULL) "
+                "ON CONFLICT (email) DO UPDATE SET plan=EXCLUDED.plan, "
+                "added=EXCLUDED.added, expires=EXCLUDED.expires, "
+                "price=EXCLUDED.price, note=EXCLUDED.note, device_jti=NULL",
+                (email, plan, int(time.time()), expires, price, note))
+            cur.execute("SELECT COUNT(*) FROM chk_members")
+            total = cur.fetchone()[0]
+            conn.commit()
+            return {"ok": True, "member_count": total}
+    def add(data):
+        if email in data["admins"]:
+            raise ValueError("This Gmail is already an Admin.")
+        data["members"][email] = {"plan": plan, "added": int(time.time()),
+                                  "expires": expires, "price": price,
+                                  "note": note, "device_jti": None}
+        return {"ok": True, "member_count": len(data["members"])}
+    return data_update(add)
+
+
+def store_members_bulk(emails, plan, expires, price, note):
+    """Bulk add (CSV / many Gmails). Duplicates skipped, never overwrite
+    an existing member's remaining time. Returns honest counts."""
+    _session_cache_clear()
+    now = int(time.time())
+    if DATABASE_URL:
+        added = 0
+        with _Db() as conn, conn.cursor() as cur:
+            for i in range(0, len(emails), 1000):
+                chunk = emails[i:i + 1000]
+                cur.executemany(
+                    "INSERT INTO chk_members VALUES (%s,%s,%s,%s,%s,%s,NULL) "
+                    "ON CONFLICT (email) DO NOTHING",
+                    [(e, plan, now, expires, price, note) for e in chunk])
+                added += max(0, cur.rowcount or 0)
+            cur.execute("SELECT COUNT(*) FROM chk_members")
+            total = cur.fetchone()[0]
+            conn.commit()
+        return added, total
+    def add(data):
+        added = 0
+        for e in emails:
+            if e not in data["members"] and e not in data["admins"]:
+                data["members"][e] = {"plan": plan, "added": now,
+                                      "expires": expires, "price": price,
+                                      "note": note, "device_jti": None}
+                added += 1
+        return added, len(data["members"])
+    return data_update(add)
+
+
+def store_member_extend(email, body, days_fn):
+    _session_cache_clear()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT expires,price FROM chk_members WHERE email=%s "
+                        "FOR UPDATE", (email,))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError("This member was not found.")
+            if body.get("lifetime"):
+                expires = None
+            else:
+                base = max(row[0] or 0, time.time())
+                expires = int(base + days_fn(body) * 86400)
+            price = (str(body["price"]).strip()[:60]
+                     if str(body.get("price") or "").strip() else row[1])
+            cur.execute(
+                "UPDATE chk_members SET expires=%s, "
+                "plan=COALESCE(NULLIF(%s,''),plan), price=%s, "
+                "note=COALESCE(NULLIF(%s,''),note) WHERE email=%s",
+                (expires, str(body.get("plan") or "")[:40], price,
+                 str(body.get("note") or "").strip()[:200], email))
+            conn.commit()
+            return {"ok": True, "expires": expires, "price": price or ""}
+    def extend(data):
+        row = data["members"].get(email)
+        if not row:
+            raise ValueError("This member was not found.")
+        if body.get("lifetime"):
+            row["expires"] = None
+        else:
+            base = max(row.get("expires") or 0, time.time())
+            row["expires"] = int(base + days_fn(body) * 86400)
+        if body.get("plan"):
+            row["plan"] = str(body["plan"])[:40]
+        if str(body.get("price") or "").strip():
+            row["price"] = str(body["price"]).strip()[:60]
+        if str(body.get("note") or "").strip():
+            row["note"] = str(body["note"]).strip()[:200]
+        return {"ok": True, "expires": row["expires"],
+                "price": row.get("price", "")}
+    return data_update(extend)
+
+
+def store_member_remove(email):
+    _session_cache_clear()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM chk_members WHERE email=%s", (email,))
+            if not cur.rowcount:
+                raise ValueError("This member was not found.")
+            cur.execute("SELECT COUNT(*) FROM chk_members")
+            total = cur.fetchone()[0]
+            conn.commit()
+            return {"ok": True, "member_count": total}
+    def remove(data):
+        if email not in data["members"]:
+            raise ValueError("This member was not found.")
+        del data["members"][email]
+        return {"ok": True, "member_count": len(data["members"])}
+    return data_update(remove)
+
+
+def store_admin_add(email, added_by):
+    _session_cache_clear()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(424242)")
+            cur.execute("SELECT 1 FROM chk_admins WHERE email=%s", (email,))
+            if cur.fetchone():
+                raise ValueError("This Gmail is already an Admin.")
+            cur.execute("SELECT COUNT(*) FROM chk_admins")
+            count = cur.fetchone()[0]
+            cur.execute("SELECT value FROM chk_meta WHERE key='admin_limit'")
+            row = cur.fetchone()
+            limit = int(row[0]) if row else DEFAULT_ADMIN_LIMIT
+            if 2 + count >= limit:
+                raise ValueError("The Admin limit is full. A Main Admin can "
+                                 "increase the limit first.")
+            cur.execute("INSERT INTO chk_admins VALUES (%s,%s,%s)",
+                        (email, int(time.time()), added_by))
+            cur.execute("DELETE FROM chk_members WHERE email=%s", (email,))
+            conn.commit()
+            return {"ok": True, "admin_count": 3 + count,
+                    "admin_limit": limit}
+    def add_admin(data):
+        if email in data["admins"]:
+            raise ValueError("This Gmail is already an Admin.")
+        if 2 + len(data["admins"]) >= data["admin_limit"]:
+            raise ValueError("The Admin limit is full. A Main Admin can "
+                             "increase the limit first.")
+        data["admins"][email] = {"added": int(time.time()),
+                                 "added_by": added_by}
+        data["members"].pop(email, None)
+        return {"ok": True, "admin_count": 2 + len(data["admins"]),
+                "admin_limit": data["admin_limit"]}
+    return data_update(add_admin)
+
+
+def store_admin_remove(email):
+    _session_cache_clear()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM chk_admins WHERE email=%s", (email,))
+            if not cur.rowcount:
+                raise ValueError("This Admin was not found.")
+            cur.execute("SELECT COUNT(*) FROM chk_admins")
+            count = cur.fetchone()[0]
+            conn.commit()
+            return {"ok": True, "admin_count": 2 + count}
+    def remove_admin(data):
+        if email not in data["admins"]:
+            raise ValueError("This Admin was not found.")
+        del data["admins"][email]
+        return {"ok": True, "admin_count": 2 + len(data["admins"])}
+    return data_update(remove_admin)
+
+
+def store_set_limit(limit):
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("INSERT INTO chk_meta VALUES ('admin_limit',%s) "
+                        "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
+                        (str(limit),))
+            cur.execute("SELECT COUNT(*) FROM chk_admins")
+            count = cur.fetchone()[0]
+            conn.commit()
+            return {"ok": True, "admin_limit": limit,
+                    "admin_count": 2 + count}
+    def set_limit(data):
+        data["admin_limit"] = limit
+        return {"ok": True, "admin_limit": limit,
+                "admin_count": 2 + len(data["admins"])}
+    return data_update(set_limit)
+
+
+def store_records():
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM chk_records")
+            total = cur.fetchone()[0]
+            cur.execute("SELECT id,time,event,role,name,email,device,"
+                        "browser,os FROM chk_records ORDER BY time DESC "
+                        "LIMIT 300")
+            records = [{"id": r[0], "time": r[1], "event": r[2],
+                        "role": r[3], "name": r[4], "email": r[5],
+                        "device": r[6], "browser": r[7], "os": r[8]}
+                       for r in cur.fetchall()]
+            cur.execute(
+                "SELECT COALESCE(NULLIF(email,''),event), MAX(email), "
+                "MAX(name), MAX(role), COUNT(*), MAX(time) "
+                "FROM chk_records GROUP BY 1 ORDER BY 6 DESC LIMIT 300")
+            accounts = [{"key": r[0], "email": r[1] or "", "name": r[2] or "",
+                         "role": r[3], "count": r[4], "last": r[5]}
+                        for r in cur.fetchall()]
+            return {"total": total, "records": records, "accounts": accounts}
+    def build(data):
+        records = list(reversed(data["records"]))
+        accounts = {}
+        for rec in data["records"]:
+            key = rec["email"] or rec["event"]
+            acc = accounts.setdefault(key, {
+                "key": key, "email": rec["email"], "name": rec["name"],
+                "role": rec["role"], "count": 0, "last": 0})
+            acc["count"] += 1
+            acc["last"] = max(acc["last"], rec["time"])
+            if rec["name"]:
+                acc["name"] = rec["name"]
+        return {"total": len(records), "records": records[:300],
+                "accounts": sorted(accounts.values(),
+                                   key=lambda a: -a["last"])[:300]}
+    return data_read(build)
+
+
+def store_records_remove(record_id, key):
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            if record_id:
+                cur.execute("DELETE FROM chk_records WHERE id=%s",
+                            (record_id,))
+            elif key:
+                cur.execute("DELETE FROM chk_records WHERE "
+                            "COALESCE(NULLIF(email,''),event)=%s", (key,))
+            else:
+                raise ValueError("Nothing was selected to remove.")
+            removed = cur.rowcount
+            conn.commit()
+            return {"ok": True, "removed": removed}
+    def remove_records(data):
+        before = len(data["records"])
+        if record_id:
+            data["records"] = [r for r in data["records"]
+                               if r["id"] != record_id]
+        elif key:
+            data["records"] = [r for r in data["records"]
+                               if (r["email"] or r["event"]) != key]
+        else:
+            raise ValueError("Nothing was selected to remove.")
+        return {"ok": True, "removed": before - len(data["records"])}
+    return data_update(remove_records)
+
+
+def store_records_clear():
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM chk_records")
+            conn.commit()
+        return
+    data_update(lambda d: d.__setitem__("records", []))
 
 
 # --- Rate limits / concurrency ---
@@ -159,13 +738,20 @@ RATE_LIMITS = {"api": (180, 60), "download": (40, 60), "auth": (60, 60),
                "admin": (300, 60)}
 _rate = collections.defaultdict(list)
 _rate_lock = threading.Lock()
-_download_sem = threading.BoundedSemaphore(8)
+_download_sem = threading.BoundedSemaphore(
+    max(1, int(os.environ.get("CHK_DOWNLOAD_CONCURRENCY", "8"))))
 
 
 def rate_ok(bucket, ip):
     limit, window = RATE_LIMITS[bucket]
     now = time.time()
     with _rate_lock:
+        if len(_rate) > 50000:
+            for key in [k for k, v in _rate.items()
+                        if not v or now - v[-1] >= RATE_LIMITS[k[0]][1]]:
+                del _rate[key]
+            if len(_rate) > 100000:
+                _rate.clear()
         hits = [t for t in _rate[(bucket, ip)] if now - t < window]
         if len(hits) >= limit:
             _rate[(bucket, ip)] = hits
@@ -281,15 +867,7 @@ def access_for_email(email):
     email = (email or "").strip().lower()
     if is_main_admin(email):
         return "admin", {"main": True, "plan": "Unlimited", "expires": None}
-    def lookup(data):
-        if email in data["admins"]:
-            return "admin", {"plan": "Unlimited", "expires": None,
-                             "added": data["admins"][email].get("added")}
-        row = data["members"].get(email)
-        if row:
-            return "member", row
-        return None, None
-    return data_read(lookup)
+    return store_access(email)
 
 
 def member_active(row):
@@ -339,17 +917,13 @@ def plan_status(role, row):
     }
 
 
-def session_state(payload):
+def _session_state_uncached(payload):
     """Validate a session payload against current access. Returns
     (ok, error_message, info_dict)."""
     if not payload:
         return False, "Please log in first.", {}
     jti = payload.get("jti", "")
-    def check(data):
-        if jti in data["revoked"]:
-            return "revoked"
-        return "locked" if jti in data["locked"] else "open"
-    state = data_read(check)
+    state = store_session_flags(jti)
     if state == "revoked":
         return False, "You have been logged out. Please log in again.", {}
     role = payload.get("role")
@@ -383,6 +957,27 @@ def session_state(payload):
     return True, "", info
 
 
+_session_state_impl = _session_state_uncached
+
+
+def session_state(payload):
+    if not payload or SESSION_CACHE_TTL <= 0:
+        return _session_state_impl(payload)
+    key = (payload.get("jti", ""), bool(payload.get("unlocked")),
+           payload.get("role"), payload.get("email", ""))
+    now = time.time()
+    with _session_cache_lock:
+        hit = _session_cache.get(key)
+        if hit and now - hit[0] < SESSION_CACHE_TTL:
+            return hit[1], hit[2], copy.deepcopy(hit[3])
+    ok, message, info = _session_state_impl(payload)
+    with _session_cache_lock:
+        if len(_session_cache) > 50000:
+            _session_cache.clear()
+        _session_cache[key] = (now, ok, message, copy.deepcopy(info))
+    return ok, message, info
+
+
 def new_session(email, name, role, via, main=False, plan="", expires=None):
     payload = {"email": email, "name": name, "role": role, "via": via,
                "main": main, "plan": plan, "expires": expires,
@@ -412,17 +1007,22 @@ def record_login(event, role, name, email, user_agent, ip):
              "device": device, "browser": browser, "os": system,
              "ip_hash": hashlib.sha256(
                  ("CHK-ip-v1" + (ip or "")).encode()).hexdigest()[:16]}
-    def add(data):
-        cutoff = time.time() - RECORDS_KEEP_DAYS * 86400
-        data["records"] = [r for r in data["records"] if r["time"] > cutoff]
-        data["records"].append(entry)
-        data["records"] = data["records"][-RECORDS_MAX:]
-    data_update(add)
+    store_add_record(entry)
 
 
-# --- Google sign-in verification ---
+_google_cache = {}
+_google_cache_lock = threading.Lock()
+
+
 def verify_google_credential(credential):
-    """Verify a Google ID token with Google. Returns (email, name)."""
+    """Verify a Google ID token with Google. Returns (email, name).
+    Cached briefly by token hash so login storms do not hammer Google;
+    cache never outlives the token itself."""
+    cache_key = hashlib.sha256(credential.encode()).hexdigest()
+    with _google_cache_lock:
+        hit = _google_cache.get(cache_key)
+        if hit and hit[0] > time.time():
+            return hit[1], hit[2]
     if not GOOGLE_CLIENT_ID:
         raise ValueError("Gmail login is not configured yet. "
                          "Please contact us on WhatsApp.")
@@ -433,7 +1033,19 @@ def verify_google_credential(credential):
         raise ValueError("Gmail login could not be verified. Please try again.")
     if str(info.get("email_verified")).lower() != "true" or not info.get("email"):
         raise ValueError("Please use a verified Gmail account.")
-    return info["email"].strip().lower(), info.get("name", "")
+    email = info["email"].strip().lower()
+    name = info.get("name", "")
+    try:
+        exp = float(info.get("exp") or 0)
+    except Exception:
+        exp = 0
+    ttl_until = min(time.time() + 300, exp) if exp else time.time() + 60
+    if ttl_until > time.time():
+        with _google_cache_lock:
+            if len(_google_cache) > 20000:
+                _google_cache.clear()
+            _google_cache[cache_key] = (ttl_until, email, name)
+    return email, name
 
 
 # --- Download engine ---
@@ -446,7 +1058,7 @@ try:
 except Exception:  # pragma: no cover - optional browser-TLS client
     _curl_requests = None
 
-_extract_cache = {}
+_extract_cache = collections.OrderedDict()
 _extract_lock = threading.Lock()
 _inflight = {}
 
@@ -516,6 +1128,9 @@ def extract_info(url, force=False, impersonate=False):
         info["_chk_extracted_at"] = time.time()
         with _extract_lock:
             _extract_cache[url] = (time.time(), info)
+            _extract_cache.move_to_end(url)
+            while len(_extract_cache) > 512:
+                _extract_cache.popitem(last=False)
         return info
     except ValueError:
         raise
@@ -530,7 +1145,7 @@ def extract_info(url, force=False, impersonate=False):
         event.set()
 
 
-_resolver_cache = {}
+_resolver_cache = collections.OrderedDict()
 _resolver_lock = threading.Lock()
 _resolver_last = [0.0]
 _TIKTOK_MEDIA_SUFFIXES = (".tiktokcdn-us.com", ".tiktokcdn.com",
@@ -600,6 +1215,9 @@ def tikwm_resolve(url):
                          "another quality.")
     with _resolver_lock:
         _resolver_cache[url] = (time.time(), data)
+        _resolver_cache.move_to_end(url)
+        while len(_resolver_cache) > 1024:
+            _resolver_cache.popitem(last=False)
     return data
 
 
@@ -784,17 +1402,26 @@ STATIC_FILES = {
 _static_cache = {}
 
 
+_build_id_cache = [0.0, ""]
+
+
 def build_id():
+    now = time.time()
+    if _build_id_cache[1] and now - _build_id_cache[0] < 30:
+        return _build_id_cache[1]
     try:
         stamp = os.path.getmtime(os.path.join(ROOT, "index.html"))
     except OSError:
         stamp = 0
-    return hashlib.sha256(str(stamp).encode()).hexdigest()[:12]
+    value = hashlib.sha256(str(stamp).encode()).hexdigest()[:12]
+    _build_id_cache[0], _build_id_cache[1] = now, value
+    return value
 
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "CHK"
+    timeout = 60
 
     def log_message(self, *args):
         pass
@@ -818,17 +1445,19 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def send_json(self, obj, status=200):
+    def send_json(self, obj, status=200, extra=None):
+        headers = {"Cache-Control": "no-store"}
+        headers.update(extra or {})
         self.send_bytes(json.dumps(obj).encode(),
-                        "application/json; charset=utf-8", status,
-                        {"Cache-Control": "no-store"})
+                        "application/json; charset=utf-8", status, headers)
 
     def security_headers(self):
         # Bearer-token API (no cookies), so a permissive CORS origin is
         # safe and lets the Chrome extension / other clients call it.
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
+        # No X-Frame-Options: CSP frame-ancestors below governs framing
+        # (self + Chrome extension side panel for the full-app extension).
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy",
                          "camera=(), microphone=(), geolocation=(), payment=()")
@@ -846,7 +1475,8 @@ class Handler(BaseHTTPRequestHandler):
                          "https://translate.googleapis.com; "
                          "frame-src https://accounts.google.com "
                          "https://docs.google.com https://drive.google.com; "
-                         "object-src 'none'; frame-ancestors 'none'; base-uri 'self'")
+                         "object-src 'none'; frame-ancestors 'self' chrome-extension:; "
+                         "base-uri 'self'")
         headers = getattr(self, "headers", None)
         if headers is not None and headers.get("X-Forwarded-Proto") == "https":
             self.send_header("Strict-Transport-Security",
@@ -878,7 +1508,9 @@ class Handler(BaseHTTPRequestHandler):
         if length < 0:
             self.close_connection = True
             raise ValueError("Invalid request.")
-        if length > 3_000_000:
+        limit = (12_000_000 if "/api/admin/members/bulk" in (self.path or "")
+                 else 3_000_000)
+        if length > limit:
             self.close_connection = True
             raise ValueError("Request is too large.")
         if length:
@@ -1020,12 +1652,18 @@ class Handler(BaseHTTPRequestHandler):
             if path in STATIC_FILES and self.command in ("GET", "HEAD"):
                 return self.serve_static(path)
             if path.startswith("/api/"):
-                bucket = "download" if path == "/api/download" else (
-                    "auth" if path.startswith("/api/auth") else (
-                        "admin" if path.startswith("/api/admin") else "api"))
-                if not rate_ok(bucket, self.client_ip()):
-                    return self.send_json(
-                        {"error": "Too many requests. Please wait a moment."}, 429)
+                # Health/version/google-config are tiny + cacheable;
+                # rate-limiting them only breaks load balancers and
+                # millions of clients polling for silent updates.
+                if path not in ("/api/health", "/api/version",
+                                "/api/google-config"):
+                    bucket = "download" if path == "/api/download" else (
+                        "auth" if path.startswith("/api/auth") else (
+                            "admin" if path.startswith("/api/admin") else "api"))
+                    if not rate_ok(bucket, self.client_ip()):
+                        return self.send_json(
+                            {"error": "Too many requests. Please wait a moment."},
+                            429, {"Retry-After": "10"})
                 return self.api(path, parse_qs(parsed.query))
             return self.send_json({"error": "Not found."}, 404)
         except (BrokenPipeError, ConnectionResetError):
@@ -1052,9 +1690,10 @@ class Handler(BaseHTTPRequestHandler):
         if not cached or cached[0] != mtime:
             with open(full, "rb") as fh:
                 raw = fh.read()
-            cached = (mtime, raw, gzip.compress(raw, 9))
+            etag = '"' + hashlib.sha256(raw).hexdigest()[:16] + '"'
+            cached = (mtime, raw, gzip.compress(raw, 6), etag)
             _static_cache[filename] = cached
-        etag = '"' + hashlib.sha256(cached[1]).hexdigest()[:16] + '"'
+        etag = cached[3]
         if self.headers.get("If-None-Match") == etag:
             self.send_response(304)
             self.send_header("ETag", etag)
@@ -1076,9 +1715,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health" and method == "GET":
             return self.send_json({"ok": True, "app": "CHK",
                                    "permanent_storage": bool(DATABASE_URL),
-                                   "google_configured": bool(GOOGLE_CLIENT_ID)})
+                                   "google_configured": bool(GOOGLE_CLIENT_ID)},
+                                  extra={"Cache-Control": "public, max-age=2"})
         if path == "/api/version" and method == "GET":
-            return self.send_json({"build": build_id()})
+            return self.send_json({"build": build_id()},
+                                  extra={"Cache-Control": "public, max-age=10"})
         if path == "/api/google-config" and method == "GET":
             return self.send_json({"client_id": GOOGLE_CLIENT_ID,
                                    "picker_api_key": GOOGLE_PICKER_API_KEY,
@@ -1141,7 +1782,7 @@ class Handler(BaseHTTPRequestHandler):
             payload, info = self.require_session(admin=True)
             if not payload:
                 return
-            return self.admin_api(path, payload, info)
+            return self.admin_api(path, payload, info, query)
         return self.send_json({"error": "Not found."}, 404)
 
     # ---------- auth endpoints ----------
@@ -1168,11 +1809,7 @@ class Handler(BaseHTTPRequestHandler):
         expires = (row or {}).get("expires")
         payload, token = new_session(email, name, role, "gmail", main, plan, expires)
         if role == "member":
-            jti = payload["jti"]
-            def bind(data):
-                if email in data["members"]:
-                    data["members"][email]["device_jti"] = jti
-            data_update(bind)
+            store_bind_device(email, payload["jti"])
         record_login("gmail", role, name, email,
                      self.headers.get("User-Agent", ""), self.client_ip())
         self.finish_login(payload, token,
@@ -1208,8 +1845,7 @@ class Handler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(digest, REOPEN_HASH):
             return self.send_json(
                 {"error": "Wrong password. Please enter the correct password."}, 401)
-        jti = payload["jti"]
-        data_update(lambda data: data["locked"].pop(jti, None))
+        store_unlock(payload["jti"])
         payload = dict(payload, unlocked=True)
         self.send_json({"token": renew_token(payload), "unlocked": True, **info,
                         "locked": False})
@@ -1219,22 +1855,13 @@ class Handler(BaseHTTPRequestHandler):
         ok, message, info = session_state(payload)
         if not ok:
             return self.send_json({"error": message}, 403)
-        jti = payload["jti"]
-        data_update(lambda data: data["locked"].__setitem__(jti, int(time.time())))
+        store_lock(payload["jti"])
         self.send_json({**info, "locked": True})
 
     def auth_logout(self):
         payload = self.bearer_payload()
         if payload:
-            jti = payload.get("jti", "")
-            email = payload.get("email", "")
-            def revoke(data):
-                data["revoked"][jti] = int(time.time())
-                data["locked"].pop(jti, None)
-                row = data["members"].get(email)
-                if row and row.get("device_jti") == jti:
-                    row["device_jti"] = None
-            data_update(revoke)
+            store_revoke(payload.get("jti", ""), payload.get("email", ""))
         self.send_json({"ok": True})
 
     def auth_check(self):
@@ -1291,28 +1918,58 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"links": self._extract_links(text)})
 
     # ---------- Admin Board ----------
-    def admin_api(self, path, payload, info):
+    def admin_api(self, path, payload, info, query=None):
         method = self.command
+        query = query or {}
         if path == "/api/admin/state" and method == "GET":
-            def build(data):
-                members = []
-                for email, row in sorted(data["members"].items()):
-                    members.append({
-                        "email": email, "plan": row.get("plan", ""),
-                        "added": row.get("added"), "expires": row.get("expires"),
-                        "price": row.get("price", ""), "note": row.get("note", ""),
-                        "active": member_active(row)})
-                admins = [{"email": None, "main": True, "label": "Main Admin 1"},
-                          {"email": None, "main": True, "label": "Main Admin 2"}]
-                for email, row in sorted(data["admins"].items()):
-                    admins.append({"email": email, "main": False,
-                                   "added": row.get("added")})
-                return {"members": members, "admins": admins,
-                        "admin_count": 2 + len(data["admins"]),
-                        "admin_limit": data["admin_limit"],
-                        "member_count": len(members),
-                        "can_change_limit": bool(info["main_admin"])}
-            return self.send_json(data_read(build))
+            # Paginated + server-side search: with millions of members
+            # the full list must never be loaded or sent.
+            try:
+                page = int((query.get("page") or ["1"])[0])
+                per_page = int((query.get("per_page") or ["50"])[0])
+            except Exception:
+                page, per_page = 1, 50
+            search = ((query.get("q") or [""])[0] or "").strip().lower()[:120]
+            state = store_admin_state(search, page, per_page)
+            state["can_change_limit"] = bool(info["main_admin"])
+            return self.send_json(state)
+        if path == "/api/admin/members/bulk" and method == "POST":
+            body = self.read_json()
+            raw = body.get("emails")
+            if isinstance(raw, list):
+                text = "\n".join(str(x) for x in raw)
+            else:
+                text = str(body.get("text") or raw or "")
+            found = re.findall(r"[^\s,;<>\"]+@[^\s,;<>\"]+\.[^\s,;<>\"]+",
+                               text.lower())
+            seen, emails, invalid = set(), [], 0
+            skipped_admin = 0
+            for email in found:
+                email = email.strip().strip(".")
+                if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+                    invalid += 1
+                    continue
+                if email in seen:
+                    continue
+                seen.add(email)
+                if is_main_admin(email):
+                    skipped_admin += 1
+                    continue
+                emails.append(email)
+            if not emails:
+                raise ValueError("No valid Gmail addresses were found.")
+            if len(emails) > 50000:
+                raise ValueError("Please add at most 50,000 Gmails at a time.")
+            expires = self._expiry_from(body)
+            added, total = store_members_bulk(
+                emails, str(body.get("plan") or "Premium")[:40], expires,
+                str(body.get("price") or "")[:60],
+                str(body.get("note") or "")[:200])
+            return self.send_json({
+                "ok": True, "added": added,
+                "duplicates": len(emails) - added,
+                "invalid": invalid, "skipped_admin": skipped_admin,
+                "member_count": total})
         if path == "/api/admin/members" and method == "POST":
             body = self.read_json()
             email = str(body.get("email") or "").strip().lower()
@@ -1321,48 +1978,19 @@ class Handler(BaseHTTPRequestHandler):
             if is_main_admin(email):
                 raise ValueError("This Gmail is already a Main Admin.")
             expires = self._expiry_from(body)
-            def add(data):
-                if email in data["admins"]:
-                    raise ValueError("This Gmail is already an Admin.")
-                data["members"][email] = {
-                    "plan": str(body.get("plan") or "Premium")[:40],
-                    "added": int(time.time()), "expires": expires,
-                    "price": str(body.get("price") or "")[:60],
-                    "note": str(body.get("note") or "")[:200],
-                    "device_jti": None}
-                return {"ok": True, "member_count": len(data["members"])}
-            return self.send_json(data_update(add))
+            return self.send_json(store_member_add(
+                email, str(body.get("plan") or "Premium")[:40], expires,
+                str(body.get("price") or "")[:60],
+                str(body.get("note") or "")[:200]))
         if path == "/api/admin/members/extend" and method == "POST":
             body = self.read_json()
             email = str(body.get("email") or "").strip().lower()
-            def extend(data):
-                row = data["members"].get(email)
-                if not row:
-                    raise ValueError("This member was not found.")
-                if body.get("lifetime"):
-                    row["expires"] = None
-                else:
-                    days = self._days_from(body)
-                    base = max(row.get("expires") or 0, time.time())
-                    row["expires"] = int(base + days * 86400)
-                if body.get("plan"):
-                    row["plan"] = str(body["plan"])[:40]
-                if str(body.get("price") or "").strip():
-                    row["price"] = str(body["price"]).strip()[:60]
-                if str(body.get("note") or "").strip():
-                    row["note"] = str(body["note"]).strip()[:200]
-                return {"ok": True, "expires": row["expires"],
-                        "price": row.get("price", "")}
-            return self.send_json(data_update(extend))
+            return self.send_json(
+                store_member_extend(email, body, self._days_from))
         if path == "/api/admin/members/remove" and method == "POST":
             body = self.read_json()
             email = str(body.get("email") or "").strip().lower()
-            def remove(data):
-                if email not in data["members"]:
-                    raise ValueError("This member was not found.")
-                del data["members"][email]
-                return {"ok": True, "member_count": len(data["members"])}
-            return self.send_json(data_update(remove))
+            return self.send_json(store_member_remove(email))
         if path == "/api/admin/admins" and method == "POST":
             body = self.read_json()
             email = str(body.get("email") or "").strip().lower()
@@ -1370,30 +1998,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Please enter a valid Gmail address.")
             if is_main_admin(email):
                 raise ValueError("This Gmail is already a Main Admin.")
-            def add_admin(data):
-                if email in data["admins"]:
-                    raise ValueError("This Gmail is already an Admin.")
-                if 2 + len(data["admins"]) >= data["admin_limit"]:
-                    raise ValueError("The Admin limit is full. A Main Admin can "
-                                     "increase the limit first.")
-                data["admins"][email] = {"added": int(time.time()),
-                                         "added_by": info["email"] or "Admin"}
-                data["members"].pop(email, None)
-                return {"ok": True, "admin_count": 2 + len(data["admins"]),
-                        "admin_limit": data["admin_limit"]}
-            return self.send_json(data_update(add_admin))
+            return self.send_json(store_admin_add(
+                email, info["email"] or "Admin"))
         if path == "/api/admin/admins/remove" and method == "POST":
             body = self.read_json()
             email = str(body.get("email") or "").strip().lower()
             if is_main_admin(email):
                 return self.send_json(
                     {"error": "A Main Admin cannot be removed."}, 403)
-            def remove_admin(data):
-                if email not in data["admins"]:
-                    raise ValueError("This Admin was not found.")
-                del data["admins"][email]
-                return {"ok": True, "admin_count": 2 + len(data["admins"])}
-            return self.send_json(data_update(remove_admin))
+            return self.send_json(store_admin_remove(email))
         if path == "/api/admin/limit" and method == "POST":
             if not info["main_admin"]:
                 return self.send_json(
@@ -1405,46 +2018,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Please enter a valid Admin limit.")
             if limit < 2 or limit > 100000:
                 raise ValueError("The Admin limit must be at least 2.")
-            def set_limit(data):
-                data["admin_limit"] = limit
-                return {"ok": True, "admin_limit": limit,
-                        "admin_count": 2 + len(data["admins"])}
-            return self.send_json(data_update(set_limit))
+            return self.send_json(store_set_limit(limit))
         if path == "/api/admin/records" and method == "GET":
-            def build_records(data):
-                records = list(reversed(data["records"]))
-                accounts = {}
-                for rec in data["records"]:
-                    key = rec["email"] or rec["event"]
-                    acc = accounts.setdefault(key, {
-                        "key": key, "email": rec["email"], "name": rec["name"],
-                        "role": rec["role"], "count": 0, "last": 0})
-                    acc["count"] += 1
-                    acc["last"] = max(acc["last"], rec["time"])
-                    if rec["name"]:
-                        acc["name"] = rec["name"]
-                return {"total": len(records), "records": records[:300],
-                        "accounts": sorted(accounts.values(),
-                                           key=lambda a: -a["last"])}
-            return self.send_json(data_read(build_records))
+            return self.send_json(store_records())
         if path == "/api/admin/records/remove" and method == "POST":
             body = self.read_json()
-            record_id = str(body.get("id") or "")
-            key = str(body.get("key") or "")
-            def remove_records(data):
-                before = len(data["records"])
-                if record_id:
-                    data["records"] = [r for r in data["records"]
-                                       if r["id"] != record_id]
-                elif key:
-                    data["records"] = [r for r in data["records"]
-                                       if (r["email"] or r["event"]) != key]
-                else:
-                    raise ValueError("Nothing was selected to remove.")
-                return {"ok": True, "removed": before - len(data["records"])}
-            return self.send_json(data_update(remove_records))
+            return self.send_json(store_records_remove(
+                str(body.get("id") or ""), str(body.get("key") or "")))
         if path == "/api/admin/records/clear" and method == "POST":
-            data_update(lambda data: data.__setitem__("records", []))
+            store_records_clear()
             return self.send_json({"ok": True, "total": 0})
         return self.send_json({"error": "Not found."}, 404)
 
@@ -1489,7 +2071,8 @@ class Handler(BaseHTTPRequestHandler):
     def download(self, body):
         if not _download_sem.acquire(blocking=False):
             return self.send_json(
-                {"error": "The server is busy. Please try again in a moment."}, 503)
+                {"error": "The server is busy. Please try again in a moment."},
+                503, {"Retry-After": "15"})
         try:
             try:
                 self._download(body)
@@ -1970,9 +2553,50 @@ PLANS = [
 ]
 
 
+class ScaleHTTPServer(ThreadingHTTPServer):
+    """Bounded threads + deep listen backlog.
+
+    Default request_queue_size=5 drops connection bursts (clients see
+    multi-second stalls); unbounded threads let a login storm exhaust
+    memory. Here: backlog 512, at most CHK_MAX_THREADS (default 256)
+    concurrent requests, clean 503 + Retry-After beyond that instead
+    of a crash. Downloads have their own smaller semaphore."""
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 512
+    _slots = threading.BoundedSemaphore(
+        max(16, int(os.environ.get("CHK_MAX_THREADS", "256"))))
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            try:
+                body = (b'{"error": "The server is busy. '
+                        b'Please try again in a moment."}')
+                request.sendall(
+                    b"HTTP/1.1 503 Service Unavailable\r\n"
+                    b"Content-Type: application/json\r\n"
+                    b"Retry-After: 5\r\nContent-Length: " +
+                    str(len(body)).encode() +
+                    b"\r\nConnection: close\r\n\r\n" + body)
+            except Exception:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
 def main():
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    server.daemon_threads = True
+    server = ScaleHTTPServer(("0.0.0.0", PORT), Handler)
     print(f"CHK new website server listening on port {PORT}", flush=True)
     server.serve_forever()
 
