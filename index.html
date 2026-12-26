@@ -1461,6 +1461,10 @@ PAGE_RENDER.run=function(main){
  '<div class="row" style="margin-bottom:14px"><label>'+esc(t("testRun"))+'</label>'+
  '<input type="text" id="r-test-names" style="flex:1;min-width:180px">'+
  '<button class="btn-cyan" id="r-test">▶ '+esc(t("runTest"))+'</button></div>'+
+ '<h3 style="color:var(--yellow);margin-bottom:10px">🏢 '+esc(t("virtualOffice"))+'</h3>'+
+ '<div class="row" style="justify-content:flex-end;margin-bottom:10px"><span class="muted" id="run-last"></span></div>'+
+ workerHtml()+
+ '<div class="statusbar" style="margin-top:16px" id="run-status"></div>'+
  '<div class="panel"><h3>'+esc(t("download"))+'</h3>'+
  '<div class="row"><input type="text" id="r-url" placeholder="'+esc(t("pasteLink"))+'" style="flex:1;min-width:200px">'+
  '<button class="btn-ghost" id="r-paste">'+esc(t("paste"))+'</button>'+
@@ -1480,10 +1484,6 @@ PAGE_RENDER.run=function(main){
  '<div id="r-batch-groups"></div></div>'+
  '<div id="dl-queue"></div>'+
  '<p style="color:var(--yellow);font-weight:700;margin:14px 0 8px" id="run-ready">'+esc(t("ready"))+'</p>'+
- '<h3 style="color:var(--yellow);margin-bottom:10px">🏢 '+esc(t("virtualOffice"))+'</h3>'+
- '<div class="row" style="justify-content:flex-end;margin-bottom:10px"><span class="muted" id="run-last"></span></div>'+
- workerHtml()+
- '<div class="statusbar" style="margin-top:16px" id="run-status"></div>'+
  '<div class="panel" style="margin-top:16px"><h3>'+esc(t("history"))+'</h3><div id="r-history"></div>'+
  '<button class="btn-ghost" id="r-clear-history">'+esc(t("clearHistory"))+'</button></div></div>';
  $$("[data-go]").forEach(b=>b.onclick=()=>showPage(b.dataset.go));
