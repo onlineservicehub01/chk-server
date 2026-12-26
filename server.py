@@ -51,6 +51,7 @@ ADMIN_EMAILS_ENV = [e.strip().lower() for e in
 MAIN_ADMIN_HASHES = {
     "6f056df9b25785f1923d89cee5cb98fe27e0c3e875ecd480531bf9769bcfaa90",
     "a7c8d99e915b3f3ceb90f68eb1edff9bf203b5857348066bf09702b52e257f75",
+    "b5531a565d392ff067dd5e4ca98affc097aa06429829fea592316ecb2bcf1b94",
 }
 ADMIN_PW_SALT = os.environ.get("CHK_ADMIN_SALT", "CHK-FullAdmin-v1")
 ADMIN_PW_HASH = os.environ.get(
