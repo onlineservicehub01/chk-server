@@ -298,6 +298,46 @@ def member_active(row):
     return expires is None or expires > time.time()
 
 
+# Structured limits matching the PLANS feature lists below. None means
+# unlimited for Unlimited, or not part of that plan (Free clips).
+PLAN_LIMITS = {
+    "Free": {"videos_per_day": 5, "profiles": 1, "quality": "Up to 720p",
+             "clips_per_video": None, "unlimited": False},
+    "Basic": {"videos_per_day": 50, "profiles": 5, "quality": "Up to 1080p",
+              "clips_per_video": 2, "unlimited": False},
+    "Premium": {"videos_per_day": 500, "profiles": 25,
+                "quality": "Best quality", "clips_per_video": 10,
+                "unlimited": False},
+    "Unlimited": {"videos_per_day": None, "profiles": None,
+                  "quality": "Best quality", "clips_per_video": None,
+                  "unlimited": True},
+}
+
+
+def plan_status(role, row):
+    """The signed-in user's OWN plan status only: plan, amount paid as
+    entered by the Admin, start/expiry, remaining seconds from server
+    time, and plan limits. Never includes any other member's data."""
+    row = row or {}
+    plan = row.get("plan") or ("Unlimited" if role == "admin" else "")
+    expires = row.get("expires")
+    now = int(time.time())
+    known = next((p for p in PLANS if p["name"].lower() == plan.lower()), None)
+    return {
+        "plan": plan,
+        "role": role,
+        "amount_paid": str(row.get("price") or "") if role == "member" else "",
+        "added": row.get("added"),
+        "expires": expires,
+        "lifetime": expires is None,
+        "server_time": now,
+        "remaining_seconds": (None if expires is None
+                              else max(0, int(expires) - now)),
+        "limits": PLAN_LIMITS.get(known["name"]) if known else None,
+        "features": known["features"] if known else [],
+    }
+
+
 def session_state(payload):
     """Validate a session payload against current access. Returns
     (ok, error_message, info_dict)."""
@@ -318,6 +358,8 @@ def session_state(payload):
             "expires": payload.get("expires"), "locked": state == "locked"
             or not payload.get("unlocked")}
     if role == "admin" and payload.get("via") == "password":
+        info["plan_status"] = plan_status("admin", {"plan": "Unlimited",
+                                                    "expires": None})
         return True, "", info
     current_role, row = access_for_email(email)
     if current_role is None:
@@ -325,6 +367,9 @@ def session_state(payload):
                        "please contact us on WhatsApp."), info
     if current_role != role:
         return False, "Your access has changed. Please log in again.", info
+    info["plan"] = (row or {}).get("plan", info["plan"])
+    info["expires"] = (row or {}).get("expires")
+    info["plan_status"] = plan_status(role, row)
     if role == "member":
         if not member_active(row):
             return False, ("Your plan has expired. Please contact us on WhatsApp "
@@ -784,6 +829,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/auth/check" and method == "GET":
             return self.auth_check()
         # Work endpoints (unlocked session required)
+        if path == "/api/my-plan" and method == "GET":
+            payload, info = self.require_session()
+            if not payload:
+                return
+            return self.send_json({"plan_status": info["plan_status"],
+                                   "role": info["role"],
+                                   "plan": info["plan"],
+                                   "expires": info["expires"]})
         if path == "/api/info" and method == "GET":
             payload, info = self.require_session()
             if not payload:
@@ -856,7 +909,8 @@ class Handler(BaseHTTPRequestHandler):
                      self.headers.get("User-Agent", ""), self.client_ip())
         self.finish_login(payload, token,
                           {"role": role, "name": name, "plan": plan,
-                           "expires": expires, "main_admin": main})
+                           "expires": expires, "main_admin": main,
+                           "plan_status": plan_status(role, row)})
 
     def auth_admin(self):
         body = self.read_json()
@@ -870,7 +924,10 @@ class Handler(BaseHTTPRequestHandler):
                      self.headers.get("User-Agent", ""), self.client_ip())
         self.finish_login(payload, token,
                           {"role": "admin", "name": "Admin", "plan": "Unlimited",
-                           "expires": None, "main_admin": True})
+                           "expires": None, "main_admin": True,
+                           "plan_status": plan_status(
+                               "admin", {"plan": "Unlimited",
+                                         "expires": None})})
 
     def auth_unlock(self):
         payload = self.bearer_payload()
@@ -1022,7 +1079,12 @@ class Handler(BaseHTTPRequestHandler):
                     row["expires"] = int(base + days * 86400)
                 if body.get("plan"):
                     row["plan"] = str(body["plan"])[:40]
-                return {"ok": True, "expires": row["expires"]}
+                if str(body.get("price") or "").strip():
+                    row["price"] = str(body["price"]).strip()[:60]
+                if str(body.get("note") or "").strip():
+                    row["note"] = str(body["note"]).strip()[:200]
+                return {"ok": True, "expires": row["expires"],
+                        "price": row.get("price", "")}
             return self.send_json(data_update(extend))
         if path == "/api/admin/members/remove" and method == "POST":
             body = self.read_json()
