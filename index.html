@@ -64,7 +64,6 @@ h1 .tick svg,h2 .tick svg{width:22px;height:22px}
 .brand-sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-status{margin-inline-start:auto;display:flex;gap:16px;align-items:center;font-size:12.5px;color:#9fd8ff;flex-wrap:wrap}
 .top-status .lic{color:#4ade80;font-weight:700}
-.top-status .plan-pill{color:#041236;background:linear-gradient(180deg,#ffe066,#f5b301);font-weight:800;border-radius:999px;padding:3px 11px;white-space:nowrap}
 .myplan{border:2px solid var(--yellow);border-radius:14px;background:linear-gradient(160deg,rgba(255,210,31,.16),rgba(10,42,122,.65) 45%,rgba(4,18,54,.92));padding:18px;margin-bottom:16px;box-shadow:0 16px 40px rgba(0,0,0,.35)}
 .myplan-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .myplan-head h3{color:var(--yellow);font-size:19px;margin:0}
@@ -229,7 +228,6 @@ img{max-width:100%}
     <div class="top-status">
       <span id="net-status"></span>
       <span class="lic" id="lic-status"></span>
-      <span class="plan-pill" id="plan-status" style="display:none"></span>
     </div>
   </header>
   <div id="drawer-bg"></div>
@@ -421,7 +419,7 @@ async function boot(){
 <script>
 /* ---------------- App shell ---------------- */
 const PAGES=[
- ["run","▶","run"],["profiles","👤","profiles"],["direct","🔗","directUrls"],["output","🎞","outputFormat"],
+ ["run","▶","run"],["myplan","💳","myPlan"],["profiles","👤","profiles"],["direct","🔗","directUrls"],["output","🎞","outputFormat"],
  ["captions","💬","captions"],["effects","✨","videoEffects"],["brand","🏷","brandOverlay"],["clips","✂","clips"],
  ["original","📥","originalDownload"],["bulk","🗂","bulkProfiles"],["settings","⚙","settings"],["usage","📊","usage"],
  ["errors","⚠","errors"],["mobile","📱","mobileDash"],["about","ℹ","about"],
@@ -450,20 +448,6 @@ function fmtPlanDT(ts){if(!ts)return"—";
  const loc=LANG==="ur"?"ur-PK":LANG==="roman"?"en-GB":"en-US";
  try{return new Date(ts*1000).toLocaleString(loc,{dateStyle:"medium",timeStyle:"short"})}
  catch(e){return fmtDT(ts)}}
-function planShortRemaining(ps){
- if(!ps)return"";
- if(ps.lifetime)return t("lifetimeNoExpiry");
- const b=planBreakdown(planRemainingSeconds(ps)||0);
- if(b.months)return b.months+" "+t("months")+" "+b.days+" "+t("days")+" "+t("leftWord");
- if(b.totalDays)return b.totalDays+" "+t("days")+" "+b.hours+" "+t("hours")+" "+t("leftWord");
- if(b.hours)return b.hours+" "+t("hours")+" "+b.minutes+" "+t("minutes")+" "+t("leftWord");
- return b.minutes+" "+t("minutes")+" "+t("leftWord")}
-function updatePlanTop(){
- const el=$("#plan-status");if(!el)return;
- const ps=currentPlanStatus();
- if(!ps||!session){el.style.display="none";return}
- el.style.display="";
- el.textContent="💎 "+(ps.plan||t("myPlan"))+" • "+planShortRemaining(ps)}
 async function fetchPlanStatus(){
  if(!session||!session.token)return;
  try{const d=await api("/api/my-plan");
@@ -471,7 +455,7 @@ async function fetchPlanStatus(){
    session.expires=d.expires;planFetchedLocal=Date.now()/1000;
    store.set("chk_new_session",session)}}
  catch(e){}
- updatePlanTop();renderMyPlan()}
+ renderMyPlan()}
 function usedTodayOnDevice(){
  const today=new Date().toDateString();
  return historyLog.filter(h=>new Date(h.time*1000).toDateString()===today).length}
@@ -507,7 +491,7 @@ function renderMyPlan(){
  items.push([t("usedTodayDevice"),String(used),""]);
  if(dailyLim!=null)items.push([t("remainingToday"),String(Math.max(0,dailyLim-used)),"gold"]);
  host.innerHTML=
-  '<div class="myplan-head"><h3>💎 '+esc(t("myPlan"))+'</h3>'+
+  '<div class="myplan-head"><span aria-hidden="true" style="font-size:20px">💎</span>'+
   '<span class="myplan-badge">'+esc(ps.plan||"—")+'</span>'+
   '<span class="muted">'+esc(isAdmin()?t("admin"):t("member"))+'</span>'+
   '<button class="btn-ghost" id="mp-refresh">↻ '+esc(t("refresh"))+'</button></div>'+
@@ -521,13 +505,11 @@ setInterval(()=>{
  const ps=currentPlanStatus();if(!ps||ps.lifetime)return;
  const b=planBreakdown(planRemainingSeconds(ps)||0);
  $$("[data-count]").forEach(el=>{el.textContent=b[el.dataset.count]});
- if(b.minutes===0&&b.seconds===0)updatePlanTop();
 },1000);
 function enterApp(){
  $("#gate").style.display="none";$("#app").style.display="block";
  $("#brand-sub").textContent=t("brandSub");
- $("#lic-status").textContent="✔ "+t("license")+": "+t("approved")+" — "+(isAdmin()?t("admin"):t("member"))+(session.plan?" ("+session.plan+")":"");
- updatePlanTop();
+ $("#lic-status").textContent="✔ "+t("license")+": "+t("approved")+" — "+(isAdmin()?t("admin"):t("member"));
  renderSidebar();showPage(currentPage);pingNetwork();maybeAutoRun();fetchPlanStatus();
 }
 function renderSidebar(){
@@ -766,7 +748,7 @@ function workerHtml(){return '<div class="office">'+WORKERS.map(w=>{
  '<svg viewBox="0 0 44 52" style="width:52px;height:60px"><circle cx="22" cy="10" r="7" fill="none" stroke="#ffd21f" stroke-width="3"/><path d="M22 17v14M10 24h24M22 31l-9 16M22 31l9 16" stroke="#ffd21f" stroke-width="3" fill="none" stroke-linecap="round"/></svg>'+
  '<div class="muted">'+esc(t("officeIdle"))+'</div></div></div>'}
 PAGE_RENDER.run=function(main){
- main.innerHTML=pageHead("run")+myPlanCardHtml()+
+ main.innerHTML=pageHead("run")+
  '<div class="row" style="margin-bottom:14px">'+
  '<button class="btn-cyan big-btn" id="r-connect">🔗 '+esc(t("connectGoogle"))+'</button>'+
  '<button class="btn-green big-btn" id="r-runall">▶ '+esc(t("runAll"))+'</button>'+
@@ -804,7 +786,7 @@ PAGE_RENDER.run=function(main){
  '<div class="panel" style="margin-top:16px"><h3>'+esc(t("history"))+'</h3><div id="r-history"></div>'+
  '<button class="btn-ghost" id="r-clear-history">'+esc(t("clearHistory"))+'</button></div></div>';
  $$("[data-go]").forEach(b=>b.onclick=()=>showPage(b.dataset.go));
- renderMyPlan();renderQueue();updateRunStatus();renderHistory();
+ renderQueue();updateRunStatus();renderHistory();
  $("#r-connect").onclick=async()=>{setWorker("docs","working");
    try{await connectGoogle();setWorker("docs","done");toast(t("googleConnected"));showPage("docs")}
    catch(e){setWorker("docs","error");toast(e.message)}};
@@ -895,6 +877,10 @@ function maybeAutoRun(){
      store.set("chk_new_autorun_day",today);runProfiles(null)}};
  check();setInterval(check,30000);
 }
+PAGE_RENDER.myplan=function(main){
+ main.innerHTML=pageHead("myPlan")+myPlanCardHtml()+'</div>';
+ renderMyPlan();fetchPlanStatus();
+};
 PAGE_RENDER.profiles=function(main){
  main.innerHTML=pageHead("profileSettings","profileSettingsSub")+
  '<div class="row" style="margin-bottom:16px"><label>'+esc(t("profileName"))+':</label>'+
