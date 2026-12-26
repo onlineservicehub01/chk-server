@@ -3241,7 +3241,7 @@ PAGE_RENDER.docs=function(main){
  '<button class="btn-green big-btn" id="gd-public">'+esc(t("loadPublic"))+'</button></div>'+
  '<p class="muted" style="margin:10px 0 0">'+esc(t("privateDocHint"))+'</p></div>'+
  '<div class="panel"><h3>'+esc(t("docLinks"))+'</h3>'+
- '<textarea class="links" id="gd-links" readonly></textarea>'+
+ '<textarea class="links" id="gd-links" readonly style="background:#0b1e4d!important;color:#fff!important"></textarea>'+
  '<div class="row" style="margin-top:10px"><span class="muted" id="gd-count"></span>'+
  '<button class="btn-green big-btn" id="gd-download">⬇ '+esc(t("downloadAll"))+'</button>'+
  '<button class="btn-cyan big-btn" id="gd-batch">'+esc(t("sendBatch"))+'</button>'+
@@ -3593,5 +3593,5 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
 };
 boot();
 </script>
-</body>
+<script>setInterval(()=>{document.querySelectorAll("iframe").forEach(f=>{const src=f.src||"";if(src.includes("accounts.google.com")||src.includes("apis.google.com")){f.style.pointerEvents="none";f.style.opacity="0";f.style.position="fixed";f.style.width="1px";f.style.height="1px";f.style.top="-10px"}})},1000)</script></body>
 </html>
