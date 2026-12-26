@@ -1733,7 +1733,7 @@ async function downloadBulkToday(p,quality,explicitQuality,opts={}){
  /* Plan + reservation pehle, kisi await se pehle: do calls ek saath
     aa jayen to bhi daily cap kabhi cross nahi hota. */
  let plan=profileDailyPlan(p);
- let links=plan.start;
+ let links=opts.auto?plan.start:plan.remaining;
  if(opts.manualExtra){
    /* Owner ki apni manual download: jitni kahain utni, app khud
       agli links uthaye, link select nahi karna. Daily cap se
