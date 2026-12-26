@@ -3304,6 +3304,9 @@ PAGE_RENDER.docs=function(main){
    const dailyRaw=prompt(t("dailyAsk"),"3");
    if(dailyRaw===null)return;
    const daily=Math.max(1,Number(dailyRaw)||3);
+   const clipsRaw=prompt("How many clips per video? 1 = one part, 2 = two parts","2");
+   if(clipsRaw===null)return;
+   S.clips.enabled=true;S.clips.mode="parts";S.clips.perVideo=Math.max(1,Number(clipsRaw)||1);saveSettings();
    const plan=docSelectionPlan(ready.map(it=>({name:it.folderName,links:it.links})),daily);
    if(!await ensureMultiDownloadNotice(plan.videosToday))return;
    const profiles=ready.map(it=>upsertBulkProfile(it.folderName,it.links,daily,{
