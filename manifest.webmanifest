@@ -11,13 +11,13 @@
   "theme_color": "#071233",
   "icons": [
     {
-      "src": "/bh-logo-icon.png",
+      "src": "/bh-brother-logo-v2.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     }
   ],
-  "id": "/?bh-downloader",
+  "id": "/?bh-v2",
   "display_override": [
     "standalone",
     "minimal-ui"
