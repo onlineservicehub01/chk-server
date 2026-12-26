@@ -11,22 +11,10 @@
   "theme_color": "#071233",
   "icons": [
     {
-      "src": "/bh-icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/bh-icon-512.png",
+      "src": "/bh-logo-icon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "/bh-icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
     }
   ],
   "id": "/?bh-downloader",
