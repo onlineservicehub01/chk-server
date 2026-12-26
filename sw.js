@@ -1,4 +1,4 @@
-const CACHE = "chk-shell-bh-brother-v52";
+const CACHE = "chk-shell-bh-brother-v53";
 // NOTE: cache cleanup only deletes old shell caches; localStorage
 // (settings, profiles, Google connection) is never touched by updates.
 const SHELL = ["/", "/manifest.webmanifest", "/bh-icon-192.png", "/bh-icon-512.png",
