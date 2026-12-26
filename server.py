@@ -159,7 +159,7 @@ RATE_LIMITS = {"api": (180, 60), "download": (40, 60), "auth": (60, 60),
                "admin": (300, 60)}
 _rate = collections.defaultdict(list)
 _rate_lock = threading.Lock()
-_download_sem = threading.BoundedSemaphore(4)
+_download_sem = threading.BoundedSemaphore(8)
 
 
 def rate_ok(bucket, ip):
@@ -543,7 +543,7 @@ def public_info(info):
                       list((info.get("automatic_captions") or {}).keys())))
     return {"title": info.get("title") or "CHK Download",
             "author": info.get("uploader") or info.get("channel") or "",
-            "description": (info.get("description") or "")[:2000],
+            "description": (info.get("description") or "")[:10000],
             "thumbnail": info.get("thumbnail") or "",
             "duration": info.get("duration"),
             "platform": info.get("extractor_key") or "",
@@ -556,8 +556,8 @@ def _fmt_size(fmt):
 
 def choose_streams(info, quality):
     """Pick (video_fmt, audio_fmt) or (progressive_fmt, None)."""
-    cap = {"best": 100000, "1080": 1080, "720": 720, "480": 480,
-           "360": 360, "144": 144}.get(str(quality), 100000)
+    cap = {"best": 100000, "2160": 2160, "1080": 1080, "720": 720,
+           "480": 480, "360": 360, "144": 144}.get(str(quality), 100000)
     formats = [f for f in (info.get("formats") or []) if f.get("url")]
     progressive = [f for f in formats
                    if f.get("vcodec") not in (None, "none")
@@ -583,6 +583,14 @@ def choose_streams(info, quality):
         return max(progressive, key=vkey), None
     if videos:
         return max(videos, key=vkey), None
+    # Nothing at or below the requested quality (e.g. 144p asked, source
+    # starts at 240p): take the closest video above it, never audio-only.
+    any_video = [f for f in formats if f.get("vcodec") not in (None, "none")]
+    if any_video:
+        with_audio = [f for f in any_video if f.get("acodec") not in (None, "none")]
+        pool = with_audio or any_video
+        return min(pool, key=lambda f: ((f.get("height") or 0) or 99999,
+                                        -(f.get("tbr") or 0))), None
     if formats:
         return max(formats, key=lambda f: f.get("tbr") or 0), None
     if info.get("url"):
@@ -1201,9 +1209,11 @@ class Handler(BaseHTTPRequestHandler):
         return int(time.time() + self._days_from(body) * 86400)
 
     # ---------- Download ----------
-    def stream_response(self, filename, content_type, length=None):
+    def stream_response(self, filename, content_type, length=None, height=None):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
+        if height:
+            self.send_header("X-CHK-Height", str(int(height)))
         self.send_header("Content-Disposition",
                          "attachment; filename*=UTF-8''" + quote(filename))
         if length:
@@ -1227,6 +1237,15 @@ class Handler(BaseHTTPRequestHandler):
                 {"error": "The server is busy. Please try again in a moment."}, 503)
         try:
             self._download(body)
+        except urllib.error.HTTPError:
+            with _extract_lock:  # fresh signature on next try
+                _extract_cache.pop(str(body.get("url") or "").strip(), None)
+            raise ValueError("The platform is blocking this download right "
+                             "now. Please try again in a moment or choose "
+                             "another quality.")
+        except urllib.error.URLError:
+            raise ValueError("This link could not be reached. "
+                             "Please try again.")
         finally:
             _download_sem.release()
 
@@ -1237,7 +1256,11 @@ class Handler(BaseHTTPRequestHandler):
         # Direct media file link: stream it straight through.
         direct_ext = re.search(r"\.(mp4|webm|mov|mkv|mp3|m4a|jpg|jpeg|png|webp|gif)(\?|$)",
                                url, re.I)
-        if direct_ext and kind in ("video", "audio", "photo", "original"):
+        clip_req = bool((body.get("clip") or {}).get("duration"))
+        if direct_ext and not clip_req and (
+                kind in ("video", "photo", "original")
+                or (kind == "audio" and direct_ext.group(1).lower()
+                    in ("mp3", "m4a"))):
             ext = direct_ext.group(1).lower()
             with open_public(url, timeout=60) as resp:
                 length = resp.headers.get("Content-Length")
@@ -1252,7 +1275,8 @@ class Handler(BaseHTTPRequestHandler):
             thumb = info.get("thumbnail") or ""
             if not thumb:
                 raise ValueError("No photo was found for this link.")
-            with open_public(thumb, timeout=60) as resp:
+            with open_public(thumb, headers=info.get("http_headers"),
+                             timeout=60) as resp:
                 length = resp.headers.get("Content-Length")
                 ctype = resp.headers.get("Content-Type") or "image/jpeg"
                 ext = "png" if "png" in ctype else "jpg"
@@ -1264,7 +1288,8 @@ class Handler(BaseHTTPRequestHandler):
             sub_url, ext, lang = caption_url(info)
             if not sub_url:
                 raise ValueError("No captions are available for this video.")
-            with open_public(sub_url, timeout=60) as resp:
+            with open_public(sub_url, headers=info.get("http_headers"),
+                             timeout=60) as resp:
                 data = resp.read(10_000_000)
             return self.send_bytes(data, "text/plain; charset=utf-8", extra={
                 "Content-Disposition": "attachment; filename*=UTF-8''" +
@@ -1277,7 +1302,8 @@ class Handler(BaseHTTPRequestHandler):
         self.stream_video(video_fmt, audio_fmt, title, body, info)
 
     def _ffmpeg_input_args(self, fmt):
-        args = []
+        args = ["-reconnect", "1",
+                "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
         headers = fmt.get("http_headers") or {}
         if headers:
             args += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())]
@@ -1288,7 +1314,8 @@ class Handler(BaseHTTPRequestHandler):
         ffmpeg = ffmpeg_path()
         clip = body.get("clip") or {}
         if not ffmpeg:
-            with open_public(fmt["url"], timeout=60) as resp:
+            with open_public(fmt["url"], headers=fmt.get("http_headers"),
+                             timeout=60) as resp:
                 length = resp.headers.get("Content-Length")
                 self.stream_response(safe_filename(title, fmt.get("ext") or "m4a"),
                                      "audio/mp4",
@@ -1296,12 +1323,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.pipe_stream(resp)
             return
         cmd = [ffmpeg, "-v", "error"]
+        cmd += self._ffmpeg_input_args(fmt)
         if clip.get("start"):
             cmd += ["-ss", str(float(clip["start"]))]
-        cmd += self._ffmpeg_input_args(fmt)
         if clip.get("duration"):
             cmd += ["-t", str(float(clip["duration"]))]
-        cmd += ["-vn", "-c:a", "libmp3lame", "-b:a", "192k", "-f", "mp3", "pipe:1"]
+        cmd += ["-vn", "-map_metadata", "-1", "-map_chapters", "-1",
+                "-c:a", "libmp3lame", "-b:a", "192k", "-f", "mp3", "pipe:1"]
         self.run_ffmpeg(cmd, safe_filename(title, "mp3"), "audio/mpeg")
 
     def build_video_filter(self, body, info):
@@ -1368,23 +1396,42 @@ class Handler(BaseHTTPRequestHandler):
             if audio_fmt and not ffmpeg:
                 raise ValueError("This video needs processing that is not "
                                  "available right now. Please try a lower quality.")
-            with open_public(video_fmt["url"], timeout=60) as resp:
-                length = resp.headers.get("Content-Length")
-                ext = video_fmt.get("ext") or "mp4"
-                self.stream_response(safe_filename(title, ext), "video/mp4",
-                                     int(length) if length else None)
-                self.pipe_stream(resp)
-            return
+            # Try the chosen format first, then other progressive formats
+            # (a platform CDN sometimes rejects one format URL).
+            candidates = [video_fmt]
+            for fmt in sorted(
+                    (f for f in (info.get("formats") or [])
+                     if f.get("url") and f.get("vcodec") not in (None, "none")
+                     and f.get("acodec") not in (None, "none")),
+                    key=lambda f: -((f.get("height") or 0))):
+                if fmt["url"] != video_fmt.get("url"):
+                    candidates.append(fmt)
+            last_err = None
+            for fmt in candidates[:6]:
+                try:
+                    resp = open_public(fmt["url"],
+                                       headers=fmt.get("http_headers"),
+                                       timeout=60)
+                except Exception as err:  # try next format
+                    last_err = err
+                    continue
+                with resp:
+                    length = resp.headers.get("Content-Length")
+                    ext = fmt.get("ext") or "mp4"
+                    self.stream_response(safe_filename(title, ext), "video/mp4",
+                                         int(length) if length else None,
+                                         height=fmt.get("height"))
+                    self.pipe_stream(resp)
+                return
+            if last_err:
+                raise last_err
+            raise ValueError("No downloadable format was found for this link.")
         temp_files = []
         try:
             cmd = [ffmpeg, "-v", "error"]
-            if clip.get("start"):
-                cmd += ["-ss", str(float(clip["start"]))]
             cmd += self._ffmpeg_input_args(video_fmt)
             audio_index = None
             if audio_fmt:
-                if clip.get("start"):
-                    cmd += ["-ss", str(float(clip["start"]))]
                 cmd += self._ffmpeg_input_args(audio_fmt)
                 audio_index = 1
             logo_index = None
@@ -1396,6 +1443,8 @@ class Handler(BaseHTTPRequestHandler):
                 temp_files.append(logo_path)
                 cmd += ["-i", logo_path]
                 logo_index = 2 if audio_fmt else 1
+            if clip.get("start"):
+                cmd += ["-ss", str(float(clip["start"]))]
             if clip.get("duration"):
                 cmd += ["-t", str(float(clip["duration"]))]
             chain = list(filters)
@@ -1420,7 +1469,8 @@ class Handler(BaseHTTPRequestHandler):
                              f"BorderStyle=1,Outline=2,Alignment={align}")
                     chain.append(f"subtitles={sub_path}:force_style='{style}'")
             reencode = bool(chain or logo_index is not None
-                            or output_format == "webm")
+                            or output_format == "webm"
+                            or clip.get("duration"))
             if logo_index is not None:
                 brand = body.get("brand") or {}
                 opacity = min(1.0, max(0.1, float(brand.get("opacity") or 0.85)))
@@ -1459,8 +1509,9 @@ class Handler(BaseHTTPRequestHandler):
                 cmd += ["-c", "copy", "-movflags", "frag_keyframe+empty_moov",
                         "-f", "mp4"]
                 ext, ctype = "mp4", "video/mp4"
-            cmd += ["pipe:1"]
-            self.run_ffmpeg(cmd, safe_filename(title, ext), ctype)
+            cmd += ["-map_metadata", "-1", "-map_chapters", "-1", "pipe:1"]
+            self.run_ffmpeg(cmd, safe_filename(title, ext), ctype,
+                        height=video_fmt.get("height"))
         finally:
             for path in temp_files:
                 try:
@@ -1468,7 +1519,7 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError:
                     pass
 
-    def run_ffmpeg(self, cmd, filename, content_type):
+    def run_ffmpeg(self, cmd, filename, content_type, height=None):
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL)
         try:
@@ -1477,7 +1528,7 @@ class Handler(BaseHTTPRequestHandler):
                 proc.wait(timeout=10)
                 raise ValueError("This download could not be processed. "
                                  "Please try another quality or link.")
-            self.stream_response(filename, content_type)
+            self.stream_response(filename, content_type, height=height)
             self.wfile.write(first)
             self.pipe_stream(proc.stdout)
         finally:

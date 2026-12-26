@@ -1,4 +1,4 @@
-const CACHE = "chk-shell-about-pro";
+const CACHE = "chk-shell-recheck-4k";
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png",
   "/apple-touch-icon.png", "/chk-logo.png", "/osh-logo.png", "/admin-photo.jpg"];
 self.addEventListener("install", e => {
