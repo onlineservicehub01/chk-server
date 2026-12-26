@@ -1461,9 +1461,6 @@ PAGE_RENDER.run=function(main){
  '<div class="row" style="margin-bottom:14px"><label>'+esc(t("testRun"))+'</label>'+
  '<input type="text" id="r-test-names" style="flex:1;min-width:180px">'+
  '<button class="btn-cyan" id="r-test">▶ '+esc(t("runTest"))+'</button></div>'+
- '<div class="tiles">'+
- [["⬇","download","run"],["🗂","bulkProfiles","bulk"],["⚙","settings","settings"],["📊","usage","usage"],["ℹ","about","about"]]
- .map(x=>'<button class="tile" data-go="'+x[2]+'"><span class="ic">'+x[0]+'</span>'+esc(t(x[1]))+'</button>').join("")+'</div>'+
  '<div class="panel"><h3>'+esc(t("download"))+'</h3>'+
  '<div class="row"><input type="text" id="r-url" placeholder="'+esc(t("pasteLink"))+'" style="flex:1;min-width:200px">'+
  '<button class="btn-ghost" id="r-paste">'+esc(t("paste"))+'</button>'+
