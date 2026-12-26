@@ -540,7 +540,7 @@ const SESSION_DEAD_CODES=["revoked","not_added","expired","other_device","access
 function sessionIsDead(e){return !!(e&&SESSION_DEAD_CODES.includes(e.code))}
 function clearSessionToLogin(msg){appUnlocked=false;session=null;store.set("chk_new_session",null);showLogin(msg)}
 function gateShell(inner){$("#app").style.display="none";$("#gate").style.display="flex";
- $("#gate").innerHTML='<div class="gate-card"><div class="gate-logos"><img class="chk" src="/chk-logo.png?v=bh2" alt="BH BROTHER"></div><h1>'+CHK_NAME+'</h1><div class="gate-sub">'+esc(t("fastDownloader"))+'<br>BH BROTHER by Online Service Hub • Hammad Chaudhry & Babar Thaheem & Babar Thaheem</div><div class="gate-error" id="gate-error"></div>'+inner+'<div class="gate-note">'+esc(t("secureLine"))+'</div></div>'}
+ $("#gate").innerHTML='<div class="gate-card"><div class="gate-logos"><img class="chk" src="/chk-logo.png?v=bh2" alt="BH BROTHER"></div><h1>'+CHK_NAME+'</h1><div class="gate-sub">'+esc(t("fastDownloader"))+'<br>BH BROTHER by Online Service Hub • Hammad Chaudhry & Babar Thaheem</div><div class="gate-error" id="gate-error"></div>'+inner+'<div class="gate-note">'+esc(t("secureLine"))+'</div></div>'}
 function gateError(msg){const e=$("#gate-error");if(e){e.textContent=msg;e.style.display="block";
  e.style.background="rgba(239,68,68,.15)";e.style.borderColor="var(--red)";e.style.color="#fecaca"}}
 function gateNotice(msg){const e=$("#gate-error");if(e){e.textContent=msg;e.style.display="block";
