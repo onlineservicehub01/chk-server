@@ -3230,6 +3230,7 @@ PAGE_RENDER.docs=function(main){
  '<p class="muted" style="margin:0 0 10px">'+esc(t("accessibleDocsNote"))+'</p>'+
  '<div class="row" style="margin-bottom:10px"><input type="text" id="gd-search" placeholder="'+esc(t("searchDocs"))+'" style="flex:1;min-width:160px">'+
  '<button class="btn-cyan" id="gd-refresh-list">↻ '+esc(t("refreshDocsList"))+'</button></div>'+
+  '<div class="row" style="margin-bottom:10px"><label>Parts per video <input type="number" id="gd-parts" value="2" min="1" style="width:70px"></label></div>'+
  '<div class="row" style="margin-bottom:10px"><button class="btn-blue" id="gd-select-all">☑ '+esc(t("selectAll"))+'</button>'+
  '<button class="btn-ghost" id="gd-deselect">☐ '+esc(t("deselectAll"))+'</button>'+
  '<span class="muted" id="gd-selected-count"></span>'+
@@ -3304,8 +3305,7 @@ PAGE_RENDER.docs=function(main){
    const dailyRaw=prompt(t("dailyAsk"),"3");
    if(dailyRaw===null)return;
    const daily=Math.max(1,Number(dailyRaw)||3);
-   const clipsRaw=prompt("How many clips per video? 1 = one part, 2 = two parts","2");
-   if(clipsRaw===null)return;
+   const clipsRaw=val("gd-parts")||"2";
    S.clips.enabled=true;S.clips.mode="parts";S.clips.perVideo=Math.max(1,Number(clipsRaw)||1);saveSettings();
    const plan=docSelectionPlan(ready.map(it=>({name:it.folderName,links:it.links})),daily);
    if(!await ensureMultiDownloadNotice(plan.videosToday))return;
