@@ -156,6 +156,17 @@ input[type=color]{width:64px;height:36px;padding:2px}
 .modal h3{color:var(--yellow);margin-bottom:14px}
 .res-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#06206e;border:1px solid var(--yellow);color:#fff;padding:12px 20px;border-radius:10px;z-index:99;font-size:14.5px;box-shadow:0 12px 34px rgba(0,0,0,.5);max-width:92vw;text-align:center}
+.update-banner{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:120;width:min(520px,94vw);background:linear-gradient(145deg,#071d63,#0a2f8f);border:2px solid var(--yellow);border-radius:18px;padding:16px 18px;box-shadow:0 18px 50px rgba(0,0,0,.6);display:flex;gap:14px;align-items:center;animation:updIn .45s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes updIn{from{opacity:0;transform:translate(-50%,40px)}to{opacity:1;transform:translate(-50%,0)}}
+.update-banner img{width:52px;height:52px;border-radius:12px;background:#fff;padding:3px;flex:none}
+.update-banner h3{color:var(--yellow);margin:0 0 4px;font-size:18px}
+.update-banner p{margin:0;color:#dbe7ff;font-size:13.5px;line-height:1.45}
+.update-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.update-actions button{flex:1;min-width:120px;padding:12px 14px;border-radius:12px;border:0;font-weight:800;font-size:15px;cursor:pointer}
+#upd-now{background:linear-gradient(90deg,#16a34a,#22c55e);color:#fff;box-shadow:0 6px 18px rgba(34,197,94,.45)}
+#upd-now:disabled{opacity:.65;cursor:wait}
+#upd-later{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.35)}
+@media(max-width:560px){.update-banner{padding:14px}.update-banner img{width:44px;height:44px}}
 .about-center{text-align:center;padding:10px 0 4px}
 .about-center img.photo{width:170px;height:170px;border-radius:14px;object-fit:cover;border:2px solid #06b6d4;box-shadow:0 0 34px rgba(6,182,212,.55)}
 .about-center img.osh{width:230px;max-width:80vw;background:#fff;border-radius:12px;padding:8px;margin-top:16px}
@@ -317,7 +328,7 @@ aboutTitle:"About",fastDownloader:"Fast Multi-Platform Downloader",founderOwner:
 docsTitle:"Google Docs",docsSub:"Log in with Google inside CHK to list your Docs and load their links.",loginGoogle:"Login with Google",logoutGoogle:"Logout Google",refreshDocs:"Refresh Docs",yourDocs:"Your Google Docs",noDocs:"No Docs loaded yet. Log in with Google, then tap Refresh Docs.",loadLinks:"Load Links",pasteDocLink:"Or paste a Google Doc / Sheet link",autoDetectBtn:"Auto-Detect Profile Docs",linksFound:"links found",sendBatch:"Send to Batch Download",sendBulkProfile:"Send to Bulk Profile",
 plansTitle:"Plans",plansSub:"Admin only. Plan access is controlled by the Gmail, duration, and Lifetime settings in the Admin Board.",orderWa:"Order on WhatsApp",free:"Free",
 adminTitle:"Admin Board",members:"Members",admins:"Admins",unlimitedMembers:"Unlimited members",addMember:"Add Member Gmail",gmail:"Gmail",days:"Days",lifetime:"Lifetime",plan:"Plan",price:"Amount Paid",note:"Note (optional)",addGmail:"Add Gmail",searchGmail:"Search Gmail",added:"Added",expires:"Expires",status:"Status",activeStatus:"Active",expiredStatus:"Expired",extend:"Extend",remove:"Remove",customDays:"Custom days",convertLifetime:"Make Lifetime",addAdmin:"Add Admin Gmail",adminLimit:"Admin Limit",changeLimit:"Change Limit",mainAdmin:"Main Admin",serverRecords:"Server Records",loadRecords:"Load Server Records",clearRecords:"Clear Server Records",accounts:"Accounts",recentLogins:"Recent Logins",logins:"logins",lastLogin:"Last login",removeAccount:"Remove Account",time:"Time",event:"Event",role:"Role",name:"Name",device:"Device",confirmRemove:"Are you sure you want to remove this?",recordsNote:"Removing deletes only the server login record. It does not delete or block the Google account; logging in again creates a new record.",
-downloading:"Downloading",downloaded:"Downloaded",failed:"Failed",waiting:"Waiting",paused:"Paused",size:"Size",speed:"Speed",timeLeft:"Time left",of:"of",previewLoading:"Loading preview…",enterLink:"Please paste a link first.",enterLinks:"Please add at least one link.",profileNameAsk:"What should the profile name be?",dailyAsk:"How many videos should download daily?",folderFallback:"This browser cannot choose a folder, so files save to Downloads with the profile name first.",dailyDone:"Today's daily count is complete for this profile.",allDone:"All links in this profile are downloaded.",runComplete:"Run complete.",stopped:"Stopped.",resumed:"Resumed.",freshDone:"Fresh start — queue cleared.",selectProfilesFirst:"Select at least one profile first.",googleConnected:"Google connected.",googleNotConfigured:"Gmail login is not configured yet. Please contact us on WhatsApp.",installPrompt:"Use your browser menu: Add to Home Screen / Install App.",updateReady:"A new update is ready. CHK will refresh after the current download.",savedOk:"Saved successfully.",removedOk:"Removed.",addedOk:"Added.",limitNote:"Only a Main Admin can increase the Admin limit.",adminFullNote:"Added Admins get full adminship but cannot change the limit or remove a Main Admin."},
+downloading:"Downloading",downloaded:"Downloaded",failed:"Failed",waiting:"Waiting",paused:"Paused",size:"Size",speed:"Speed",timeLeft:"Time left",of:"of",previewLoading:"Loading preview…",enterLink:"Please paste a link first.",enterLinks:"Please add at least one link.",profileNameAsk:"What should the profile name be?",dailyAsk:"How many videos should download daily?",folderFallback:"This browser cannot choose a folder, so files save to Downloads with the profile name first.",dailyDone:"Today's daily count is complete for this profile.",allDone:"All links in this profile are downloaded.",runComplete:"Run complete.",stopped:"Stopped.",resumed:"Resumed.",freshDone:"Fresh start — queue cleared.",selectProfilesFirst:"Select at least one profile first.",googleConnected:"Google connected.",googleNotConfigured:"Gmail login is not configured yet. Please contact us on WhatsApp.",installPrompt:"Use your browser menu: Add to Home Screen / Install App.",updateReady:"A new update is ready. CHK will refresh after the current download.",updateTitle:"New Update Available",updateNote:"A new update is ready. Tap Update to install the latest version.",updateNow:"Update Now",updateLater:"Later",updating:"Updating…",checkUpdates:"Check for Updates",checkingUpdates:"Checking for updates…",upToDate:"You are up to date.",updateDlNote:"A download is running. Updating will stop it.",updateAnyway:"Update Anyway",savedOk:"Saved successfully.",removedOk:"Removed.",addedOk:"Added.",limitNote:"Only a Main Admin can increase the Admin limit.",adminFullNote:"Added Admins get full adminship but cannot change the limit or remove a Main Admin."},
 ur:{},roman:{}};
 </script>
 <script>
@@ -340,7 +351,7 @@ aboutTitle:"تعارف",fastDownloader:"تیز ملٹی پلیٹ فارم ڈاؤ
 docsTitle:"گوگل ڈاکس",docsSub:"اپنے ڈاکس کی فہرست اور لنکس لوڈ کرنے کے لیے CHK کے اندر گوگل سے لاگ ان کریں۔",loginGoogle:"گوگل سے لاگ ان کریں",logoutGoogle:"گوگل لاگ آؤٹ",refreshDocs:"ڈاکس تازہ کریں",yourDocs:"آپ کے گوگل ڈاکس",noDocs:"ابھی کوئی ڈاک لوڈ نہیں۔ گوگل سے لاگ ان کریں، پھر ڈاکس تازہ کریں دبائیں۔",loadLinks:"لنکس لوڈ کریں",pasteDocLink:"یا گوگل ڈاک / شیٹ لنک پیسٹ کریں",autoDetectBtn:"پروفائل ڈاکس خودکار تلاش کریں",linksFound:"لنکس ملے",sendBatch:"بیچ ڈاؤن لوڈ میں بھیجیں",sendBulkProfile:"بلک پروفائل میں بھیجیں",
 plansTitle:"پلانز",plansSub:"صرف ایڈمن۔ پلان رسائی ایڈمن بورڈ میں Gmail، مدت اور لائف ٹائم سیٹنگ سے کنٹرول ہوتی ہے۔",orderWa:"واٹس ایپ پر آرڈر کریں",free:"مفت",
 adminTitle:"ایڈمن بورڈ",members:"ممبرز",admins:"ایڈمنز",unlimitedMembers:"لامحدود ممبرز",addMember:"ممبر Gmail شامل کریں",gmail:"Gmail",days:"دن",lifetime:"لائف ٹائم",plan:"پلان",price:"ادا شدہ رقم",note:"نوٹ (اختیاری)",addGmail:"Gmail شامل کریں",searchGmail:"Gmail تلاش کریں",added:"شامل تاریخ",expires:"ختم تاریخ",status:"حالت",activeStatus:"فعال",expiredStatus:"ختم شدہ",extend:"بڑھائیں",remove:"ہٹائیں",customDays:"کسٹم دن",convertLifetime:"لائف ٹائم کریں",addAdmin:"ایڈمن Gmail شامل کریں",adminLimit:"ایڈمن حد",changeLimit:"حد بدلیں",mainAdmin:"مین ایڈمن",serverRecords:"سرور ریکارڈز",loadRecords:"سرور ریکارڈز لوڈ کریں",clearRecords:"سرور ریکارڈز صاف کریں",accounts:"اکاؤنٹس",recentLogins:"حالیہ لاگ انز",logins:"لاگ انز",lastLogin:"آخری لاگ ان",removeAccount:"اکاؤنٹ ہٹائیں",time:"وقت",event:"واقعہ",role:"کردار",name:"نام",device:"ڈیوائس",confirmRemove:"کیا آپ واقعی اسے ہٹانا چاہتے ہیں؟",recordsNote:"ہٹانے سے صرف سرور لاگ ان ریکارڈ حذف ہوتا ہے۔ یہ گوگل اکاؤنٹ حذف یا بلاک نہیں کرتا؛ دوبارہ لاگ ان سے نیا ریکارڈ بن جاتا ہے۔",
-downloading:"ڈاؤن لوڈ ہو رہا ہے",downloaded:"ڈاؤن لوڈ شدہ",failed:"ناکام",waiting:"انتظار",paused:"رکا ہوا",size:"سائز",speed:"رفتار",timeLeft:"باقی وقت",of:"میں سے",previewLoading:"پیش منظر لوڈ ہو رہا ہے…",enterLink:"براہ کرم پہلے لنک پیسٹ کریں۔",enterLinks:"براہ کرم کم از کم ایک لنک شامل کریں۔",profileNameAsk:"پروفائل کا نام کیا رکھیں؟",dailyAsk:"روزانہ کتنی ویڈیوز ڈاؤن لوڈ ہوں؟",folderFallback:"یہ براؤزر فولڈر منتخب نہیں کر سکتا، اس لیے فائلیں پروفائل نام کے ساتھ ڈاؤن لوڈز میں محفوظ ہوں گی۔",dailyDone:"اس پروفائل کی آج کی روزانہ تعداد مکمل ہے۔",allDone:"اس پروفائل کے تمام لنکس ڈاؤن لوڈ ہو چکے ہیں۔",runComplete:"رن مکمل۔",stopped:"روک دیا گیا۔",resumed:"دوبارہ شروع ہو گیا۔",freshDone:"نئی شروعات — قطار صاف ہو گئی۔",selectProfilesFirst:"پہلے کم از کم ایک پروفائل منتخب کریں۔",googleConnected:"گوگل کنیکٹ ہو گیا۔",googleNotConfigured:"Gmail لاگ ان ابھی ترتیب نہیں دیا گیا۔ براہ کرم واٹس ایپ پر رابطہ کریں۔",installPrompt:"اپنے براؤزر مینو استعمال کریں: ہوم اسکرین میں شامل کریں / ایپ انسٹال کریں۔",updateReady:"نئی اپڈیٹ تیار ہے۔ موجودہ ڈاؤن لوڈ کے بعد CHK تازہ ہو جائے گا۔",savedOk:"کامیابی سے محفوظ ہو گیا۔",removedOk:"ہٹا دیا گیا۔",addedOk:"شامل ہو گیا۔",limitNote:"صرف مین ایڈمن ایڈمن حد بڑھا سکتا ہے۔",adminFullNote:"شامل ایڈمنز کو مکمل ایڈمن شپ ملتی ہے مگر وہ حد نہیں بدل سکتے اور مین ایڈمن نہیں ہٹا سکتے۔"};
+downloading:"ڈاؤن لوڈ ہو رہا ہے",downloaded:"ڈاؤن لوڈ شدہ",failed:"ناکام",waiting:"انتظار",paused:"رکا ہوا",size:"سائز",speed:"رفتار",timeLeft:"باقی وقت",of:"میں سے",previewLoading:"پیش منظر لوڈ ہو رہا ہے…",enterLink:"براہ کرم پہلے لنک پیسٹ کریں۔",enterLinks:"براہ کرم کم از کم ایک لنک شامل کریں۔",profileNameAsk:"پروفائل کا نام کیا رکھیں؟",dailyAsk:"روزانہ کتنی ویڈیوز ڈاؤن لوڈ ہوں؟",folderFallback:"یہ براؤزر فولڈر منتخب نہیں کر سکتا، اس لیے فائلیں پروفائل نام کے ساتھ ڈاؤن لوڈز میں محفوظ ہوں گی۔",dailyDone:"اس پروفائل کی آج کی روزانہ تعداد مکمل ہے۔",allDone:"اس پروفائل کے تمام لنکس ڈاؤن لوڈ ہو چکے ہیں۔",runComplete:"رن مکمل۔",stopped:"روک دیا گیا۔",resumed:"دوبارہ شروع ہو گیا۔",freshDone:"نئی شروعات — قطار صاف ہو گئی۔",selectProfilesFirst:"پہلے کم از کم ایک پروفائل منتخب کریں۔",googleConnected:"گوگل کنیکٹ ہو گیا۔",googleNotConfigured:"Gmail لاگ ان ابھی ترتیب نہیں دیا گیا۔ براہ کرم واٹس ایپ پر رابطہ کریں۔",installPrompt:"اپنے براؤزر مینو استعمال کریں: ہوم اسکرین میں شامل کریں / ایپ انسٹال کریں۔",updateReady:"نئی اپڈیٹ تیار ہے۔ موجودہ ڈاؤن لوڈ کے بعد CHK تازہ ہو جائے گا۔",updateTitle:"نئی اپڈیٹ دستیاب ہے",updateNote:"نئی اپڈیٹ تیار ہے۔ تازہ ترین ورژن انسٹال کرنے کے لیے اپڈیٹ دبائیں۔",updateNow:"ابھی اپڈیٹ کریں",updateLater:"بعد میں",updating:"اپڈیٹ ہو رہا ہے…",checkUpdates:"اپڈیٹ چیک کریں",checkingUpdates:"اپڈیٹ چیک ہو رہی ہے…",upToDate:"آپ تازہ ترین ورژن پر ہیں۔",updateDlNote:"ڈاؤن لوڈ چل رہا ہے۔ اپڈیٹ کرنے سے وہ رک جائے گا۔",updateAnyway:"پھر بھی اپڈیٹ کریں",savedOk:"کامیابی سے محفوظ ہو گیا۔",removedOk:"ہٹا دیا گیا۔",addedOk:"شامل ہو گیا۔",limitNote:"صرف مین ایڈمن ایڈمن حد بڑھا سکتا ہے۔",adminFullNote:"شامل ایڈمنز کو مکمل ایڈمن شپ ملتی ہے مگر وہ حد نہیں بدل سکتے اور مین ایڈمن نہیں ہٹا سکتے۔"};
 </script>
 <script>
 I18N.roman={brandSub:"Fast Multi-Platform Downloader | by Hammad Chaudhry | CHK by Online Service Hub",gateMsg:"Agar aap ne plan nahi khareeda to barah-e-karam WhatsApp par rabta karain. Agar aap ne plan khareed liya hai to barah-e-karam Login with Gmail button par click karain.",contactWa:"WhatsApp par rabta karain — 03704984676",loginGmail:"Gmail se login karain",adminLogin:"Admin Login",adminPassword:"Admin Password",unlock:"CHK kholain",enterPassword:"Password darj karain",password:"Password",wrongTry:"Barah-e-karam dobara koshish karain.",gateNote:"Sirf Admin ki add ki hui Gmail hi CHK chala sakti hai. Aap ke login ka waqt, account aur device ki qism Admin ke liye server par darj hoti hai. Aap ka password kabhi darj nahi hota.",lockNote:"CHK kholnay ke liye password darj karain.",logout:"Logout",installApp:"App Install karain",network:"Network",online:"Online",offline:"Offline",checking:"Check ho raha hai…",license:"License",approved:"Manzoor shuda",admin:"Admin",member:"Member",run:"Run",profiles:"Profiles",directUrls:"Direct URLs",outputFormat:"Output Format",captions:"Captions",videoEffects:"Video Effects",brandOverlay:"Brand Overlay",clips:"Clips",originalDownload:"Original Download",bulkProfiles:"Bulk Profiles",settings:"Settings",usage:"Usage Dashboard",errors:"Ghaltiyan",mobileDash:"Mobile Dashboard",about:"Taaruf",googleDocs:"Google Docs",plans:"Plans",adminBoard:"Admin Board",
@@ -362,7 +373,7 @@ aboutTitle:"Taaruf",fastDownloader:"Fast Multi-Platform Downloader",founderOwner
 docsTitle:"Google Docs",docsSub:"Apnay Docs ki fehrist aur links load karnay ke liye CHK ke andar Google se login karain.",loginGoogle:"Google se Login karain",logoutGoogle:"Google Logout",refreshDocs:"Docs Taza karain",yourDocs:"Aap ke Google Docs",noDocs:"Abhi koi Doc load nahi. Google se login karain, phir Docs Taza karain dabain.",loadLinks:"Links Load karain",pasteDocLink:"Ya Google Doc / Sheet link paste karain",autoDetectBtn:"Profile Docs khudkar talaash karain",linksFound:"links milay",sendBatch:"Batch Download mein Bhejain",sendBulkProfile:"Bulk Profile mein Bhejain",
 plansTitle:"Plans",plansSub:"Sirf Admin. Plan rasai Admin Board mein Gmail, muddat aur Lifetime setting se control hoti hai.",orderWa:"WhatsApp par Order karain",free:"Muft",
 adminTitle:"Admin Board",members:"Members",admins:"Admins",unlimitedMembers:"Lamahdood members",addMember:"Member Gmail Shamil karain",gmail:"Gmail",days:"Din",lifetime:"Lifetime",plan:"Plan",price:"Ada shuda raqam",note:"Note (ikhtiyari)",addGmail:"Gmail Shamil karain",searchGmail:"Gmail Talaash karain",added:"Shamil Tareekh",expires:"Khatam Tareekh",status:"Haalat",activeStatus:"Faal",expiredStatus:"Khatam Shuda",extend:"Barhain",remove:"Hatain",customDays:"Custom din",convertLifetime:"Lifetime karain",addAdmin:"Admin Gmail Shamil karain",adminLimit:"Admin Hadd",changeLimit:"Hadd Badlain",mainAdmin:"Main Admin",serverRecords:"Server Records",loadRecords:"Server Records Load karain",clearRecords:"Server Records Saaf karain",accounts:"Accounts",recentLogins:"Haaliya Logins",logins:"logins",lastLogin:"Aakhri login",removeAccount:"Account Hatain",time:"Waqt",event:"Waqia",role:"Kirdar",name:"Naam",device:"Device",confirmRemove:"Kya aap waqai isay hatana chahtay hain?",recordsNote:"Hatanay se sirf server login record hazf hota hai. Ye Google account hazf ya block nahi karta; dobara login se naya record ban jata hai.",
-downloading:"Download ho raha hai",downloaded:"Download shuda",failed:"Nakaam",waiting:"Intezar",paused:"Ruka hua",size:"Size",speed:"Raftaar",timeLeft:"Baqi waqt",of:"mein se",previewLoading:"Pesh manzar load ho raha hai…",enterLink:"Barah-e-karam pehlay link paste karain.",enterLinks:"Barah-e-karam kam az kam aik link shamil karain.",profileNameAsk:"Profile ka naam kya rakhain?",dailyAsk:"Rozana kitni videos download hon?",folderFallback:"Ye browser folder muntakhib nahi kar sakta, is liye files profile naam ke saath Downloads mein mehfooz hongi.",dailyDone:"Is profile ki aaj ki rozana tadaad mukammal hai.",allDone:"Is profile ke tamam links download ho chukay hain.",runComplete:"Run mukammal.",stopped:"Rok diya gaya.",resumed:"Dobara shuru ho gaya.",freshDone:"Nayi shuruaat — qataar saaf ho gayi.",selectProfilesFirst:"Pehlay kam az kam aik profile muntakhib karain.",googleConnected:"Google connect ho gaya.",googleNotConfigured:"Gmail login abhi tarteeb nahi diya gaya. Barah-e-karam WhatsApp par rabta karain.",installPrompt:"Apnay browser menu istemal karain: Home Screen mein shamil karain / App Install karain.",updateReady:"Nayi update tayyar hai. Mojooda download ke baad CHK taza ho jayega.",savedOk:"Kamyabi se mehfooz ho gaya.",removedOk:"Hata diya gaya.",addedOk:"Shamil ho gaya.",limitNote:"Sirf Main Admin Admin hadd barha sakta hai.",adminFullNote:"Shamil Admins ko mukammal adminship milti hai magar woh hadd nahi badal saktay aur Main Admin nahi hata saktay."};
+downloading:"Download ho raha hai",downloaded:"Download shuda",failed:"Nakaam",waiting:"Intezar",paused:"Ruka hua",size:"Size",speed:"Raftaar",timeLeft:"Baqi waqt",of:"mein se",previewLoading:"Pesh manzar load ho raha hai…",enterLink:"Barah-e-karam pehlay link paste karain.",enterLinks:"Barah-e-karam kam az kam aik link shamil karain.",profileNameAsk:"Profile ka naam kya rakhain?",dailyAsk:"Rozana kitni videos download hon?",folderFallback:"Ye browser folder muntakhib nahi kar sakta, is liye files profile naam ke saath Downloads mein mehfooz hongi.",dailyDone:"Is profile ki aaj ki rozana tadaad mukammal hai.",allDone:"Is profile ke tamam links download ho chukay hain.",runComplete:"Run mukammal.",stopped:"Rok diya gaya.",resumed:"Dobara shuru ho gaya.",freshDone:"Nayi shuruaat — qataar saaf ho gayi.",selectProfilesFirst:"Pehlay kam az kam aik profile muntakhib karain.",googleConnected:"Google connect ho gaya.",googleNotConfigured:"Gmail login abhi tarteeb nahi diya gaya. Barah-e-karam WhatsApp par rabta karain.",installPrompt:"Apnay browser menu istemal karain: Home Screen mein shamil karain / App Install karain.",updateReady:"Nayi update tayyar hai. Mojooda download ke baad CHK taza ho jayega.",updateTitle:"Nayi Update Available Hai",updateNote:"Nayi update tayyar hai. Latest version install karne ke liye Update dabain.",updateNow:"Update Now",updateLater:"Baad Mein",updating:"Updating…",checkUpdates:"Check for Updates",checkingUpdates:"Update check ho rahi hai…",upToDate:"Aap latest version par hain.",updateDlNote:"Download chal raha hai. Update karne se woh ruk jayega.",updateAnyway:"Phir Bhi Update Karain",savedOk:"Kamyabi se mehfooz ho gaya.",removedOk:"Hata diya gaya.",addedOk:"Shamil ho gaya.",limitNote:"Sirf Main Admin Admin hadd barha sakta hai.",adminFullNote:"Shamil Admins ko mukammal adminship milti hai magar woh hadd nahi badal saktay aur Main Admin nahi hata saktay."};
 let LANG=store.get("chk_new_language","en-US");
 if(!["en-US","ur","roman"].includes(LANG))LANG="en-US";
 function t(k){const d=LANG==="ur"?I18N.ur:LANG==="roman"?I18N.roman:I18N.en;return d[k]??I18N.en[k]??k}
@@ -600,18 +611,69 @@ async function installApp(){
  if(installPrompt){installPrompt.prompt();const r=await installPrompt.userChoice;if(r.outcome==="accepted")installPrompt=null;return}
  modal('<h3>'+esc(t("installApp"))+'</h3><p style="line-height:1.7;margin-bottom:14px">'+esc(t("installNote"))+'<br><br>Android / Chrome: ⋮ Menu → '+esc(t("installApp"))+' / Add to Home Screen<br>iPhone / Safari: Share ⬆ → Add to Home Screen<br>PC / Chrome: address bar install icon ⊕ → Install</p><button class="btn-gold" onclick="closeModal()">OK</button>');
 }
-function registerSW(){if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{})}
+let swReg=null,waitingWorker=null,updateAvailable=false,updateDismissed=false,updatingNow=false;
+function registerSW(){if(!("serviceWorker" in navigator))return;
+ navigator.serviceWorker.addEventListener("controllerchange",()=>{if(updatingNow&&!sessionStorage.getItem("chk_update_reloaded")){sessionStorage.setItem("chk_update_reloaded","1");location.reload()}});
+ navigator.serviceWorker.register("/sw.js").then(reg=>{swReg=reg;reg.update().catch(()=>{});
+  if(reg.waiting&&navigator.serviceWorker.controller){waitingWorker=reg.waiting;updateAvailable=true;showUpdateBanner()}
+  reg.addEventListener("updatefound",()=>{const nw=reg.installing;if(!nw)return;
+   nw.addEventListener("statechange",()=>{if(nw.state==="installed"&&navigator.serviceWorker.controller){waitingWorker=reg.waiting||nw;updateAvailable=true;showUpdateBanner()}})});
+ }).catch(()=>{})}
+function showUpdateBanner(force){
+ if(updateDismissed&&!force)return;
+ let b=$("#update-banner");
+ const dlNote=(typeof activeDownloads==="function"&&activeDownloads()>0)?'<p style="color:#ffd166;margin-top:6px">⚠ '+esc(t("updateDlNote"))+'</p>':"";
+ if(!b){b=document.createElement("div");b.id="update-banner";b.className="update-banner";b.setAttribute("role","alertdialog");document.body.appendChild(b)}
+ b.innerHTML='<img src="/osh-logo.png" alt="Online Service Hub"><div style="flex:1;min-width:0"><h3>⬆ '+esc(t("updateTitle"))+'</h3><p>'+esc(t("updateNote"))+'</p>'+dlNote+
+ '<div class="update-actions"><button id="upd-now">⬇ '+esc(t("updateNow"))+'</button><button id="upd-later">'+esc(t("updateLater"))+'</button></div></div>';
+ $("#upd-later").onclick=()=>{updateDismissed=true;b.remove()};
+ $("#upd-now").onclick=()=>{
+  if(typeof activeDownloads==="function"&&activeDownloads()>0){
+   modal('<h3>⬆ '+esc(t("updateTitle"))+'</h3><p style="margin-bottom:16px;line-height:1.6">⚠ '+esc(t("updateDlNote"))+'</p><div class="row"><button class="btn-green" id="upd-anyway">'+esc(t("updateAnyway"))+'</button><button class="btn-ghost" id="upd-wait">'+esc(t("updateLater"))+'</button></div>');
+   $("#upd-wait").onclick=closeModal;
+   $("#upd-anyway").onclick=()=>{closeModal();applyUpdate()};
+  }else applyUpdate()};
+}
+async function applyUpdate(){
+ if(updatingNow)return;updatingNow=true;sessionStorage.removeItem("chk_update_reloaded");
+ const btn=$("#upd-now");if(btn){btn.disabled=true;btn.textContent="⏳ "+t("updating")}
+ const later=$("#upd-later");if(later)later.disabled=true;
+ try{
+  if(swReg)await swReg.update().catch(()=>{});
+  const w=waitingWorker||(swReg&&swReg.waiting);
+  if(w){w.postMessage({type:"SKIP_WAITING"});
+   setTimeout(()=>{if(!sessionStorage.getItem("chk_update_reloaded")){sessionStorage.setItem("chk_update_reloaded","1");location.reload()}},3000);
+   return}
+ }catch(e){}
+ try{if("caches" in window){const keys=await caches.keys();await Promise.all(keys.map(k=>caches.delete(k)))}}catch(e){}
+ sessionStorage.setItem("chk_update_reloaded","1");location.reload();
+}
+async function checkForUpdates(manual){
+ if(manual)toast(t("checkingUpdates"));
+ let found=updateAvailable||!!waitingWorker||!!(swReg&&swReg.waiting);
+ try{if(swReg)await swReg.update()}catch(e){}
+ try{const d=await (await fetch("/api/version",{cache:"no-store"})).json();
+  if(knownBuild&&d.build!==knownBuild)found=true;
+  if(!knownBuild)knownBuild=d.build}catch(e){}
+ if(swReg&&swReg.waiting&&navigator.serviceWorker.controller){waitingWorker=swReg.waiting;found=true}
+ if(found){updateAvailable=true;if(manual)updateDismissed=false;showUpdateBanner(manual);return true}
+ if(manual)toast(t("upToDate"));
+ return false;
+}
 async function pingNetwork(){const el=$("#net-status");if(!el)return;
  const start=performance.now();
  try{const r=await fetch("/api/health",{cache:"no-store"});const ms=Math.round(performance.now()-start);
   el.textContent="◎ "+t("network")+": "+t(r.ok?"online":"offline")+(r.ok?" ("+ms+" ms)":"")}
  catch(e){el.textContent="◎ "+t("network")+": "+t("offline")}}
 setInterval(pingNetwork,30000);
-let knownBuild=null,updatePending=false;
+let knownBuild=null;
 function startVersionWatch(){const check=async()=>{try{const d=await (await fetch("/api/version",{cache:"no-store"})).json();
-  if(knownBuild&&d.build!==knownBuild){if(activeDownloads()>0){if(!updatePending){updatePending=true;toast(t("updateReady"))}}else location.reload()}
-  knownBuild=d.build}catch(e){}};
- check();setInterval(check,60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)check()})}
+  if(!knownBuild){knownBuild=d.build;return}
+  if(d.build!==knownBuild){updateAvailable=true;if(swReg)swReg.update().catch(()=>{});showUpdateBanner()}
+ }catch(e){}};
+ check();setInterval(check,60000);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden){check();if(swReg)swReg.update().catch(()=>{})}});
+ window.addEventListener("focus",()=>{check()})}
 
 /* ---------------- Download manager ---------------- */
 let dlQueue=[],dlSeq=0,queuePaused=false,runActive=false,lastRunAt=0,folderHandle=null;
@@ -1339,11 +1401,13 @@ PAGE_RENDER.settings=function(main){
  checkRow("s-datasaver",t("dataSaver"),S.sizeMode==="small")+'</div>'+
  '<div class="row"><button class="btn-pale big-btn" id="s-save">💾 '+esc(t("saveSettings"))+'</button>'+
  '<button class="btn-blue big-btn" id="s-install">⬇ '+esc(t("installApp"))+'</button>'+
+ '<button class="btn-green big-btn" id="s-check-update">⬆ '+esc(t("checkUpdates"))+'</button>'+
  '<button class="btn-red big-btn" id="s-logout">🚪 '+esc(t("logout"))+'</button></div>'+
  '<div class="panel" style="margin-top:16px"><h3>'+esc(t("privacy"))+'</h3><p class="muted" style="line-height:1.6">'+esc(t("privacyNote"))+'</p></div></div>';
  $$("[data-lang]").forEach(b=>b.onclick=()=>{setLanguage(b.dataset.lang);showPage("settings");toast(t("savedOk"))});
  $("#s-scroll").oninput=e=>$("#s-scroll-v").textContent=e.target.value;
  $("#s-install").onclick=installApp;
+ $("#s-check-update").onclick=()=>checkForUpdates(true);
  $("#s-logout").onclick=doLogout;
  $("#s-save").onclick=()=>{S.general={askResolution:chk("s-ask-res"),skipDuplicates:chk("s-skip-dup"),
    saveThumbnail:chk("s-thumbnail"),newPerProfile:Number(val("s-new"))||20,

@@ -1,8 +1,13 @@
-const CACHE = "chk-shell-8k-16k-32k";
+const CACHE = "chk-shell-update-prompt";
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png",
   "/apple-touch-icon.png", "/chk-logo.png", "/osh-logo.png", "/admin-photo.jpg"];
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // Do not skipWaiting here: the new worker waits so the app can show the
+  // "New Update Available" banner; it activates when the user taps Update.
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
+});
+self.addEventListener("message", e => {
+  if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys =>
