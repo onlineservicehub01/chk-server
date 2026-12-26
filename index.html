@@ -1461,9 +1461,6 @@ PAGE_RENDER.run=function(main){
  '<div class="row" style="justify-content:flex-end;margin-bottom:10px"><span class="muted" id="run-last"></span></div>'+
  workerHtml()+
  '<p class="muted" style="color:#fbbf24;margin-bottom:12px">ℹ '+esc(t("tip"))+'</p>'+
- '<div class="row" style="margin-bottom:14px"><label>'+esc(t("testRun"))+'</label>'+
- '<input type="text" id="r-test-names" style="flex:1;min-width:180px">'+
- '<button class="btn-cyan" id="r-test">▶ '+esc(t("runTest"))+'</button></div>'+
  '<div class="panel"><h3>'+esc(t("download"))+'</h3>'+
  '<div class="row"><input type="text" id="r-url" placeholder="'+esc(t("pasteLink"))+'" style="flex:1;min-width:200px">'+
  '<button class="btn-ghost" id="r-paste">'+esc(t("paste"))+'</button>'+
@@ -1489,8 +1486,6 @@ PAGE_RENDER.run=function(main){
  renderQueue();updateRunStatus();renderHistory();
  updateGoogleStatusUI();validateGoogleConnection();
  $("#r-runall").onclick=()=>runProfiles(null);
- $("#r-test").onclick=()=>{const names=val("r-test-names").split(",").map(s=>s.trim()).filter(Boolean);
-   if(!names.length)return toast(t("selectProfilesFirst"));runProfiles(names)};
  $("#r-stop").onclick=()=>{queuePaused=true;dlQueue.forEach(i=>{if(i.status==="downloading")i.paused=true});
    setAllWorkers("error");toast(t("stopped"));updateRunStatus()};
  $("#r-resume").onclick=()=>{setWorker("download","working");
