@@ -167,6 +167,13 @@ input[type=color]{width:64px;height:36px;padding:2px}
 .modal{background:linear-gradient(160deg,#0a2a7a,#041236);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(440px,100%);animation:rise .3s ease both;max-height:92dvh;overflow:auto}
 .modal h3{color:var(--yellow);margin-bottom:14px}
 .res-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#undo-root{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:120;display:flex;flex-direction:column;gap:8px;align-items:center;width:min(560px,94vw)}
+.undo-bar{position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;width:100%;background:#06206e;border:1px solid var(--yellow);color:#fff;padding:10px 14px 14px;border-radius:12px;font-size:14.5px;box-shadow:0 12px 34px rgba(0,0,0,.55)}
+.undo-msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.undo-count{color:var(--yellow);font-weight:900;min-width:28px;text-align:center}
+.undo-btn{background:linear-gradient(180deg,#fde047,#eab308);color:#041236;border:0;border-radius:9px;padding:9px 18px;font-weight:900;font-size:15px;cursor:pointer;min-height:40px}
+.undo-progress{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.18)}
+.undo-progress>span{display:block;height:100%;background:var(--yellow);transition:width .2s linear}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#06206e;border:1px solid var(--yellow);color:#fff;padding:12px 20px;border-radius:10px;z-index:99;font-size:14.5px;box-shadow:0 12px 34px rgba(0,0,0,.5);max-width:92vw;text-align:center}
 .about-center{text-align:center;padding:10px 0 4px}
 .about-center img.photo{width:170px;height:170px;border-radius:14px;object-fit:cover;border:2px solid #06b6d4;box-shadow:0 0 34px rgba(6,182,212,.55)}
@@ -446,6 +453,50 @@ downloading:"Download ho raha hai",downloaded:"Download shuda",failed:"Nakaam",w
 let LANG=store.get("chk_new_language","en-US");
 if(!["en-US","ur","roman"].includes(LANG))LANG="en-US";
 function t(k){const d=LANG==="ur"?I18N.ur:LANG==="roman"?I18N.roman:I18N.en;return d[k]??I18N.en[k]??k}
+/* ---- 5-second Undo for accidental deletes (owner order) ----
+   Har delete/cancel/clear par Undo bar 5 second aata hai countdown
+   ke saath. Server deletes ki API call 5s delay hoti hai (Undo =
+   call cancel, data wapas); local deletes snapshot se restore
+   hote hain. Har delete ki apni entry hai — doosra delete pehle
+   wale ko khatam nahi karta, dono alag alag undo ho saktay hain. */
+Object.assign(I18N.en,{undo:"Undo",undoDeleted:"Deleted",undoCancelled:"Cancelled",undoCleared:"Cleared",undoRestored:"Restored \u2714"});
+Object.assign(I18N.ur,{undo:"\u0648\u0627\u067e\u0633 \u0644\u0627\u0626\u06cc\u06ba",undoDeleted:"\u062d\u0630\u0641 \u06c1\u0648 \u06af\u06cc\u0627",undoCancelled:"\u0645\u0646\u0633\u0648\u062e \u06c1\u0648 \u06af\u06cc\u0627",undoCleared:"\u0635\u0627\u0641 \u06c1\u0648 \u06af\u06cc\u0627",undoRestored:"\u0648\u0627\u067e\u0633 \u0622 \u06af\u06cc\u0627 \u2714"});
+Object.assign(I18N.roman,{undo:"Wapas Lain",undoDeleted:"Hazf ho gaya",undoCancelled:"Mansookh ho gaya",undoCleared:"Saaf ho gaya",undoRestored:"Wapas aa gaya \u2714"});
+const UNDO_MS=5000;let undoQueue=[],undoSeq=0,undoTick=null;
+function renderUndoBar(){
+ let host=document.getElementById("undo-root");
+ if(!host){host=document.createElement("div");host.id="undo-root";
+  document.body.appendChild(host)}
+ if(!undoQueue.length){host.innerHTML="";
+  if(undoTick){clearInterval(undoTick);undoTick=null}return}
+ host.innerHTML=undoQueue.map(e=>{
+  const left=Math.max(0,Math.ceil((e.expires-Date.now())/1000));
+  const pct=Math.max(0,Math.min(100,(e.expires-Date.now())/UNDO_MS*100));
+  return '<div class="undo-bar"><span class="undo-msg">\u{1F5D1} '+
+   esc(e.label)+'</span><span class="undo-count">'+left+
+   's</span><button class="undo-btn" data-undo="'+e.id+'">\u21A9 '+
+   esc(t("undo"))+'</button><span class="undo-progress"><span style="width:'+
+   pct+'%"></span></span></div>'}).join("");
+ host.querySelectorAll("[data-undo]").forEach(b=>b.onclick=()=>{
+  const e=undoQueue.find(x=>x.id==b.dataset.undo);if(e)undoEntry(e)});
+ if(!undoTick)undoTick=setInterval(renderUndoBar,200)}
+function scheduleUndo(label,commit,restore){
+ const e={id:++undoSeq,label:label,commit:commit,restore:restore,
+  done:false,expires:Date.now()+UNDO_MS,timer:null};
+ e.timer=setTimeout(()=>commitUndo(e),UNDO_MS);
+ undoQueue.push(e);renderUndoBar();return e}
+function undoEntry(e){if(!e||e.done)return false;e.done=true;
+ clearTimeout(e.timer);undoQueue=undoQueue.filter(x=>x!==e);
+ renderUndoBar();try{e.restore&&e.restore()}catch(err){}
+ toast(t("undoRestored"));return true}
+function commitUndo(e){if(!e||e.done)return false;e.done=true;
+ clearTimeout(e.timer);undoQueue=undoQueue.filter(x=>x!==e);
+ renderUndoBar();
+ try{const r=e.commit&&e.commit();
+  if(r&&r.catch)r.catch(err=>toast(err.message))}
+ catch(err){toast(err.message)}return true}
+window.__undo={scheduleUndo,undoEntry,commitUndo,
+ queue:()=>undoQueue.slice(),UNDO_MS};
 function applyLangAttrs(){document.documentElement.lang=LANG==="ur"?"ur":LANG==="roman"?"ur-Latn":"en-US";document.documentElement.dir=LANG==="ur"?"rtl":"ltr"}
 applyLangAttrs();
 </script>
@@ -1851,6 +1902,23 @@ async function runDownload(item){
  item.running=false;item.phase="";
  renderQueue();pumpQueue();updateRunStatus();
 }
+/* Undo helpers for download cancels: snapshot queue items so Undo
+   brings the same video panels back (waiting items re-queue and
+   download again; save-failed items keep their blob for Retry Save;
+   done items come back as done, never re-downloaded). */
+function snapshotQueue(){return dlQueue.map(i=>({item:i,status:i.status,
+ pendingSave:i.pendingSave,paused:i.paused}))}
+function restoreQueueSnapshot(snap){
+ dlQueue=snap.map(x=>x.item);
+ snap.forEach(x=>{const i=x.item;
+  if(x.status==="done"||x.status==="failed"){i.status=x.status;
+   i.pendingSave=x.pendingSave;i.paused=false}
+  else if(x.status==="save-failed"&&x.pendingSave){
+   i.status="save-failed";i.canceled=false;i.pendingSave=x.pendingSave;
+   i.paused=false}
+  else{i.status="canceled";prepareResume(i)}});
+ renderQueue();pumpQueue();updateRunStatus()}
+window.__undoQueue={snapshotQueue,restoreQueueSnapshot};
 function renderQueue(){const host=$("#dl-queue");if(!host)return;
  const act=dlQueue.filter(i=>["downloading","waiting","saving","save-failed"].includes(i.status)).length;
  const done=dlQueue.filter(i=>i.status==="done").length;
@@ -1860,7 +1928,13 @@ function renderQueue(){const host=$("#dl-queue");if(!host)return;
  host.querySelectorAll("[data-all]").forEach(b=>b.onclick=()=>{
   if(b.dataset.all==="pause"){queuePaused=true;dlQueue.forEach(i=>{if(i.status==="downloading"||i.status==="waiting")i.paused=true})}
   if(b.dataset.all==="resume"){resumeAllDownloads()}
-  if(b.dataset.all==="cancel"){dlQueue.forEach(i=>{i.canceled=true;i.paused=false;i.pendingSave=null;try{i.controller&&i.controller.abort()}catch(e){}});dlQueue.length=0;bulkReserved.clear()}
+  if(b.dataset.all==="cancel"){const snap=snapshotQueue();
+   const reservedSnap=new Map([...bulkReserved].map(([k,v])=>[k,new Set(v)]));
+   dlQueue.forEach(i=>{i.canceled=true;i.paused=false;i.pendingSave=null;try{i.controller&&i.controller.abort()}catch(e){}});dlQueue.length=0;bulkReserved.clear();
+   if(snap.length)scheduleUndo(t("undoCancelled")+" ("+snap.length+")",null,
+    ()=>{bulkReserved.clear();
+     reservedSnap.forEach((v,k)=>bulkReserved.set(k,v));
+     restoreQueueSnapshot(snap)})}
   renderQueue();updateRunStatus()});
  renderQueueButtons()}
 function itemHtml(item){
@@ -1902,11 +1976,19 @@ function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
      if(!item.paused){queuePaused=false;prepareResume(item)}
      renderQueue();pumpQueue()}
    if(b.dataset.act==="cancel"){
+     const snap={item:item,status:item.status,
+      pendingSave:item.pendingSave,paused:item.paused};
+     const label=t("undoCancelled")+": "+(item.title||item.url||"");
      if(item.status==="save-failed"){item.pendingSave=null;item.status="canceled";
-       item.canceled=true;if(item.onDone)item.onDone(false);renderQueue();pumpQueue();updateRunStatus();return}
-     item.canceled=true;item.paused=false;
-     try{item.controller&&item.controller.abort()}catch(e){}
-     if(item.status==="waiting"){item.status="canceled";renderQueue();pumpQueue()}}
+       item.canceled=true;if(item.onDone)item.onDone(false);renderQueue();pumpQueue();updateRunStatus()}
+     else{item.canceled=true;item.paused=false;
+      try{item.controller&&item.controller.abort()}catch(e){}
+      if(item.status==="waiting"){item.status="canceled";renderQueue();pumpQueue()}
+      else renderQueue()}
+     scheduleUndo(label,null,()=>{
+      if(!dlQueue.includes(item))dlQueue.push(item);
+      restoreQueueSnapshot(dlQueue.map(i=>i===item?snap:
+       {item:i,status:i.status,pendingSave:i.pendingSave,paused:i.paused}))})}
    if(b.dataset.act==="retry-save"&&item.pendingSave){
      const pending=item.pendingSave;
      item.status="saving";item.error="";renderQueue();
@@ -2021,9 +2103,15 @@ PAGE_RENDER.run=function(main){
    setAllWorkers("error");toast(t("stopped"));updateRunStatus()};
  $("#r-resume").onclick=()=>{setWorker("download","working");
    toast(t("resumed"));resumeAllDownloads()};
- $("#r-fresh").onclick=()=>{dlQueue.forEach(i=>{i.canceled=true;i.paused=false;try{i.controller&&i.controller.abort()}catch(e){}});
-   dlQueue=[];queuePaused=false;setAllWorkers("");renderQueue();updateRunStatus();toast(t("freshDone"))};
- $("#r-clear-history").onclick=()=>{historyLog=[];saveLocal();renderHistory()};
+ $("#r-fresh").onclick=()=>{const snap=snapshotQueue();
+   dlQueue.forEach(i=>{i.canceled=true;i.paused=false;try{i.controller&&i.controller.abort()}catch(e){}});
+   dlQueue=[];queuePaused=false;setAllWorkers("");renderQueue();updateRunStatus();toast(t("freshDone"));
+   if(snap.length)scheduleUndo(t("undoCleared")+" ("+snap.length+")",null,
+    ()=>restoreQueueSnapshot(snap))};
+ $("#r-clear-history").onclick=()=>{if(!historyLog.length)return;
+  const gone=historyLog;historyLog=[];saveLocal();renderHistory();
+  scheduleUndo(t("undoCleared")+" ("+gone.length+")",null,
+   ()=>{historyLog=gone;saveLocal();renderHistory()})};
 };
 const PLATFORMS=[
  ["TikTok",/(^|\.)tiktok\.com$/],["YouTube",/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/],
@@ -2543,23 +2631,31 @@ PAGE_RENDER.record=function(main){
   body.querySelectorAll(".rec-check").forEach(cb=>cb.onchange=()=>{
    cb.checked?selected.add(cb.dataset.id):selected.delete(cb.dataset.id);
    render()});
-  const delIds=async ids=>{try{
-    await api("/api/my-records/delete",{method:"POST",
-     body:JSON.stringify({ids:ids})});
-    records=records.filter(r=>!ids.includes(r.id));
-    ids.forEach(id=>selected.delete(id));render();toast(t("recDeleted"))}
-   catch(e){toast(e.message)}};
+  const delIds=ids=>{
+   const gone=records.map((r,i)=>({r,i})).filter(x=>ids.includes(x.r.id));
+   if(!gone.length)return;
+   const selBefore=new Set(selected);
+   records=records.filter(r=>!ids.includes(r.id));
+   ids.forEach(id=>selected.delete(id));render();
+   scheduleUndo(t("undoDeleted")+" ("+gone.length+")",
+    async()=>{await api("/api/my-records/delete",{method:"POST",
+      body:JSON.stringify({ids:ids})});toast(t("recDeleted"))},
+    ()=>{gone.forEach(x=>records.splice(Math.min(x.i,records.length),0,x.r));
+     selected=selBefore;render()})};
   body.querySelectorAll(".rec-del-one").forEach(b=>
    b.onclick=()=>delIds([b.dataset.id]));
   $("#rec-del-sel").onclick=()=>{if(!selected.size)return;
    confirmModal(t("recDeleteConfirm"),
     ()=>delIds([...selected]),t("recDeleteSelected"))};
   $("#rec-clear").onclick=()=>{if(!records.length)return;
-   confirmModal(t("recClearConfirm"),async()=>{try{
-     await api("/api/my-records/delete",{method:"POST",
-      body:JSON.stringify({all:true})});
-     records=[];selected.clear();render();toast(t("recDeleted"))}
-    catch(e){toast(e.message)}},t("recClearAll"))};
+   confirmModal(t("recClearConfirm"),()=>{
+     const gone=records,selBefore=new Set(selected);
+     records=[];selected.clear();render();
+     scheduleUndo(t("undoCleared")+" ("+gone.length+")",
+      async()=>{await api("/api/my-records/delete",{method:"POST",
+        body:JSON.stringify({all:true})});toast(t("recDeleted"))},
+      ()=>{records=gone;selected=selBefore;render()})},
+    t("recClearAll"))};
  };
  (async()=>{try{const d=await api("/api/my-records");
    records=Array.isArray(d.records)?d.records:[];render()}
@@ -2586,7 +2682,10 @@ PAGE_RENDER.profiles=function(main){
    $("#p-list").innerHTML=names.length?names.map(n=>{const o=overrides[n];
      return '<div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(61,111,224,.35);padding:8px 0"><span><b>'+esc(n)+'</b> <span class="muted">| '+(o.outputFormat||t("useGlobal"))+' | '+t("clips")+': '+(o.clips==null?t("useGlobal"):o.clips?t("on")+" ("+(o.clipCount||S.clips.perVideo)+")":t("off"))+'</span></span><button class="btn-red" data-del="'+esc(n)+'">'+esc(t("delete"))+'</button></div>'}).join("")
      :'<p class="muted">'+esc(t("noOverrides"))+'</p>';
-   $$("[data-del]").forEach(b=>b.onclick=()=>{delete overrides[b.dataset.del];saveLocal();renderList()})};
+   $$("[data-del]").forEach(b=>b.onclick=()=>{const nm=b.dataset.del;
+     const snap=overrides[nm];delete overrides[nm];saveLocal();renderList();
+     scheduleUndo(t("undoDeleted")+": "+nm,null,
+      ()=>{overrides[nm]=snap;saveLocal();renderList()})})};
  renderList();
  $("#p-load").onclick=()=>{const o=overrides[val("p-name").trim()]||{};
    $("#p-format").value=o.outputFormat||"";$("#p-custom").value=o.customSeconds||60;
@@ -2628,7 +2727,12 @@ PAGE_RENDER.direct=function(main){
     '<button class="btn-blue" data-bulk="'+i+'">'+esc(t("sendBulk"))+'</button>'+
     '<button class="btn-red" data-del="'+i+'">'+esc(t("delete"))+'</button></div></td></tr>').join("")+'</table></div>'
    :'<p class="muted">'+esc(t("noDirect"))+'</p>';
-  $$("[data-del]").forEach(b=>b.onclick=()=>{directProfiles.splice(+b.dataset.del,1);saveLocal();renderList()});
+  $$("[data-del]").forEach(b=>b.onclick=()=>{const idx=+b.dataset.del;
+    const gone=directProfiles[idx];if(!gone)return;
+    directProfiles.splice(idx,1);saveLocal();renderList();
+    scheduleUndo(t("undoDeleted")+": "+gone.name,null,
+     ()=>{directProfiles.splice(Math.min(idx,directProfiles.length),0,gone);
+      saveLocal();renderList()})});
   $$("[data-bulk]").forEach(b=>b.onclick=async()=>{const p=directProfiles[+b.dataset.bulk];
     try{const d=await api("/api/profile?url="+encodeURIComponent(p.url));
       upsertBulkProfile(p.name,d.links.map(l=>l.url),5);
@@ -2821,7 +2925,11 @@ PAGE_RENDER.brand=function(main){
  $("#b-logo-btn").onclick=()=>$("#b-logo").click();
  $("#b-logo").onchange=e=>{const f=e.target.files[0];if(!f)return;
    const r=new FileReader();r.onload=()=>{S.brand.logoData=r.result;saveSettings();$("#b-logo-state").textContent="✔ PNG";toast(t("savedOk"))};r.readAsDataURL(f)};
- $("#b-logo-clear").onclick=()=>{S.brand.logoData="";$("#b-logo-state").textContent="";saveSettings()};
+ $("#b-logo-clear").onclick=()=>{const snap=S.brand.logoData;if(!snap)return;
+  S.brand.logoData="";$("#b-logo-state").textContent="";saveSettings();
+  scheduleUndo(t("undoCleared")+": Logo",null,
+   ()=>{S.brand.logoData=snap;saveSettings();
+    const el=$("#b-logo-state");if(el)el.textContent="\u2714 PNG"})};
  $("#b-save").onclick=()=>{const logo=S.brand.logoData;
    S.brand={enabled:chk("b-enabled"),useProfileName:chk("b-profile"),customText:val("b-text"),
      position:val("b-pos"),opacity:Number(val("b-opacity")),logoScale:Number(val("b-scale")),logoData:logo};
@@ -2888,11 +2996,19 @@ PAGE_RENDER.bulk=function(main){
     const started=await downloadBulkToday(p,S.quality,false,{manual:true,manualExtra:n});
     if(started)showPage("run")});
   $$("[data-reset]").forEach(b=>b.onclick=()=>{const p=bulkProfiles[+b.dataset.reset];
-    p.done=[];normalizeProfileDay(p);saveLocal();renderList();toast(t("savedOk"))});
+    const snapDone=p.done.slice(),snapDay=p.todayDate,snapCount=p.todayCount;
+    p.done=[];normalizeProfileDay(p);saveLocal();renderList();toast(t("savedOk"));
+    scheduleUndo(t("undoCleared")+": "+p.name,null,
+     ()=>{p.done=snapDone;p.todayDate=snapDay;p.todayCount=snapCount;
+      saveLocal();renderList()})});
   $$("[data-del]").forEach(b=>b.onclick=()=>confirmModal(t("confirmDelete"),()=>{
-    const gone=bulkProfiles[+b.dataset.del];
-    bulkProfiles.splice(+b.dataset.del,1);saveLocal();renderList();
-    try{recordProfileRemoved(gone?gone.name:"")}catch(e){}}));
+    const idx=+b.dataset.del,gone=bulkProfiles[idx];if(!gone)return;
+    const selBefore=(window.__bkSelectedNames||[]).slice();
+    bulkProfiles.splice(idx,1);saveLocal();renderList();
+    scheduleUndo(t("undoDeleted")+": "+gone.name,
+     ()=>{try{recordProfileRemoved(gone.name)}catch(e){}},
+     ()=>{bulkProfiles.splice(Math.min(idx,bulkProfiles.length),0,gone);
+      window.__bkSelectedNames=selBefore;saveLocal();renderList()})}));
   $$("[data-edit]").forEach(b=>b.onclick=()=>editBulk(+b.dataset.edit,renderList))};
  const editBulk=(idx,after)=>{const p=idx!=null?bulkProfiles[idx]:null;
   modal('<h3>'+esc(p?t("editProfile"):t("addProfile"))+'</h3>'+
@@ -2939,10 +3055,15 @@ PAGE_RENDER.bulk=function(main){
  $("#bk-delete-selected").onclick=()=>{const selIdx=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);
    if(!selIdx.length)return toast(t("selectProfilesFirst"));
    confirmModal(t("confirmDelete"),()=>{
-     const goneNames=selIdx.map(i=>bulkProfiles[i]&&bulkProfiles[i].name);
+     const gone=selIdx.map(i=>({p:bulkProfiles[i],i})).filter(x=>x.p);
+     const selBefore=(window.__bkSelectedNames||[]).slice();
      bulkProfiles=bulkProfiles.filter((_,i)=>!selIdx.includes(i));
      saveLocal();renderList();
-     try{recordProfileRemoved(goneNames)}catch(e){}})};
+     scheduleUndo(t("undoDeleted")+" ("+gone.length+")",
+      ()=>{try{recordProfileRemoved(gone.map(x=>x.p.name))}catch(e){}},
+      ()=>{gone.forEach(x=>bulkProfiles.splice(
+        Math.min(x.i,bulkProfiles.length),0,x.p));
+       window.__bkSelectedNames=selBefore;saveLocal();renderList()})})};
  $("#bk-folder").onclick=async()=>{if(!window.showDirectoryPicker)return toast(t("folderNote2"),6000);
    await restoreFolderHandle();
    if(folderHandle&&await folderPermState()!=="granted"){
@@ -2987,8 +3108,11 @@ PAGE_RENDER.settings=function(main){
  $("#s-logout").onclick=confirmLogout;
  $("#s-reset").onclick=()=>{modal('<h3>↺ '+esc(t("resetSettings"))+'</h3><p style="margin-bottom:16px;line-height:1.6">'+esc(t("resetSettingsNote"))+'</p><div class="row"><button class="btn-red" id="s-reset-yes">'+esc(t("resetSettings"))+'</button><button class="btn-ghost" id="s-reset-no">'+esc(t("cancel"))+'</button></div>');
    $("#s-reset-no").onclick=closeModal;
-   $("#s-reset-yes").onclick=()=>{S=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-     saveSettings();applyScrollSettings();closeModal();showPage("settings");toast(t("savedOk"))}};
+   $("#s-reset-yes").onclick=()=>{const snap=JSON.parse(JSON.stringify(S));
+     S=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+     saveSettings();applyScrollSettings();closeModal();showPage("settings");toast(t("savedOk"));
+     scheduleUndo(t("undoCleared")+": "+t("resetSettings"),null,
+      ()=>{S=snap;saveSettings();applyScrollSettings();showPage("settings")})}};
  $("#s-save").onclick=()=>{S.general=Object.assign({},S.general,{askResolution:chk("s-ask-res"),skipDuplicates:chk("s-skip-dup"),
    saveThumbnail:chk("s-thumbnail"),newPerProfile:Number(val("s-new"))||5,
    scrollSpeed:Number(val("s-scroll"))||3,smoothScroll:chk("s-smooth"),
@@ -3480,7 +3604,10 @@ PAGE_RENDER.errors=function(main){
  $("#er-search").oninput=e=>renderList(e.target.value);
  $("#er-copy").onclick=async()=>{await navigator.clipboard.writeText(
    errorLog.map(e=>fmtDT(e.time)+" | "+(e.profile||"-")+" | "+e.msg).join("\n")||t("noErrors"));toast(t("copied"))};
- $("#er-clear").onclick=()=>{errorLog=[];saveLocal();showPage("errors")};
+ $("#er-clear").onclick=()=>{if(!errorLog.length)return;
+  const gone=errorLog;errorLog=[];saveLocal();showPage("errors");
+  scheduleUndo(t("undoCleared")+" ("+gone.length+")",null,
+   ()=>{errorLog=gone;saveLocal();showPage("errors")})};
  $("#er-diag").onclick=async()=>{const out=$("#er-diag-out");out.textContent="…";
    const row=(ok,label,val)=>'<div class="row" style="justify-content:space-between;gap:10px;padding:9px 12px;margin-bottom:8px;background:rgba(4,18,54,.7);border:1px solid var(--line);border-radius:10px"><span>'+(ok?"🟢":"🔴")+' <b>'+esc(label)+'</b></span><span class="muted">'+esc(val)+'</span></div>';
    const start=performance.now();
@@ -4387,9 +4514,10 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
       body:JSON.stringify({email:b.dataset.devsave,
         device_limit:limit})});
     toast(t("savedOk"));load()}catch(e){toast(e.message)}});
-  $$("[data-remove]").forEach(b=>b.onclick=()=>passwordModal(async pw=>{
-    await api("/api/admin/members/remove",{method:"POST",body:JSON.stringify({email:b.dataset.remove,password:pw})});
-    toast(t("removedOk"));load()}));
+  $$("[data-remove]").forEach(b=>b.onclick=()=>passwordModal(pw=>{
+    scheduleUndo(t("undoDeleted")+": "+b.dataset.remove,async()=>{
+     await api("/api/admin/members/remove",{method:"POST",body:JSON.stringify({email:b.dataset.remove,password:pw})});
+     toast(t("removedOk"));load()},()=>load())}));
   $$("[data-aextend]").forEach(b=>b.onclick=async()=>{try{
     await api("/api/admin/admins/extend",{method:"POST",body:JSON.stringify(
       {email:b.dataset.aextend,days:Number(document.getElementById("aext-"+b.dataset.aextend).value)||30})});
@@ -4398,9 +4526,10 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
     await api("/api/admin/admins/extend",{method:"POST",body:JSON.stringify(
       {email:b.dataset.alife,lifetime:true})});
     toast(t("savedOk"));load()}catch(e){toast(e.message)}});
-  $$("[data-adel]").forEach(b=>b.onclick=()=>passwordModal(async pw=>{
-    await api("/api/admin/admins/remove",{method:"POST",body:JSON.stringify({email:b.dataset.adel,password:pw})});
-    toast(t("removedOk"));load()}))};
+  $$("[data-adel]").forEach(b=>b.onclick=()=>passwordModal(pw=>{
+    scheduleUndo(t("undoDeleted")+": "+b.dataset.adel,async()=>{
+     await api("/api/admin/admins/remove",{method:"POST",body:JSON.stringify({email:b.dataset.adel,password:pw})});
+     toast(t("removedOk"));load()},()=>load())}))};
  let adPage=1;
  const load=async()=>{try{const q=encodeURIComponent(val("ad-m-search").trim());
    state=await api("/api/admin/state?page="+adPage+"&per_page=50&q="+q);
@@ -4458,17 +4587,20 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
     (d.records.length?'<div class="table-wrap"><table><tr><th>'+esc(t("time"))+'</th><th>'+esc(t("event"))+'</th><th>'+esc(t("name"))+'</th><th>'+esc(t("gmail"))+'</th><th>'+esc(t("role"))+'</th><th>'+esc(t("device"))+'</th><th></th></tr>'+
      d.records.map(r=>'<tr><td>'+fmtDT(r.time)+'</td><td>'+esc(r.event)+'</td><td>'+esc(r.name||"—")+'</td><td>'+esc(r.email||"—")+'</td><td>'+esc(r.role)+'</td><td>'+esc(r.device+" • "+r.browser+" • "+r.os)+'</td>'+
       '<td><button class="btn-red" data-recremove="'+esc(r.id)+'">'+esc(t("remove"))+'</button></td></tr>').join("")+'</table></div>':'<p class="muted">—</p>');
-   $$("[data-accremove]").forEach(b=>b.onclick=()=>passwordModal(async pw=>{
-     await api("/api/admin/records/remove",{method:"POST",body:JSON.stringify({key:b.dataset.accremove,password:pw})});
-     toast(t("removedOk"));loadRecords()}));
-   $$("[data-recremove]").forEach(b=>b.onclick=()=>passwordModal(async pw=>{
-     await api("/api/admin/records/remove",{method:"POST",body:JSON.stringify({id:b.dataset.recremove,password:pw})});
-     toast(t("removedOk"));loadRecords()}));
+   $$("[data-accremove]").forEach(b=>b.onclick=()=>passwordModal(pw=>{
+     scheduleUndo(t("undoDeleted"),async()=>{
+      await api("/api/admin/records/remove",{method:"POST",body:JSON.stringify({key:b.dataset.accremove,password:pw})});
+      toast(t("removedOk"));loadRecords()},()=>loadRecords())}));
+   $$("[data-recremove]").forEach(b=>b.onclick=()=>passwordModal(pw=>{
+     scheduleUndo(t("undoDeleted"),async()=>{
+      await api("/api/admin/records/remove",{method:"POST",body:JSON.stringify({id:b.dataset.recremove,password:pw})});
+      toast(t("removedOk"));loadRecords()},()=>loadRecords())}));
   }catch(e){toast(e.message)}};
  $("#ad-records-load").onclick=loadRecords;
- $("#ad-records-clear").onclick=()=>confirmModal(t("confirmRemove"),async()=>{
-   await api("/api/admin/records/clear",{method:"POST",body:"{}"});
-   toast(t("removedOk"));loadRecords()});
+ $("#ad-records-clear").onclick=()=>confirmModal(t("confirmRemove"),()=>{
+   scheduleUndo(t("undoCleared"),async()=>{
+    await api("/api/admin/records/clear",{method:"POST",body:"{}"});
+    toast(t("removedOk"));loadRecords()},()=>loadRecords())});
  load();
 };
 boot();
