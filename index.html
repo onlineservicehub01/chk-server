@@ -607,7 +607,7 @@ applyLangAttrs();
 </script>
 <script>
 /* ---------------- Settings & local data ---------------- */
-const DEFAULT_SETTINGS={theme:"dark",outputFormat:"mp4",customSeconds:60,quality:"best",concurrent:"all",sizeMode:"turbo",
+const DEFAULT_SETTINGS={theme:"dark",outputFormat:"mp4",customSeconds:60,quality:"best",directQuality:"",concurrent:"all",sizeMode:"turbo",
  captions:{enabled:false,source:"platform",textColor:"#FFFFFF",outlineColor:"#000000",position:"bottom",font:"Arial Bold",fontSize:18},
  effects:{brightness:0,contrast:1,saturation:1,flipH:false,flipV:false,rotate:0,crop:{enabled:false,width:0,height:0,x:0,y:0}},
  brand:{enabled:false,useProfileName:true,customText:"",position:"bottom-right",opacity:0.85,logoScale:0.18,logoData:""},
@@ -1297,9 +1297,9 @@ Object.assign(I18N.roman,{boardSameNote:"Tamam features Admin aur Member ke liye
 Object.assign(I18N.en,{extraCount:"How many videos?",manualDownloadNote:"Downloading is manual: click Run All Profiles or Start Downloading whenever you want. Each selected profile downloads its saved Video Count of next videos, with its saved Clip Count parts. No daily limit, nothing starts by itself.",autoStarted:"Download started: {n} videos.",autoFolderFallback:"Folder permission is not available, so files will save to Downloads with the profile name first.",todayCap:"today {done}",videosInPage:"Videos in this page",allProfilesVideos:"All profiles",completedVideos:"Completed videos"});
 Object.assign(I18N.ur,{extraCount:"کتنی ویڈیوز؟",manualDownloadNote:"ڈاؤن لوڈنگ دستی ہے: جب چاہیں Run All Profiles یا ڈاؤن لوڈ شروع کریں پر کلک کریں۔ ہر منتخب پروفائل اپنی محفوظ Video Count کے مطابق اگلی ویڈیوز، محفوظ Clip Count حصوں کے ساتھ ڈاؤن لوڈ کرے گا۔ کوئی روزانہ حد نہیں، کچھ خود شروع نہیں ہوتا۔",autoStarted:"ڈاؤن لوڈ شروع ہو گیا: {n} ویڈیوز۔",autoFolderFallback:"فولڈر کی اجازت دستیاب نہیں، اس لیے فائلیں پروفائل نام کے ساتھ Downloads میں محفوظ ہوں گی۔",todayCap:"آج {done}",videosInPage:"اس پیج میں ویڈیوز",allProfilesVideos:"تمام پروفائلز",completedVideos:"مکمل ویڈیوز"});
 Object.assign(I18N.roman,{extraCount:"Kitni videos?",manualDownloadNote:"Downloading manual hai: jab chahain Run All Profiles ya Download Shuru karain par click karain. Har muntakhib profile apni saved Video Count ke mutabiq agli videos, saved Clip Count hisson ke saath download karay ga. Koi rozana hadd nahi, kuch khud shuru nahi hota.",autoStarted:"Download shuru ho gaya: {n} videos.",autoFolderFallback:"Folder ki ijazat dastiyab nahi, is liye files profile naam ke saath Downloads mein mehfooz hon gi.",todayCap:"aaj {done}",videosInPage:"Is page mein videos",allProfilesVideos:"Tamam profiles",completedVideos:"Mukammal videos"});
-Object.assign(I18N.en,{directLinkTitle:"Direct Link Download",directLinkSub:"Paste a YouTube, TikTok, or any video link and press Download (or Enter) — downloading starts right away. Many links? Paste one per line, all start together.",directLinkPlaceholder:"Paste video link here… (one per line for many links)",directLinkBtn:"Download Now",directLinkStarted:"Download started: {n} link(s) ✔"});
-Object.assign(I18N.ur,{directLinkTitle:"ڈائریکٹ لنک ڈاؤن لوڈ",directLinkSub:"یوٹیوب، ٹک ٹاک یا کسی بھی ویڈیو کا لنک پیسٹ کریں اور ڈاؤن لوڈ دبائیں (یا Enter) — ڈاؤن لوڈنگ فوراً شروع ہو جائے گی۔ بہت سے لنکس؟ ہر سطر میں ایک پیسٹ کریں، سب ایک ساتھ شروع ہوں گے۔",directLinkPlaceholder:"ویڈیو لنک یہاں پیسٹ کریں… (بہت سے لنکس کے لیے ہر سطر میں ایک)",directLinkBtn:"ابھی ڈاؤن لوڈ کریں",directLinkStarted:"ڈاؤن لوڈ شروع ہو گیا: {n} لنک ✔"});
-Object.assign(I18N.roman,{directLinkTitle:"Direct Link Download",directLinkSub:"YouTube, TikTok ya kisi bhi video ka link paste karain aur Download dabain (ya Enter) — downloading foran shuru ho jayegi. Bohat se links? Har satar mein aik paste karain, sab aik saath shuru hongay.",directLinkPlaceholder:"Video link yahan paste karain… (bohat se links ke liye har satar mein aik)",directLinkBtn:"Abhi Download Karain",directLinkStarted:"Download shuru ho gaya: {n} link ✔"});
+Object.assign(I18N.en,{directLinkTitle:"Direct Link Download",directLinkSub:"Paste a YouTube, TikTok, or any video link and press Download (or Enter) — downloading starts right away. Many links? Paste one per line, all start together.",directLinkPlaceholder:"Paste video link here… (one per line for many links)",directLinkBtn:"Download Now",directLinkStarted:"Download started: {n} link(s) ✔",resNote:"ORIGINAL = exactly as-is, fastest. Other options fix black ends, 9:16 size, loud audio and noise. 32K/16K/8K upscale the picture (bigger file, more time; source detail does not increase).",resRemembered:"Your last choice is marked ✔ — tap any option and downloading starts at once."});
+Object.assign(I18N.ur,{directLinkTitle:"ڈائریکٹ لنک ڈاؤن لوڈ",directLinkSub:"یوٹیوب، ٹک ٹاک یا کسی بھی ویڈیو کا لنک پیسٹ کریں اور ڈاؤن لوڈ دبائیں (یا Enter) — ڈاؤن لوڈنگ فوراً شروع ہو جائے گی۔ بہت سے لنکس؟ ہر سطر میں ایک پیسٹ کریں، سب ایک ساتھ شروع ہوں گے۔",directLinkPlaceholder:"ویڈیو لنک یہاں پیسٹ کریں… (بہت سے لنکس کے لیے ہر سطر میں ایک)",directLinkBtn:"ابھی ڈاؤن لوڈ کریں",directLinkStarted:"ڈاؤن لوڈ شروع ہو گیا: {n} لنک ✔",resNote:"ORIGINAL = بالکل ویسے ہی، سب سے تیز۔ باقی اختیارات کالا حصہ، 9:16 سائز، تیز آواز اور شور ٹھیک کرتے ہیں۔ 32K/16K/8K تصویر بڑی کرتے ہیں (بڑی فائل، زیادہ وقت؛ اصل تفصیل نہیں بڑھتی)۔",resRemembered:"آپ کی آخری پسند پر ✔ ہے — کسی آپشن پر ٹیپ کریں، ڈاؤن لوڈ فوراً شروع ہو جائے گا۔"});
+Object.assign(I18N.roman,{directLinkTitle:"Direct Link Download",directLinkSub:"YouTube, TikTok ya kisi bhi video ka link paste karain aur Download dabain (ya Enter) — downloading foran shuru ho jayegi. Bohat se links? Har satar mein aik paste karain, sab aik saath shuru hongay.",directLinkPlaceholder:"Video link yahan paste karain… (bohat se links ke liye har satar mein aik)",directLinkBtn:"Abhi Download Karain",directLinkStarted:"Download shuru ho gaya: {n} link ✔",resNote:"ORIGINAL = bilkul waisay hi, sab se tez. Baqi options kala hissa, 9:16 size, tez awaaz aur noise theek kartay hain. 32K/16K/8K tasveer bari kartay hain (bari file, zyada waqt; asal detail nahi barhti).",resRemembered:"Aap ki aakhri pasand par ✔ hai — kisi option par tap karain, download foran shuru ho jaye ga."});
 /* ---------------- Auth ---------------- */
 let session=store.get("chk_new_session",null); // {token,role,name,plan,expires,main_admin}
 let googleClientId="",googlePickerKey="";
@@ -1869,6 +1869,7 @@ function buildDownloadBody(item){
  const ov=item.profileName?overrides[item.profileName]||{}:{};
  const original=S.originalMode||item.kind==="original"||ov.customSkip;
  const body={platform:platformOf(item.url),url:item.url,kind:item.kind==="original"?"video":item.kind,
+   enhance:!original,
    quality:item.explicitQuality?(item.quality||S.quality):effectiveQuality(item.quality||S.quality),
    output_format:(ov.outputFormat||S.outputFormat)==="custom"?"mp4":(ov.outputFormat||S.outputFormat)};
  if((ov.outputFormat||S.outputFormat)==="mp3")body.kind="audio";
@@ -2051,7 +2052,12 @@ async function pumpQueue(){
    shuru se hoti aur download kabhi start hi nahi hota tha.
    Starting ko hard 60s, bytes aane ke baad stall ko 3s milta hai. */
 function downloadStallLimit(item){
- return item.phase==="streaming"?15000:item.phase==="firstbyte"?20000:180000}
+ /* Processed (enhanced) MP4 is built + faststarted on the server
+    before first byte (gallery/WhatsApp compatibility), so the
+    starting phase gets longer; ORIGINAL streams as before. */
+ const processed=item&&item.kind!=="original"&&!S.originalMode;
+ return item.phase==="streaming"?15000:item.phase==="firstbyte"?20000:
+  processed?900000:180000}
 function shouldWatchdogAbort(item,now){
  if(!item||item.paused||item.canceled)return false;
  if(typeof isOffline==="function"&&isOffline())return false;
@@ -2772,15 +2778,27 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
        ratio:S.clips.ratio==="original"?"":S.clips.ratio}})});
  return enqueue(items,gen);
 }
-function askResolution(cb){
- if(preferredQuality&&(EXT_QUALITIES.includes(preferredQuality)||preferredQuality==="best")){
+function askResolution(cb,force){
+ if(!force&&preferredQuality&&(EXT_QUALITIES.includes(preferredQuality)||preferredQuality==="best")){
   const q=preferredQuality;preferredQuality="";return cb(q)}
- if(!S.general.askResolution)return cb(S.quality);
- const opts=[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["144","144p"]];
- modal('<h3>'+esc(t("chooseRes"))+'</h3><div class="res-grid">'+
-  opts.map(o=>'<button class="btn-blue" data-res="'+o[0]+'">'+esc(o[1])+'</button>').join("")+
+ if(!force&&!S.general.askResolution)return cb(S.quality);
+ /* Owner order 2026-12-27: download se pehlay poocha jaye —
+    ORIGINAL + all resolutions. Choice remembered (S.directQuality
+    + S.quality, saved/synced); tap = download starts at once. */
+ const remembered=S.directQuality||S.quality||"best";
+ const opts=[["original","ORIGINAL"],["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["240","240p"],["144","144p"]];
+ modal('<h3>'+esc(t("chooseRes"))+'</h3>'+
+  '<p class="muted" style="line-height:1.6;margin-bottom:6px">'+esc(t("resRemembered"))+'</p>'+
+  '<p class="muted" style="line-height:1.6;margin-bottom:12px">'+esc(t("resNote"))+'</p>'+
+  '<div class="res-grid">'+
+  opts.map(o=>'<button class="'+(o[0]===remembered?"btn-gold":"btn-blue")+'" data-res="'+o[0]+'">'+esc(o[1])+(o[0]===remembered?" ✔":"")+'</button>').join("")+
   '</div><div style="margin-top:12px"><button class="btn-ghost" id="res-cancel" style="width:100%">'+esc(t("cancel"))+'</button></div>');
- $$("[data-res]").forEach(b=>b.onclick=()=>{closeModal();cb(b.dataset.res)});
+ $$("[data-res]").forEach(b=>b.onclick=()=>{
+  const choice=b.dataset.res;
+  S.directQuality=choice;
+  if(choice!=="original")S.quality=choice;
+  try{saveSettings()}catch(e){}
+  closeModal();cb(choice)});
  $("#res-cancel").onclick=closeModal;
 }
 </script>
@@ -2840,15 +2858,18 @@ PAGE_RENDER.run=function(main){
    /* Folder permission (if prompt) is asked in this same click,
       then every link starts together — 1 click, no modal. */
    try{await ensureFolderChoice(false)}catch(e){}
-   /* SPEED PARITY (owner: jitni Doc wali ki speed hai utni karo):
-      Direct Link bilkul Doc/Bulk wala hi rasta/settings use karta
-      hai — downloadWithClips, S.quality, sizeMode cap, clips/fx/
-      brand sab waisay hi. Koi direct-only slow path nahi. */
-   links.forEach(u=>downloadWithClips(u,"video",S.quality,
-     "Direct Links",{batchTotal:links.length}));
-   directBox.value="";directCount();
-   toast(t("directLinkStarted").replace("{n}",String(links.length)),5000);
-   renderQueue();updateRunStatus()};
+   /* Owner order 2026-12-27: download se pehlay resolution
+      poocha jaye — ORIGINAL + all options, choice remembered,
+      tap par foran start. Bulk/Doc 1-click waisay hi rehta hai. */
+   askResolution(choice=>{
+     const kind=choice==="original"?"original":"video";
+     const quality=choice==="original"?"best":choice;
+     links.forEach(u=>downloadWithClips(u,kind,quality,
+       "Direct Links",{batchTotal:links.length,
+       explicitQuality:true}));
+     directBox.value="";directCount();
+     toast(t("directLinkStarted").replace("{n}",String(links.length)),5000);
+     renderQueue();updateRunStatus()},true)};
  $("#r-direct-btn").onclick=startDirectLinks;
  directBox.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){
    e.preventDefault();startDirectLinks()}};

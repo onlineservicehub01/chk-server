@@ -4526,8 +4526,11 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 raise
         clip = body.get("clip") or {}
+        if data.get("duration"):
+            info.setdefault("duration", data["duration"])
         needs_processing = bool(
-            clip.get("duration") or body.get("logo_data")
+            self._enhance_enabled(body)
+            or clip.get("duration") or body.get("logo_data")
             or (body.get("captions") or {}).get("burn")
             or str(body.get("output_format") or "mp4").lower()
             in ("webm", "mkv")
@@ -4580,6 +4583,13 @@ class Handler(BaseHTTPRequestHandler):
         direct_ext = re.search(r"\.(mp4|webm|mov|mkv|mp3|m4a|jpg|jpeg|png|webp|gif)(\?|$)",
                                url, re.I)
         clip_req = bool((body.get("clip") or {}).get("duration"))
+        if direct_ext and not clip_req and kind == "video" \
+                and self._enhance_enabled(body) \
+                and direct_ext.group(1).lower() in (
+                    "mp4", "webm", "mov", "mkv"):
+            fmt = {"url": url, "ext": direct_ext.group(1).lower(),
+                   "height": 0}
+            return self.stream_video(fmt, None, "CHK Download", body, {})
         if direct_ext and not clip_req and (
                 kind in ("video", "photo", "original")
                 or (kind == "audio" and direct_ext.group(1).lower()
@@ -4664,6 +4674,101 @@ class Handler(BaseHTTPRequestHandler):
         args += ["-i", validate_public_url(fmt["url"], max_length=16384)]
         return args
 
+    @staticmethod
+    def _enhance_enabled(body):
+        # Owner faults fix (2026-12-27): black head/tail, non-9:16
+        # portrait, clipped loud audio, night noise/blur, gallery
+        # 0-second / WhatsApp audio-stop / lip-sync. Default ON for
+        # every video download; ORIGINAL (kind=original, Original
+        # Mode, Custom Skip) is exactly-as-is and skips it.
+        return (body.get("enhance") is not False
+                and str(body.get("kind") or "video") != "original")
+
+    def _probe_media(self, fmt, info):
+        """(width, height, duration, fps) from extractor data, else
+        one quick ffmpeg header probe. Fail-open (None values)."""
+        width = fmt.get("width") or (info or {}).get("width")
+        height = fmt.get("height") or (info or {}).get("height")
+        duration = (info or {}).get("duration") or fmt.get("duration")
+        fps = fmt.get("fps") or (info or {}).get("fps")
+        if width and height and duration:
+            return int(width), int(height), float(duration), fps
+        ffmpeg = ffmpeg_path()
+        if not ffmpeg or not fmt.get("url"):
+            return (int(width) if width else None,
+                    int(height) if height else None,
+                    float(duration) if duration else None, fps)
+        try:
+            cmd = [ffmpeg, "-v", "info"] + self._ffmpeg_input_args(fmt) \
+                + ["-frames:v", "1", "-f", "null", "-"]
+            proc = subprocess.run(cmd, capture_output=True, timeout=25)
+            text = proc.stderr.decode("utf-8", "replace")
+        except Exception:
+            text = ""
+        if not duration:
+            m = re.search(r"Duration:\s*(\d+):(\d+):([\d.]+)", text)
+            if m:
+                duration = (int(m.group(1)) * 3600 + int(m.group(2)) * 60
+                            + float(m.group(3)))
+        m = re.search(r"Video:.*?(\d{2,5})x(\d{2,5})", text)
+        if m:
+            width, height = int(m.group(1)), int(m.group(2))
+        m = re.search(r"([\d.]+)\s*fps", text)
+        if m:
+            fps = float(m.group(1))
+        return (int(width) if width else None,
+                int(height) if height else None,
+                float(duration) if duration else None, fps)
+
+    def _black_trim(self, fmt, start, duration):
+        """Probe only head/tail 4s for black frames (parallel,
+        downscaled). Returns (trim_head, trim_tail) seconds.
+        Fail-open: any probe error means no trim, never a failed
+        download. Middle black (scene cut) is never touched."""
+        ffmpeg = ffmpeg_path()
+        if not ffmpeg or not fmt.get("url") or not duration \
+                or duration < 2:
+            return 0.0, 0.0
+        span = min(4.0, duration)
+        jobs = {"head": (start, span),
+                "tail": (start + max(0.0, duration - span), span)}
+        found = {}
+        def probe(key, offset, length):
+            try:
+                cmd = [ffmpeg, "-v", "info", "-ss", str(offset)] \
+                    + self._ffmpeg_input_args(fmt) \
+                    + ["-t", str(length), "-vf",
+                       "scale=320:-2,blackdetect=d=0.12:pix_th=0.10",
+                       "-an", "-f", "null", "-"]
+                proc = subprocess.run(cmd, capture_output=True,
+                                      timeout=25)
+                text = proc.stderr.decode("utf-8", "replace")
+                found[key] = [(float(a), float(b)) for a, b in
+                              re.findall(r"black_start:([\d.]+)\s+"
+                                         r"black_end:([\d.]+)", text)]
+            except Exception:
+                found[key] = []
+        threads = [threading.Thread(target=probe, args=(k, o, l),
+                                     daemon=True)
+                   for k, (o, l) in jobs.items()]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join(30)
+        head = tail = 0.0
+        for b_start, b_end in found.get("head") or []:
+            if b_start <= 0.05 and 0.12 <= b_end < duration - 0.5:
+                head = min(b_end, 3.0)
+        tail_offset = jobs["tail"][0] - start
+        for b_start, b_end in found.get("tail") or []:
+            # Black running to (near) the very end of the segment.
+            if b_end >= span - 0.08 and b_start > 0.05:
+                tail = max(0.0, duration - (tail_offset + b_start))
+                tail = min(tail, 3.0)
+        if head + tail >= duration - 0.5:
+            return 0.0, 0.0
+        return head, tail
+
     def stream_audio(self, fmt, title, body, info=None):
         ffmpeg = ffmpeg_path()
         clip = body.get("clip") or {}
@@ -4709,7 +4814,14 @@ class Handler(BaseHTTPRequestHandler):
             cmd += ["-ss", str(float(clip["start"]))]
         if clip.get("duration"):
             cmd += ["-t", str(float(clip["duration"]))]
-        cmd += ["-vn", "-map_metadata", "-1", "-map_chapters", "-1",
+        # Fault 3: clipped/too-loud audio -> loudness normalize +
+        # limiter (never above -1.5 dBTP), sync-safe resample.
+        cmd += ["-vn", "-af",
+                "loudnorm=I=-16:TP=-1.5:LRA=11,"
+                "alimiter=limit=0.84,"
+                "aresample=48000:async=1:first_pts=0,"
+                "asetpts=PTS-STARTPTS",
+                "-map_metadata", "-1", "-map_chapters", "-1",
                 "-c:a", "libmp3lame", "-b:a", "192k",
                 "-compression_level", "7", "-threads", "0",
                 "-f", "mp3", "pipe:1"]
@@ -4775,7 +4887,12 @@ class Handler(BaseHTTPRequestHandler):
         logo_data = "" if clean_clip else str(body.get("logo_data") or "")
         captions_burn = False if clean_clip else bool(
             (body.get("captions") or {}).get("burn"))
-        needs_ffmpeg = bool(audio_fmt or filters or clip.get("duration")
+        enhance = self._enhance_enabled(body) \
+            and output_format not in ("webm", "mkv")
+        quality_req = str(body.get("quality") or "best")
+        target_height = int(quality_req) if quality_req.isdigit() else 0
+        needs_ffmpeg = bool(enhance or audio_fmt or filters
+                            or clip.get("duration")
                             or logo_data or captions_burn
                             or output_format in ("webm", "mkv"))
         if not needs_ffmpeg or not ffmpeg:
@@ -4906,6 +5023,60 @@ class Handler(BaseHTTPRequestHandler):
                         video_src = self._probe_range(video_fmt)
                         audio_fmt = None
                         audio_src = None
+            # --- Owner quality fixes probe (faults 1/2/5 + sync) ---
+            src_w = src_h = None
+            src_duration = src_fps = None
+            eff_start = float(clip.get("start") or 0)
+            eff_duration = (float(clip["duration"])
+                            if clip.get("duration") else None)
+            canvas_w = canvas_h = fg_w = fg_h = None
+            upscale_h = 0
+            if enhance:
+                src_w, src_h, src_duration, src_fps = \
+                    self._probe_media(video_fmt, info)
+                seg_duration = eff_duration or (
+                    max(0.0, src_duration - eff_start)
+                    if src_duration else None)
+                if seg_duration:
+                    trim_head, trim_tail = self._black_trim(
+                        video_fmt, eff_start, seg_duration)
+                    if trim_head or trim_tail:
+                        eff_start += trim_head
+                        eff_duration = seg_duration - trim_head \
+                            - trim_tail
+                # 32K/16K/8K selected: actual lanczos upscale.
+                # True 17280p is impossible here: H.264 rejects
+                # 9720x17280, HEVC 32K OOM-killed in test, and
+                # gallery/WhatsApp cannot play it. Cap at 4320p
+                # height (2430x4320 for 9:16); Actual header
+                # reports the real output height. Upscale never
+                # creates source detail that was not there.
+                if target_height and src_h \
+                        and target_height > src_h:
+                    upscale_h = min(target_height, 4320)
+                ratio_set = str(clip.get("ratio") or "") in (
+                    "9:16", "16:9", "1:1", "4:5")
+                if src_w and src_h and src_w <= src_h \
+                        and not ratio_set:
+                    # Fault 2: portrait/square -> 9:16 blurred pad,
+                    # full content preserved (no crop).
+                    canvas_h = max(src_h, int(src_w * 16 / 9))
+                    if upscale_h > canvas_h:
+                        canvas_h = upscale_h
+                    canvas_h += canvas_h % 2
+                    canvas_w = int(canvas_h * 9 / 16)
+                    canvas_w += canvas_w % 2
+                    if abs(canvas_w - src_w) <= 2 \
+                            and abs(canvas_h - src_h) <= 2:
+                        canvas_w = canvas_h = None  # already 9:16
+                    else:
+                        fg_w = min(canvas_w,
+                                   int(canvas_h * src_w / src_h))
+                        fg_w += fg_w % 2
+                        fg_h = int(fg_w * src_h / src_w)
+                        fg_h += fg_h % 2
+            cmd = [ffmpeg, "-v", "error",
+                   "-fflags", "+genpts+discardcorrupt"]
             if fast_feed and video_src and (not audio_fmt or audio_src):
                 cmd += ["-i", "pipe:0"]
                 feeders.append((video_src, 6, "stdin"))
@@ -4931,10 +5102,10 @@ class Handler(BaseHTTPRequestHandler):
                 temp_files.append(logo_path)
                 cmd += ["-i", logo_path]
                 logo_index = 2 if audio_fmt else 1
-            if clip.get("start"):
-                cmd += ["-ss", str(float(clip["start"]))]
-            if clip.get("duration"):
-                cmd += ["-t", str(float(clip["duration"]))]
+            if eff_start:
+                cmd += ["-ss", str(eff_start)]
+            if eff_duration:
+                cmd += ["-t", str(eff_duration)]
             chain = list(filters)
             if captions_burn:
                 cap_pref = str((body.get("captions") or {}).get("source") or "platform")
@@ -4965,10 +5136,70 @@ class Handler(BaseHTTPRequestHandler):
             # there instead (cut lands near the requested time).
             clip_reencode = bool(clip.get("duration")) and \
                 (video_fmt.get("height") or 0) <= 2160
-            reencode = bool(chain or logo_index is not None
+            reencode = bool(enhance or chain or logo_index is not None
                             or output_format == "webm"
                             or clip_reencode)
-            if logo_index is not None:
+            if enhance and reencode:
+                # Fault 5: mild denoise + sharpen for night/noisy
+                # scenes; fps cap 30 for gallery/WhatsApp + speed;
+                # setpts + format for exact A/V sync start.
+                if src_fps and float(src_fps) > 29.5:
+                    chain.append("fps=30")
+                if src_w and src_w >= 720:
+                    # Denoise at half size (much faster, smoother
+                    # night scenes), lanczos back up in fg/canvas
+                    # scale below or explicit scale-back here.
+                    chain.append("scale=trunc(iw/4)*2:trunc(ih/4)*2")
+                    chain.append("hqdn3d=1.5:1.5:6:6")
+                    chain.append("unsharp=5:5:0.6:5:5:0.0")
+                    if not canvas_w:
+                        back_h = upscale_h or src_h
+                        chain.append(
+                            f"scale=-2:{back_h}:flags=lanczos")
+                else:
+                    chain.append("hqdn3d=1.2:1.2:5:5")
+                    chain.append("unsharp=5:5:0.5:5:5:0.0")
+                    if not canvas_w and upscale_h:
+                        chain.append(
+                            f"scale=-2:{upscale_h}:flags=lanczos")
+                chain.append("format=yuv420p")
+                chain.append("setpts=PTS-STARTPTS")
+            elif reencode and output_format != "webm":
+                chain.append("format=yuv420p")
+                chain.append("setpts=PTS-STARTPTS")
+            if canvas_w and reencode:
+                base = ",".join(chain) if chain else "null"
+                graph = (
+                    f"[0:v]{base},split=2[main][bgsrc];"
+                    f"[bgsrc]scale=180:320:"
+                    f"force_original_aspect_ratio=increase,"
+                    f"crop=180:320,gblur=sigma=12,"
+                    f"scale={canvas_w}:{canvas_h}[bg];"
+                    f"[main]scale={fg_w}:{fg_h}:flags=lanczos[fg];"
+                    f"[bg][fg]overlay=(W-w)/2:(H-h)/2[base]")
+                if logo_index is not None:
+                    brand = body.get("brand") or {}
+                    opacity = min(1.0, max(
+                        0.1, float(brand.get("opacity") or 0.85)))
+                    scale = float(brand.get("logo_scale") or 0.18)
+                    position = str(brand.get("position")
+                                   or "bottom-right")
+                    overlay_pos = {
+                        "bottom-right": "W-w-24:H-h-24",
+                        "bottom-left": "24:H-h-24",
+                        "top-right": "W-w-24:24",
+                        "top-left": "24:24",
+                        "bottom-center": "(W-w)/2:H-h-24"}.get(
+                            position, "W-w-24:H-h-24")
+                    graph += (
+                        f";[{logo_index}:v]scale=iw*{scale}:-1,"
+                        f"format=rgba,"
+                        f"colorchannelmixer=aa={opacity}[logo];"
+                        f"[base][logo]overlay={overlay_pos}[vout]")
+                else:
+                    graph += ";[base]null[vout]"
+                cmd += ["-filter_complex", graph, "-map", "[vout]"]
+            elif logo_index is not None:
                 brand = body.get("brand") or {}
                 opacity = min(1.0, max(0.1, float(brand.get("opacity") or 0.85)))
                 scale = float(brand.get("logo_scale") or 0.18)
@@ -4993,31 +5224,57 @@ class Handler(BaseHTTPRequestHandler):
                 cmd += ["-map", f"{audio_index}:a:0"]
             else:
                 cmd += ["-map", "0:a?"]
-            if clip.get("duration") and (reencode or output_format == "webm"):
-                # Trim audio to the exact part length (AAC priming would
-                # otherwise make every part ~0.2s longer than asked).
-                cmd += ["-af", "atrim=0:%s,asetpts=PTS-STARTPTS"
-                        % float(clip["duration"])]
+            if reencode or output_format == "webm":
+                # Fault 3 + WhatsApp audio-stop + lip sync: loudness
+                # normalize, limiter, async resample filling gaps,
+                # both streams rebased to PTS 0, exact trim length.
+                af = []
+                if enhance:
+                    af.append("loudnorm=I=-16:TP=-1.5:LRA=11")
+                    af.append("alimiter=limit=0.84")
+                af.append("aresample=48000:async=1:first_pts=0")
+                if eff_duration:
+                    af.append("atrim=0:%s" % eff_duration)
+                af.append("asetpts=PTS-STARTPTS")
+                cmd += ["-af", ",".join(af)]
             if output_format == "webm":
                 cmd += ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32",
                         "-c:a", "libopus", "-f", "webm"]
                 ext, ctype = "webm", "video/webm"
             elif reencode:
-                cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
-                        "-c:a", "aac", "-b:a", "160k",
-                        "-movflags", "frag_keyframe+empty_moov", "-f", "mp4"]
+                # Gallery 0-second / WhatsApp fix: H.264 High +
+                # AAC-LC, yuv420p, regular MP4 with real duration
+                # in moov. Fragmented MP4 (empty_moov, no duration)
+                # showed 0 seconds in gallery. Pipe cannot faststart
+                # (moov needs seek); moov-at-end regular MP4 is the
+                # compatible streaming form, duration correct.
+                cmd += ["-c:v", "libx264", "-profile:v", "high",
+                        "-preset", "veryfast" if enhance
+                        else "ultrafast",
+                        "-crf", "24" if enhance else "21",
+                        "-x264-params", "cabac=1",
+                        # No B-frames: first video PTS = 0 exactly
+                        # like audio (lip sync, gallery/WhatsApp).
+                        "-bf", "0",
+                        "-g", "60", "-keyint_min", "30",
+                        "-sc_threshold", "0",
+                        "-c:a", "aac", "-profile:a", "aac_low",
+                        "-b:a", "160k", "-ar", "48000", "-ac", "2",
+                        "-avoid_negative_ts", "make_zero",
+                        "-f", "mp4"]
                 ext, ctype = "mp4", "video/mp4"
             else:
-                cmd += ["-c", "copy", "-movflags", "frag_keyframe+empty_moov",
+                cmd += ["-c", "copy",
+                        "-avoid_negative_ts", "make_zero",
                         "-f", "mp4"]
                 ext, ctype = "mp4", "video/mp4"
             cmd += ["-flush_packets", "1"]
-            if output_format != "webm":
-                cmd += ["-frag_duration", "1000000"]
             cmd += ["-max_muxing_queue_size", "8192",
                     "-map_metadata", "-1", "-map_chapters", "-1", "pipe:1"]
+            out_height = canvas_h or upscale_h \
+                or video_fmt.get("height")
             self.run_ffmpeg(cmd, safe_filename(title, ext), ctype,
-                        height=video_fmt.get("height"),
+                        height=out_height,
                         feeders=feeders)
         finally:
             for path in temp_files:
@@ -5056,9 +5313,27 @@ class Handler(BaseHTTPRequestHandler):
             cmd = [("pipe:%d" % audio_r) if arg == "pipe:3" else arg
                    for arg in cmd]
             pass_fds = (audio_r,)
+        # Gallery 0-second fix: regular MP4 muxer cannot write to a
+        # pipe (non-seekable), and fragmented MP4 has no duration.
+        # Buffer MP4 to a temp file, faststart-remux (moov first),
+        # then stream with exact Content-Length. No disk room ->
+        # fragmented pipe fallback (download beats no download).
+        buffered_path = fast_path = None
+        if content_type == "video/mp4" and cmd[-1] == "pipe:1" \
+                and disk_has_room(512):
+            fd, buffered_path = tempfile.mkstemp(
+                prefix="chk-out-", suffix=".mp4")
+            os.close(fd)
+            cmd = cmd[:-1] + ["-y", buffered_path]
+        elif content_type == "video/mp4" and cmd[-1] == "pipe:1":
+            cmd = cmd[:-1] + ["-movflags",
+                              "frag_keyframe+empty_moov",
+                              "-frag_duration", "1000000", "pipe:1"]
         proc = subprocess.Popen(
             cmd, stdin=subprocess.PIPE if feeders else None,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            stdout=subprocess.DEVNULL if buffered_path
+            else subprocess.PIPE,
+            stderr=subprocess.PIPE,
             pass_fds=pass_fds)
         if audio_r is not None:
             os.close(audio_r)
@@ -5075,6 +5350,54 @@ class Handler(BaseHTTPRequestHandler):
         if audio_w is not None:
             os.close(audio_w)
         try:
+            if buffered_path:
+                deadline = time.time() + 1800
+                while proc.poll() is None:
+                    if time.time() > deadline or self._client_gone():
+                        proc.kill()
+                        raise ValueError(
+                            "This download took too long to process. "
+                            "Please try a lower quality.")
+                    time.sleep(0.5)
+                stop.set()
+                size = (os.path.getsize(buffered_path)
+                        if os.path.exists(buffered_path) else 0)
+                if proc.returncode != 0 or size < 1024:
+                    try:
+                        tail = proc.stderr.read().decode(
+                            "utf-8", "replace")[-500:]
+                        if tail.strip():
+                            print("ffmpeg failed:", tail.strip(),
+                                  flush=True)
+                    except Exception:
+                        pass
+                    raise ValueError(
+                        "This download could not be processed. "
+                        "Please try another quality or link.")
+                # Faststart: moov atom first (gallery duration +
+                # WhatsApp preview), stream-copy remux is fast.
+                fd, fast_path = tempfile.mkstemp(
+                    prefix="chk-fast-", suffix=".mp4")
+                os.close(fd)
+                remux = subprocess.run(
+                    [cmd[0], "-v", "error", "-y", "-i", buffered_path,
+                     "-c", "copy", "-movflags", "+faststart",
+                     fast_path],
+                    capture_output=True, timeout=600)
+                serve_path = buffered_path
+                if remux.returncode == 0 \
+                        and os.path.getsize(fast_path) > 1024:
+                    serve_path = fast_path
+                size = os.path.getsize(serve_path)
+                self.stream_response(
+                    filename, content_type, length=size,
+                    height=height,
+                    extra={"X-CHK-Resume": 0,
+                           "X-CHK-Total": str(size),
+                           "X-CHK-Total-Exact": "1"})
+                with open(serve_path, "rb") as fh:
+                    self.pipe_stream(fh)
+                return
             import select
             ready, _, _ = select.select([proc.stdout], [], [], 30)
             if not ready:
@@ -5102,12 +5425,19 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             stop.set()
             try:
-                proc.stdout.close()
+                if proc.stdout:
+                    proc.stdout.close()
             except Exception:
                 pass
             if proc.poll() is None:
                 proc.kill()
             proc.wait()
+            for path in (buffered_path, fast_path):
+                if path:
+                    try:
+                        os.unlink(path)
+                    except OSError:
+                        pass
 
 
 # 200 social/video platforms (owner 2026-12-27). Honest support:
