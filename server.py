@@ -2109,7 +2109,12 @@ def _tikwm_once(url):
     payload = payload or {}
     msg = str(payload.get("msg") or "")
     if payload.get("code") != 0:
-        return None, ("limit" in msg.lower())
+        low = msg.lower()
+        # Daily free limit will not clear in seconds: fail fast so the
+        # yt-dlp route runs instead of a 45s resolver grind at 0 MB.
+        if "limit" in low and ("day" in low or "10000" in low):
+            return None, "daily"
+        return None, ("limit" in low)
     data = payload.get("data") or {}
     if not (data.get("play") or data.get("hdplay") or data.get("images")
             or data.get("cover") or data.get("music")):
@@ -2159,7 +2164,7 @@ def tikwm_resolve(url):
                 return hit[1]
         return tikwm_resolve(url)
     try:
-        deadline = time.time() + 45
+        deadline = time.time() + 30
         data = None
         while time.time() < deadline:
             with _resolver_lock:
@@ -3736,7 +3741,7 @@ class Handler(BaseHTTPRequestHandler):
         self.stream_video(video_fmt, audio_fmt, title, body, info)
 
     def _ffmpeg_input_args(self, fmt):
-        args = ["-thread_queue_size", "4096", "-reconnect", "1",
+        args = ["-reconnect", "1",
                 "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
         headers = fmt.get("http_headers") or {}
         if "tiktok" in (fmt.get("url") or ""):
@@ -3963,7 +3968,7 @@ class Handler(BaseHTTPRequestHandler):
                         "-c:a", "libopus", "-f", "webm"]
                 ext, ctype = "webm", "video/webm"
             elif reencode:
-                cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
                         "-c:a", "aac", "-b:a", "160k",
                         "-movflags", "frag_keyframe+empty_moov", "-f", "mp4"]
                 ext, ctype = "mp4", "video/mp4"
@@ -3971,6 +3976,9 @@ class Handler(BaseHTTPRequestHandler):
                 cmd += ["-c", "copy", "-movflags", "frag_keyframe+empty_moov",
                         "-f", "mp4"]
                 ext, ctype = "mp4", "video/mp4"
+            cmd += ["-flush_packets", "1"]
+            if output_format != "webm":
+                cmd += ["-frag_duration", "1000000"]
             cmd += ["-max_muxing_queue_size", "8192",
                     "-map_metadata", "-1", "-map_chapters", "-1", "pipe:1"]
             self.run_ffmpeg(cmd, safe_filename(title, ext), ctype,
@@ -3994,7 +4002,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _run_ffmpeg_locked(self, cmd, filename, content_type, height=None):
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL)
+                                stderr=subprocess.PIPE)
         try:
             import select
             ready, _, _ = select.select([proc.stdout], [], [], 30)
@@ -4005,6 +4013,13 @@ class Handler(BaseHTTPRequestHandler):
             first = proc.stdout.read1(65536)
             if not first:
                 proc.wait(timeout=10)
+                try:
+                    tail = proc.stderr.read().decode(
+                        "utf-8", "replace")[-500:]
+                    if tail.strip():
+                        print("ffmpeg failed:", tail.strip(), flush=True)
+                except Exception:
+                    pass
                 raise ValueError("This download could not be processed. "
                                  "Please try another quality or link.")
             self.stream_response(filename, content_type, height=height)
