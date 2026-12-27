@@ -220,6 +220,16 @@ def _db_init(conn):
                         "ON chk_records (time DESC)")
             cur.execute("CREATE INDEX IF NOT EXISTS chk_records_email_idx "
                         "ON chk_records (email)")
+            # Your Record page: per-Gmail activity records (login,
+            # logout, Google Docs connect/disconnect/load, downloads).
+            # Keyed ONLY by the authenticated session email; passwords,
+            # tokens and codes are never stored here.
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_user_records ("
+                        "id TEXT PRIMARY KEY, email TEXT, ts BIGINT, "
+                        "kind TEXT, detail TEXT)")
+            cur.execute("CREATE INDEX IF NOT EXISTS "
+                        "chk_user_records_email_ts_idx "
+                        "ON chk_user_records (email, ts DESC)")
             cur.execute("CREATE TABLE IF NOT EXISTS chk_revoked ("
                         "jti TEXT PRIMARY KEY, ts BIGINT)")
             cur.execute("CREATE TABLE IF NOT EXISTS chk_locked ("
@@ -297,6 +307,7 @@ def _defaults(data):
     data.setdefault("admins", {})
     data.setdefault("admin_limit", DEFAULT_ADMIN_LIMIT)
     data.setdefault("records", [])
+    data.setdefault("user_records", [])
     data.setdefault("revoked", {})
     data.setdefault("locked", {})
     data.setdefault("presence", {})
@@ -1321,6 +1332,124 @@ def store_records_clear():
             conn.commit()
         return
     data_update(lambda d: d.__setitem__("records", []))
+
+
+# --- Your Record: per-Gmail activity records ---
+USER_RECORDS_MAX = 1000  # per Gmail, newest kept
+USER_RECORD_KINDS = {"login", "logout", "google_connect",
+                     "google_disconnect", "docs_loaded",
+                     "download_started", "download_completed",
+                     "app_open", "settings_changed",
+                     "profile_added", "profile_removed"}
+
+
+def _clean_record_detail(detail):
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(detail or ""))
+    # Never store secrets, even if a client sends them by mistake.
+    text = re.sub(r"(?i)(password|passwd|token|secret|otp|code)"
+                  r"\s*[:=]\s*\S+", r"\1: [hidden]", text)
+    return text.strip()[:1000]
+
+
+def store_user_record_add(email, kind, detail):
+    """Add one record for THIS Gmail only. Returns the entry or None."""
+    email = str(email or "").strip().lower()
+    kind = str(kind or "").strip().lower()
+    if not email or kind not in USER_RECORD_KINDS:
+        return None
+    entry = {"id": uuid.uuid4().hex, "email": email,
+             "ts": int(time.time() * 1000000), "kind": kind,
+             "detail": _clean_record_detail(detail)}
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO chk_user_records VALUES (%s,%s,%s,%s,%s) "
+                "ON CONFLICT (id) DO NOTHING",
+                (entry["id"], email, entry["ts"], kind, entry["detail"]))
+            cur.execute(
+                "DELETE FROM chk_user_records WHERE email=%s AND id IN "
+                "(SELECT id FROM chk_user_records WHERE email=%s "
+                "ORDER BY ts DESC, id DESC OFFSET %s)",
+                (email, email, USER_RECORDS_MAX))
+            conn.commit()
+        return entry
+
+    def add(data):
+        rows = [r for r in data.get("user_records", [])
+                if isinstance(r, dict)]
+        rows.append(entry)
+        mine = [r for r in rows if r.get("email") == email]
+        if len(mine) > USER_RECORDS_MAX:
+            drop = {r["id"] for r in
+                    sorted(mine, key=lambda r: r.get("ts") or 0)
+                    [:len(mine) - USER_RECORDS_MAX]}
+            rows = [r for r in rows if r.get("id") not in drop]
+        data["user_records"] = rows
+        return entry
+    return data_update(add)
+
+
+def store_user_records_list(email, limit=USER_RECORDS_MAX):
+    email = str(email or "").strip().lower()
+    if not email:
+        return []
+    limit = max(1, min(USER_RECORDS_MAX, int(limit or USER_RECORDS_MAX)))
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT id,ts,kind,detail FROM chk_user_records "
+                "WHERE email=%s ORDER BY ts DESC, id DESC LIMIT %s",
+                (email, limit))
+            return [{"id": r[0], "ts": r[1], "kind": r[2],
+                     "detail": r[3] or ""} for r in cur.fetchall()]
+
+    def build(data):
+        rows = [r for r in data.get("user_records", [])
+                if isinstance(r, dict) and r.get("email") == email]
+        rows.sort(key=lambda r: r.get("ts") or 0, reverse=True)
+        return [{"id": r.get("id"), "ts": r.get("ts"),
+                 "kind": r.get("kind"), "detail": r.get("detail") or ""}
+                for r in rows[:limit]]
+    return data_read(build)
+
+
+def store_user_records_delete(email, ids=None, clear_all=False):
+    """Delete own records only: selected ids, or all. Returns count."""
+    email = str(email or "").strip().lower()
+    if not email:
+        return 0
+    ids = [str(i)[:64] for i in (ids or [])
+           if isinstance(i, (str, int)) and str(i).strip()][:USER_RECORDS_MAX]
+    if not clear_all and not ids:
+        return 0
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            if clear_all:
+                cur.execute(
+                    "DELETE FROM chk_user_records WHERE email=%s",
+                    (email,))
+            else:
+                marks = ",".join(["%s"] * len(ids))
+                cur.execute(
+                    "DELETE FROM chk_user_records WHERE email=%s "
+                    "AND id IN (" + marks + ")", (email, *ids))
+            removed = cur.rowcount
+            conn.commit()
+            return removed
+
+    def delete(data):
+        rows = [r for r in data.get("user_records", [])
+                if isinstance(r, dict)]
+        if clear_all:
+            kept = [r for r in rows if r.get("email") != email]
+        else:
+            idset = set(ids)
+            kept = [r for r in rows
+                    if not (r.get("email") == email
+                            and r.get("id") in idset)]
+        data["user_records"] = kept
+        return len(rows) - len(kept)
+    return data_update(delete)
 
 
 # --- Rate limits / concurrency ---
@@ -2536,6 +2665,33 @@ class Handler(BaseHTTPRequestHandler):
             result = store_account_state_set(info["email"],
                                              self.read_json())
             return self.send_json(result)
+        if path == "/api/my-records" and method in ("GET", "POST"):
+            payload, info = self.require_session()
+            if not payload:
+                return
+            # ISOLATION: records belong to the session Gmail only.
+            # Any email field in the body is ignored.
+            if method == "GET":
+                return self.send_json(
+                    {"records": store_user_records_list(info["email"]),
+                     "email": info["email"]})
+            body = self.read_json()
+            kind = str(body.get("kind") or "").strip().lower()
+            # Login/logout are server-recorded only, never client-made.
+            if kind in ("login", "logout"):
+                return self.send_json({"ok": True, "ignored": True})
+            entry = store_user_record_add(
+                info["email"], kind, body.get("detail"))
+            return self.send_json({"ok": bool(entry), "record": entry})
+        if path == "/api/my-records/delete" and method == "POST":
+            payload, info = self.require_session()
+            if not payload:
+                return
+            body = self.read_json()
+            removed = store_user_records_delete(
+                info["email"], body.get("ids"),
+                clear_all=body.get("all") is True)
+            return self.send_json({"ok": True, "removed": removed})
         if path == "/api/settings-template" and method in ("GET", "POST"):
             payload, info = self.require_session()
             if not payload:
@@ -2645,6 +2801,13 @@ class Handler(BaseHTTPRequestHandler):
                 (row or {}).get("device_limit", 1))
         record_login("gmail", role, name, email,
                      self.headers.get("User-Agent", ""), self.client_ip())
+        try:
+            store_user_record_add(
+                email, "login",
+                "%s (%s) signed in with Gmail %s"
+                % (name or email, role, email))
+        except Exception:
+            pass
         self.finish_login(payload, token,
                           {"role": role, "name": name, "email": email, "plan": plan,
                            "expires": expires, "main_admin": main,
@@ -2702,6 +2865,15 @@ class Handler(BaseHTTPRequestHandler):
     def auth_logout(self):
         payload = self.bearer_payload()
         if payload:
+            try:
+                store_user_record_add(
+                    payload.get("email", ""), "logout",
+                    "%s (%s) logged out — Gmail %s"
+                    % (payload.get("name") or payload.get("email", ""),
+                       payload.get("role", ""),
+                       payload.get("email", "")))
+            except Exception:
+                pass
             store_revoke(payload.get("jti", ""), payload.get("email", ""))
         self.send_json({"ok": True})
 

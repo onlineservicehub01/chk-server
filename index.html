@@ -475,6 +475,7 @@ if(savedSettingsRaw&&!S.concurrentChosen&&!store.get("chk_settings_migrated_v2",
  S.concurrent="all";S.concurrentChosen=true;store.set("chk_settings_migrated_v2",true);
  store.set("chk_new_settings",S)}
 function saveSettings(){if(typeof accountDataActive!=="undefined"&&!accountDataActive)return true;
+ try{if(typeof recordSettingsCheck==="function")recordSettingsCheck()}catch(e){}
  if(typeof scheduleAccountSync==="function")scheduleAccountSync();
  if(store.set("chk_new_settings",S))return true;
  /* quota (e.g. huge brand logo): keep every setting, drop only logo image */
@@ -578,6 +579,62 @@ function syncMergeDocTombstones(a,b,profiles){
    (Number(p.updatedAt)||0)>t.at);
   if(!readded)kept.push(t)}
  return kept}
+function syncMergeDocArchive(a,b,profiles){
+ const byId=new Map();
+ for(const e of [...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])]){
+  if(!e||!e.docId||!e.profile)continue;
+  const cur=byId.get(String(e.docId));
+  if(!cur||Number(e.at)>Number(cur.at))
+   byId.set(String(e.docId),{docId:String(e.docId),
+    name:String(e.name||(e.profile&&e.profile.name)||""),
+    at:Number(e.at)||0,profile:syncClone(e.profile)})}
+ /* A live profile re-added AFTER the archive time (same Doc
+    reconnected) wins: archive entry is dropped, data stands live. */
+ const kept=[];
+ for(const e of byId.values()){
+  const live=(profiles||[]).some(pr=>pr&&pr.docId===e.docId&&
+   (Number(pr.updatedAt)||0)>e.at);
+  if(!live)kept.push(e)}
+ return kept}
+function syncArchiveDocProfiles(profiles,archive,tombstones,now){
+ /* Disconnect/account-switch: doc profiles leave the visible list
+    but their FULL data is archived keyed by docId, so reconnecting
+    the SAME Google account restores it exactly. Manual stay. */
+ const arch=syncMergeDocArchive(archive,[],[]);
+ const tombs=[...(Array.isArray(tombstones)?tombstones:[])];
+ const kept=[];let removed=0;
+ for(const pr of (profiles||[])){
+  if(!pr||!pr.docId){kept.push(pr);continue}
+  removed++;
+  const name=String(pr.name||"");
+  const rest=arch.filter(e=>e.docId!==pr.docId);
+  rest.push({docId:String(pr.docId),name,at:now,profile:syncClone(pr)});
+  arch.length=0;arch.push(...rest);
+  for(let i=tombs.length-1;i>=0;i--)
+   if(tombs[i].docId===pr.docId&&
+      String(tombs[i].name||"").trim().toLowerCase()===name.trim().toLowerCase())
+    tombs.splice(i,1);
+  tombs.push({docId:String(pr.docId),name,at:now})}
+ return {profiles:kept,archive:arch,tombstones:tombs,removed}}
+function syncRestoreArchivedProfile(archive,docId,name,freshLinks,opts){
+ /* Same docId returned (same Google account reconnected): restore
+    archived done/today/settings; fresh Doc links win the link list.
+    Different docId never restores another account's archive. */
+ const list=Array.isArray(archive)?archive:[];
+ const entry=list.find(e=>e&&e.docId===docId);
+ if(!entry)return {profile:null,archive:list};
+ const base=syncClone(entry.profile||{});
+ const profile={...base,
+  name:name||base.name||entry.name||"",
+  links:[...new Set(Array.isArray(freshLinks)?freshLinks:(base.links||[]))],
+  done:syncUnionList(base.done,[]),
+  docId:String(docId),
+  docName:(opts&&opts.docName)||base.docName||"",
+  docMime:(opts&&opts.docMime)||base.docMime||"",
+  docWritable:!!(opts&&opts.docWritable),
+  autoRemoveDoc:!opts||opts.autoRemoveDoc!==false,
+  updatedAt:Date.now()};
+ return {profile,archive:list.filter(e=>e.docId!==docId)}}
 function syncApplyDocTombstones(profiles,tombstones){
  return (profiles||[]).filter(p=>{
   if(!p||!p.docId)return true; /* manual profiles always stay */
@@ -600,11 +657,30 @@ function mergeAccountState(local,remote,defaults){
  const mergedBulk=syncMergeProfiles(local.bulkProfiles,remote.bulkProfiles);
  const docTombstones=syncMergeDocTombstones(
   local.docTombstones,remote.docTombstones,mergedBulk);
+ let docArchive=syncMergeDocArchive(
+  local.docArchive,remote.docArchive,mergedBulk);
+ /* Profiles hidden by a tombstone/archive keep their full data in
+    the archive (also covers disconnects made by older versions):
+    union merge must never resurrect them while disconnected or on
+    a different Google account, and never lose their data either. */
+ const visibleBulk=[];
+ for(const pr of mergedBulk){
+  const tomb=pr&&pr.docId?docTombstones.find(t=>t.docId===pr.docId&&
+   String(t.name||"").trim().toLowerCase()===
+    String(pr.name||"").trim().toLowerCase()&&
+   (Number(pr.updatedAt)||0)<=t.at):null;
+  const arch=pr&&pr.docId?docArchive.find(e=>e.docId===pr.docId&&
+   (Number(pr.updatedAt)||0)<=e.at):null;
+  if(tomb||arch){
+   if(!docArchive.some(e=>e.docId===pr.docId))
+    docArchive.push({docId:String(pr.docId),name:String(pr.name||""),
+     at:(arch&&arch.at)||(tomb&&tomb.at)||0,profile:syncClone(pr)});
+  }else visibleBulk.push(pr)}
  return {
   settings:syncDeepMerge(defaults||{},settingsWinner||{}),
   settingsUpdatedAt:Math.max(lt,rt),
-  docTombstones,
-  bulkProfiles:syncApplyDocTombstones(mergedBulk,docTombstones),
+  docTombstones,docArchive,
+  bulkProfiles:visibleBulk,
   directProfiles:syncMergeProfiles(local.directProfiles,remote.directProfiles),
   overrides,overridesMeta,
   usage:syncMergeUsage(local.usage,remote.usage),
@@ -616,6 +692,7 @@ let syncMeta=store.get("chk_sync_meta",{settingsUpdatedAt:0,overridesMeta:{}});
 if(!syncMeta||typeof syncMeta!=="object")syncMeta={settingsUpdatedAt:0,overridesMeta:{}};
 if(!syncMeta.overridesMeta)syncMeta.overridesMeta={};
 if(!Array.isArray(syncMeta.docTombstones))syncMeta.docTombstones=[];
+if(!Array.isArray(syncMeta.docArchive))syncMeta.docArchive=[];
 let syncTimer=null,syncApplying=false,syncRestoredFor="";
 function syncProfileKey(p){return String((p&&p.name)||"").trim().toLowerCase()}
 function syncSnapshotOf(){
@@ -649,6 +726,7 @@ function collectAccountState(){
   bulkProfiles:syncClone(bulkProfiles),directProfiles:syncClone(directProfiles),
   overrides:syncClone(overrides),overridesMeta:{...syncMeta.overridesMeta},
   docTombstones:syncClone(syncMeta.docTombstones||[]),
+  docArchive:syncClone(syncMeta.docArchive||[]),
   usage:syncClone(usage),history:syncClone(historyLog.slice(-500)),
   updatedAt:Date.now()};
  /* Brand logo image can be huge: never let it break sync. */
@@ -670,7 +748,8 @@ function applyRemoteAccountState(remote){
  if(!remote||typeof remote!=="object")return false;
  const local={settings:S,settingsUpdatedAt:syncMeta.settingsUpdatedAt,
   bulkProfiles,directProfiles,overrides,overridesMeta:syncMeta.overridesMeta,
-  docTombstones:syncMeta.docTombstones||[],usage,history:historyLog};
+  docTombstones:syncMeta.docTombstones||[],
+  docArchive:syncMeta.docArchive||[],usage,history:historyLog};
  const before=JSON.stringify(local);
  const merged=mergeAccountState(local,remote,DEFAULT_SETTINGS);
  syncApplying=true;
@@ -679,7 +758,8 @@ function applyRemoteAccountState(remote){
   usage=merged.usage;historyLog=merged.history;
   syncMeta={settingsUpdatedAt:merged.settingsUpdatedAt,
             overridesMeta:merged.overridesMeta,
-            docTombstones:merged.docTombstones||[]};
+            docTombstones:merged.docTombstones||[],
+            docArchive:merged.docArchive||[]};
   store.set("chk_new_settings",S);store.set("chk_new_bulk",bulkProfiles);
   store.set("chk_new_direct",directProfiles);
   store.set("chk_new_overrides",overrides);store.set("chk_sync_meta",syncMeta);
@@ -689,7 +769,8 @@ function applyRemoteAccountState(remote){
  const changed=JSON.stringify({settings:S,
   settingsUpdatedAt:syncMeta.settingsUpdatedAt,bulkProfiles,directProfiles,
   overrides,overridesMeta:syncMeta.overridesMeta,
-  docTombstones:syncMeta.docTombstones||[],usage,
+  docTombstones:syncMeta.docTombstones||[],
+  docArchive:syncMeta.docArchive||[],usage,
   history:historyLog})!==before;
  if(changed&&typeof showPage==="function"&&
     typeof appUnlocked!=="undefined"&&appUnlocked)showPage(currentPage);
@@ -750,6 +831,7 @@ async function restoreAccountSync(){
   syncMeta=store.get("chk_sync_meta",{settingsUpdatedAt:0,overridesMeta:{}});
   if(!syncMeta.overridesMeta)syncMeta.overridesMeta={};
   if(!Array.isArray(syncMeta.docTombstones))syncMeta.docTombstones=[];
+  if(!Array.isArray(syncMeta.docArchive))syncMeta.docArchive=[];
   syncSnapshot=syncSnapshotOf();accountDataActive=true}
  syncRestoredFor=email;
  try{const d=await api("/api/account-state");const remote=d&&d.state;
@@ -783,7 +865,7 @@ function clearAccountMemory(){
  bulkProfiles=[];directProfiles=[];overrides={};
  usage={downloaded:0,failed:0,runs:0,month:"",monthCount:0,perProfile:{}};
  errorLog=[];historyLog=[];
- syncMeta={settingsUpdatedAt:0,overridesMeta:{},docTombstones:[]};syncSnapshot=syncSnapshotOf();
+ syncMeta={settingsUpdatedAt:0,overridesMeta:{},docTombstones:[],docArchive:[]};syncSnapshot=syncSnapshotOf();
  try{if(typeof gToken!=="undefined"){gToken="";gTokenExp=0;gName="";
   gEmail="";gDocs=[];gConnected=false;gNeedsReconnect=false;
   gSyncRestored=false}
@@ -794,29 +876,34 @@ window.restoreAccountSync=restoreAccountSync;
    removed with tombstones so account-sync union cannot resurrect
    them; manual profiles (no docId) are never touched. */
 function removeDocProfilesWithTombstones(){
- const now=Date.now();let removed=0;
+ /* Owner rule: old Google account names/data leave the visible
+    Bulk list, BUT if the SAME Google account (XYZ) is connected
+    again later, its previous data must stand — so full doc profile
+    data is archived in synced account state, never deleted. */
  if(!Array.isArray(syncMeta.docTombstones))syncMeta.docTombstones=[];
- bulkProfiles=bulkProfiles.filter(p=>{
-  if(!p||!p.docId)return true;
-  removed++;
-  const name=String(p.name||"");
-  syncMeta.docTombstones=syncMeta.docTombstones.filter(t=>
-   !(t.docId===p.docId&&String(t.name||"").trim().toLowerCase()===
-     name.trim().toLowerCase()));
-  syncMeta.docTombstones.push({docId:p.docId,name,at:now});
-  return false});
- store.set("chk_sync_meta",syncMeta);
- return removed}
+ if(!Array.isArray(syncMeta.docArchive))syncMeta.docArchive=[];
+ const out=syncArchiveDocProfiles(bulkProfiles,syncMeta.docArchive,
+  syncMeta.docTombstones,Date.now());
+ bulkProfiles=out.profiles;syncMeta.docArchive=out.archive;
+ syncMeta.docTombstones=out.tombstones;
+ store.set("chk_sync_meta",syncMeta);store.set("chk_new_bulk",bulkProfiles);
+ return out.removed}
 function clearDocTombstone(docId,name){
- if(!Array.isArray(syncMeta.docTombstones))return;
- const before=syncMeta.docTombstones.length;
+ if(!Array.isArray(syncMeta.docTombstones))syncMeta.docTombstones=[];
+ if(!Array.isArray(syncMeta.docArchive))syncMeta.docArchive=[];
+ const before=syncMeta.docTombstones.length+syncMeta.docArchive.length;
  syncMeta.docTombstones=syncMeta.docTombstones.filter(t=>
   !(t.docId===docId&&String(t.name||"").trim().toLowerCase()===
     String(name||"").trim().toLowerCase()));
- if(syncMeta.docTombstones.length!==before)
+ syncMeta.docArchive=syncMeta.docArchive.filter(e=>e.docId!==docId);
+ if(syncMeta.docTombstones.length+syncMeta.docArchive.length!==before)
   store.set("chk_sync_meta",syncMeta)}
+function docArchiveFor(docId){
+ if(!Array.isArray(syncMeta.docArchive))return null;
+ return syncMeta.docArchive.find(e=>e&&e.docId===docId)||null}
 window.removeDocProfilesWithTombstones=removeDocProfilesWithTombstones;
 window.clearDocTombstone=clearDocTombstone;
+window.docArchiveFor=docArchiveFor;
 
 function logError(profile,msg){errorLog.push({time:Math.floor(Date.now()/1000),profile:profile||"",msg:String(msg)});saveLocal()}
 function bumpUsage(ok,profile){const m=new Date().toISOString().slice(0,7);if(usage.month!==m){usage.month=m;usage.monthCount=0}
@@ -865,6 +952,81 @@ async function api(path,opts={}){const headers={"Content-Type":"application/json
 /* Only these server codes mean the saved login is truly finished.
    Network problems, server restarts/deploys and temporary errors must
    NEVER clear the saved session or send the user back to Gmail login. */
+/* Your Record: fire-and-forget activity record for this Gmail.
+   Never blocks or breaks the real action; server keeps it per-Gmail
+   so it stands after logout and returns on next login (same Gmail). */
+function addRecord(kind,detail){try{
+ if(!session||!session.token||!session.email)return;
+ let d=String(detail||"");
+ if(!d.includes(session.email))d+=(d?" — ":"")+"Gmail: "+session.email;
+ api("/api/my-records",{method:"POST",
+  body:JSON.stringify({kind:kind,detail:d.slice(0,1000)})})
+  .catch(()=>{})}catch(e){}}
+window.addRecord=addRecord;
+let _recDlStarted=0,_recDlDone=0,_recDlProfiles={},_recDlTimer=null;
+function _recDlFlush(){_recDlTimer=null;
+ if(_recDlStarted)addRecord("download_started",
+  _recDlStarted+" download(s) started");
+ if(_recDlDone){const names=Object.keys(_recDlProfiles);
+  addRecord("download_completed",_recDlDone+" download(s) completed"+
+   (names.length?" — profiles: "+names.slice(0,10).join(", "):""))}
+ _recDlStarted=0;_recDlDone=0;_recDlProfiles={}}
+function _recDlBump(){clearTimeout(_recDlTimer);
+ _recDlTimer=setTimeout(_recDlFlush,10000)}
+function recordDownloadStarted(n){_recDlStarted+=Math.max(0,n|0);_recDlBump()}
+function recordDownloadDone(profile){_recDlDone++;
+ if(profile)_recDlProfiles[profile]=1;_recDlBump()}
+/* App opened: one record per unlock/open, refresh spam debounced
+   (same device re-open within 2 minutes is not counted again). */
+function recordAppOpen(){try{
+ if(!session||!session.email)return;
+ const last=Number(localStorage.getItem("chk_rec_open_last"))||0;
+ if(Date.now()-last<120000)return;
+ localStorage.setItem("chk_rec_open_last",String(Date.now()));
+ addRecord("app_open","BH BROTHER opened")}catch(e){}}
+window.recordAppOpen=recordAppOpen;
+/* Settings changes: section names only (never values/secrets),
+   aggregated with an 8s debounce so one save = one record. */
+let _recSetSnap=null,_recSetPending=new Set(),_recSetTimer=null;
+function _recSetSnapshot(){const snap={};
+ for(const k of Object.keys(S||{})){try{
+  const v=k==="brand"&&S.brand?Object.assign({},S.brand,{logoData:""}):S[k];
+  snap[k]=JSON.stringify(v)}catch(e){snap[k]=""}}
+ return snap}
+function recSettingsReset(){try{_recSetSnap=_recSetSnapshot()}catch(e){}}
+window.recSettingsReset=recSettingsReset;
+function recordSettingsCheck(){try{
+ if(!session||!session.email||!appUnlocked)return;
+ const snap=_recSetSnapshot();
+ if(!_recSetSnap){_recSetSnap=snap;return}
+ const changed=Object.keys(snap).filter(k=>snap[k]!==_recSetSnap[k]);
+ _recSetSnap=snap;
+ if(!changed.length)return;
+ changed.forEach(k=>_recSetPending.add(k));
+ clearTimeout(_recSetTimer);
+ _recSetTimer=setTimeout(()=>{const secs=[..._recSetPending];
+  _recSetPending.clear();
+  if(secs.length)addRecord("settings_changed",
+   "Settings changed: "+secs.join(", "))},8000)}catch(e){}}
+window.recordSettingsCheck=recordSettingsCheck;
+/* Profile added/removed: names aggregated with 8s debounce so a
+   Docs refresh adding many profiles makes one record, not fifty. */
+let _recProfAdd=new Set(),_recProfDel=new Set(),_recProfTimer=null;
+function _recProfFlush(){_recProfTimer=null;
+ if(_recProfAdd.size)addRecord("profile_added",
+  _recProfAdd.size+" profile(s) added: "+
+  [..._recProfAdd].slice(0,15).join(", "));
+ if(_recProfDel.size)addRecord("profile_removed",
+  _recProfDel.size+" profile(s) removed: "+
+  [..._recProfDel].slice(0,15).join(", "));
+ _recProfAdd.clear();_recProfDel.clear()}
+function _recProfBump(){clearTimeout(_recProfTimer);
+ _recProfTimer=setTimeout(_recProfFlush,8000)}
+function recordProfileAdded(name){if(name)_recProfAdd.add(String(name));_recProfBump()}
+function recordProfileRemoved(names){(Array.isArray(names)?names:[names])
+ .forEach(n=>{if(n)_recProfDel.add(String(n))});_recProfBump()}
+window.recordProfileAdded=recordProfileAdded;
+window.recordProfileRemoved=recordProfileRemoved;
 const SESSION_DEAD_CODES=["revoked","not_added","expired","other_device","access_changed","invalid_token","no_session"];
 function sessionIsDead(e){return !!(e&&SESSION_DEAD_CODES.includes(e.code))}
 function clearSessionToLogin(msg){appUnlocked=false;session=null;store.set("chk_new_session",null);if(typeof clearAccountMemory==="function")clearAccountMemory();showLogin(msg)}
@@ -948,7 +1110,8 @@ const PAGES=[
  ["output","🎞","outputFormat"],["captions","💬","captions"],
  ["effects","✨","videoEffects"],["brand","🏷","brandOverlay"],["usage","📊","usage"],["errors","⚠","errors"],
  ["share","🔗","shareApp"],["about","ℹ","about"],
- ["admin","👑","adminBoard"],["settings","⚙","settings"],["myplan","💳","myPlan"]];
+ ["admin","👑","adminBoard"],["settings","⚙","settings"],["myplan","💳","myPlan"],
+ ["record","🧾","yourRecord"]];
 let currentPage="run";
 /* ---------------- Chrome Extension link (?url=&quality=) ---------------- */
 const EXT_QUALITIES=["17280","8640","4320","2160","1080","720","480","360","144"];
@@ -1108,6 +1271,8 @@ async function enterApp(){appUnlocked=true;
     then Google Docs restore, then automatic runs use merged state. */
  if(window.restoreAccountSync)await restoreAccountSync();
  if(window.restoreGoogleSync)restoreGoogleSync();maybeAutoRun();if(window.flushAllDocRemovals)setTimeout(flushAllDocRemovals,3000);
+ if(window.recSettingsReset)recSettingsReset();
+ if(window.recordAppOpen)recordAppOpen();
 }
 function renderSidebar(){
  const nav=$("#sidebar");
@@ -1280,6 +1445,7 @@ function buildDownloadBody(item){
  return body;
 }
 function enqueue(items){for(const it of items){it.id=++dlSeq;it.status="waiting";it.loaded=0;it.total=0;it.paused=false;it.canceled=false;it.controller=new AbortController();dlQueue.push(it)}
+ try{recordDownloadStarted(items.length)}catch(e){}
  startQueueWatchdog();renderQueue();pumpQueue()}
 function concurrentLimit(){
  if(S.concurrent==="all"||S.concurrent==null)return 6;
@@ -1564,6 +1730,7 @@ function finalizeSaved(item,result){
  if(!item.counted){item.counted=true;
    bumpUsage(true,item.profileName);
    historyLog.push({time:Math.floor(Date.now()/1000),url:item.url,kind:item.kind,title:item.title||item.filename,profile:item.profileName||""});
+   try{recordDownloadDone(item.profileName||"")}catch(e){}
    saveLocal();if(item.onDone)item.onDone(true)}
  setWorker("download","done");if(item.clip)setWorker("clip","done");
  if(item.docId&&!item.clip&&window.queueDocRemoval)
@@ -1942,6 +2109,27 @@ async function runProfiles(names){
 }
 
 function upsertBulkProfile(name,links,daily,opts={}){
+ /* Same Doc back (same Google account reconnected): archived
+    done/today/settings stand, fresh Doc links win the link list. */
+ if(opts.docId&&typeof syncRestoreArchivedProfile==="function"&&
+    Array.isArray(syncMeta.docArchive)&&
+    syncMeta.docArchive.some(e=>e&&e.docId===opts.docId)){
+  const restored=syncRestoreArchivedProfile(syncMeta.docArchive,
+   opts.docId,name,links,opts);
+  if(restored.profile){
+   syncMeta.docArchive=restored.archive;
+   if(typeof clearDocTombstone==="function")
+    clearDocTombstone(opts.docId,name);
+   store.set("chk_sync_meta",syncMeta);
+   const clash=bulkProfiles.find(p=>p.docId===opts.docId||
+    p.name.trim().toLowerCase()===name.trim().toLowerCase());
+   if(clash){
+    const done=syncUnionList(clash.done,restored.profile.done);
+    Object.assign(clash,restored.profile,{done});
+    saveLocal();return clash}
+   bulkProfiles.push(restored.profile);saveLocal();
+   try{recordProfileAdded(name)}catch(e){}
+   return restored.profile}}
  const existing=bulkProfiles.find(p=>p.name.trim().toLowerCase()===name.trim().toLowerCase());
  if(existing){
    links.forEach(u=>{if(!existing.links.includes(u))existing.links.push(u)});
@@ -1955,7 +2143,9 @@ function upsertBulkProfile(name,links,daily,opts={}){
    clipCount:S.clips.perVideo,autoDaily:true,
    docId:opts.docId||"",docName:opts.docName||"",docMime:opts.docMime||"",
    docWritable:!!opts.docWritable,autoRemoveDoc:opts.autoRemoveDoc!==false};
- bulkProfiles.push(p);saveLocal();return p}
+ bulkProfiles.push(p);saveLocal();
+ try{recordProfileAdded(name)}catch(e){}
+ return p}
 function parseGoogleDocId(url){
  const m=String(url||"").match(/\/(?:document|spreadsheets)\/d\/([A-Za-z0-9_-]+)/);
  return m?m[1]:""}
@@ -2135,6 +2325,245 @@ window.__chkDaily={localDateKey,profileDailyCap,normalizeProfileDay,
 PAGE_RENDER.myplan=function(main){
  main.innerHTML=pageHead("myPlan")+myPlanCardHtml()+'</div>';
  renderMyPlan();fetchPlanStatus();
+};
+const RECORD_KIND_META={login:["🔐","recKindLogin","#22c55e"],
+ logout:["🚪","recKindLogout","#f59e0b"],
+ google_connect:["🔗","recKindGoogleConnect","#38bdf8"],
+ google_disconnect:["⛓️‍💥","recKindGoogleDisconnect","#f472b6"],
+ docs_loaded:["🗂️","recKindDocsLoaded","#a78bfa"],
+ download_started:["⬇️","recKindDownloadStarted","#facc15"],
+ download_completed:["✅","recKindDownloadCompleted","#34d399"],
+ app_open:["📱","recKindAppOpen","#60a5fa"],
+ settings_changed:["⚙️","recKindSettingsChanged","#fbbf24"],
+ profile_added:["➕","recKindProfileAdded","#4ade80"],
+ profile_removed:["➖","recKindProfileRemoved","#f87171"]};
+function recTsSec(r){const v=Number((r&&r.ts)||0);
+ return v>1e14?v/1000000:v>1e11?v/1000:v}
+function recDayKey(sec){const d=new Date(sec*1000);
+ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+
+  "-"+String(d.getDate()).padStart(2,"0")}
+function recParseCount(detail,re){const m=String(detail||"").match(re);
+ return m?Number(m[1])||0:null}
+function recordSummary(list,nowMs){const c=k=>list.filter(r=>r.kind===k).length;
+ let docsLoaded=0,linksLoaded=0,downloadsDone=0,downloadsStarted=0,opensToday=0;
+ const days=new Set();let lastLogin=0;
+ const todayKey=recDayKey((nowMs||Date.now())/1000);
+ for(const r of list){const sec=recTsSec(r);if(sec>0)days.add(recDayKey(sec));
+  if(r.kind==="app_open"&&sec>0&&recDayKey(sec)===todayKey)opensToday++;
+  if(r.kind==="login"&&sec>lastLogin)lastLogin=sec;
+  if(r.kind==="docs_loaded"){
+   docsLoaded+=recParseCount(r.detail,/(\d+)\s+Doc\(s\)\/Sheet\(s\)/)||0;
+   linksLoaded+=recParseCount(r.detail,/(\d+)\s+link\(s\)/)||0}
+  if(r.kind==="download_completed"){
+   const n=recParseCount(r.detail,/^(\d+)\s+download\(s\) completed/);
+   downloadsDone+=n==null?1:n}
+  if(r.kind==="download_started"){
+   const n=recParseCount(r.detail,/^(\d+)\s+download\(s\) started/);
+   downloadsStarted+=n==null?1:n}}
+ return {total:list.length,logins:c("login"),logouts:c("logout"),
+  docsConnected:c("google_connect"),docsLoaded,linksLoaded,
+  downloadsDone,downloadsStarted,activeDays:days.size,lastLogin,opensToday,
+  settingsChanged:c("settings_changed"),
+  profilesAdded:c("profile_added"),profilesRemoved:c("profile_removed")}}
+function recordSeries(list,nowMs,days){days=days||14;
+ const counts={};for(const r of list){const sec=recTsSec(r);
+  if(sec>0){const k=recDayKey(sec);counts[k]=(counts[k]||0)+1}}
+ const out=[];const base=new Date(nowMs||Date.now());base.setHours(0,0,0,0);
+ for(let i=days-1;i>=0;i--){const d=new Date(base.getTime()-i*86400000);
+  const k=recDayKey(d.getTime()/1000);
+  out.push({key:k,label:d.getDate()+"/"+(d.getMonth()+1),
+   count:counts[k]||0})}
+ return out}
+function recordKindBreakdown(list){const counts={};
+ for(const r of list)counts[r.kind]=(counts[r.kind]||0)+1;
+ return Object.keys(counts).map(k=>({kind:k,count:counts[k],
+  share:list.length?Math.round(counts[k]/list.length*100):0}))
+  .sort((a,b)=>b.count-a.count)}
+function filterRecords(list,q,kind,range,nowMs){
+ q=String(q||"").trim().toLowerCase();
+ let from=0;
+ if(range&&range!=="all"){const base=new Date(nowMs||Date.now());
+  base.setHours(0,0,0,0);
+  const back=range==="today"?0:range==="7"?6:range==="30"?29:0;
+  from=(base.getTime()-back*86400000)/1000}
+ return list.filter(r=>(!kind||r.kind===kind)&&
+  (!from||recTsSec(r)>=from)&&
+  (!q||((r.kind||"")+" "+(r.detail||"")).toLowerCase().includes(q)))}
+function groupRecordsByDay(list,nowMs){
+ const sorted=list.slice().sort((a,b)=>recTsSec(b)-recTsSec(a));
+ const todayKey=recDayKey((nowMs||Date.now())/1000);
+ const yKey=recDayKey(((nowMs||Date.now())-86400000)/1000);
+ const groups=[];const byKey={};
+ for(const r of sorted){const k=recDayKey(recTsSec(r));
+  if(!byKey[k]){byKey[k]={key:k,
+   labelType:k===todayKey?"today":k===yKey?"yesterday":"date",
+   items:[]};groups.push(byKey[k])}
+  byKey[k].items.push(r)}
+ return groups}
+function recordReportText(records,rows,labels,nowMs){
+ const L=Object.assign({title:"BH BROTHER — Your Record",
+  generated:"Generated",total:"Total Records",logins:"Logins",
+  logouts:"Logouts",docsConnected:"Google Docs Connected",
+  docsLoaded:"Docs/Sheets Loaded",linksLoaded:"Links Loaded",
+  downloadsDone:"Downloads Completed",activeDays:"Active Days",
+  opensToday:"App Opened Today",gmail:"Gmail",
+  lastLogin:"Last Login",showing:"Records listed",
+  kindName:k=>k,fmt:sec=>new Date(sec*1000).toLocaleString("en-US")},
+  labels||{});
+ const s=recordSummary(records,nowMs);
+ const lines=[L.title,L.generated+": "+L.fmt((nowMs||Date.now())/1000),"",
+  L.total+": "+s.total,L.logins+": "+s.logins,L.logouts+": "+s.logouts,
+  L.docsConnected+": "+s.docsConnected,
+  L.docsLoaded+": "+s.docsLoaded,L.linksLoaded+": "+s.linksLoaded,
+  L.downloadsDone+": "+s.downloadsDone,L.activeDays+": "+s.activeDays,
+  L.opensToday+": "+s.opensToday,
+  ...(L.gmailValue?[L.gmail+": "+L.gmailValue]:[]),
+  L.lastLogin+": "+(s.lastLogin?L.fmt(s.lastLogin):"—"),"",
+  L.showing+": "+rows.length+" / "+records.length,""];
+ for(const r of rows)lines.push("["+L.fmt(recTsSec(r))+"] "+
+  L.kindName(r.kind)+" — "+(r.detail||""));
+ return lines.join("\n")}
+window.__chkRecord={recordSummary,filterRecords,recordSeries,
+ recordKindBreakdown,groupRecordsByDay,recordReportText,recTsSec};
+PAGE_RENDER.record=function(main){
+ main.innerHTML=pageHead("yourRecord","recordSub")+
+ '<div id="rec-body"><p class="muted">⏳ '+esc(t("recLoading"))+'</p></div></div>';
+ const body=$("#rec-body");let records=[],selected=new Set();
+ let q="",kind="",range="all";
+ const stat=(icon,label,val,color,small)=>'<div class="stat-card" style="border-top:3px solid '+color+'"><div style="font-size:22px">'+icon+'</div><div class="num" style="font-size:'+(small?"17px":"26px")+';word-break:break-word">'+val+'</div><div class="muted">'+esc(label)+'</div></div>';
+ const kindName=k=>RECORD_KIND_META[k]?t(RECORD_KIND_META[k][1]):k;
+ const reportLabels=()=>({title:"BH BROTHER — "+t("yourRecord"),
+  generated:t("recGenerated"),total:t("recTotal"),logins:t("recLogins"),
+  logouts:t("recLogouts"),docsConnected:t("recDocsConnected"),
+  docsLoaded:t("recDocsLoaded"),linksLoaded:t("recLinksLoaded"),
+  downloadsDone:t("recDownloadsDone"),activeDays:t("recActiveDays"),
+  opensToday:t("recOpensToday"),gmail:t("gmail"),
+  gmailValue:(session&&session.email)||"",
+  lastLogin:t("recLastLogin"),showing:t("recShowing"),
+  kindName,fmt:sec=>fmtDT(sec)});
+ const render=keepFocus=>{
+  const now=Date.now();
+  const sum=recordSummary(records,now);
+  const rows=filterRecords(records,q,kind,range,now);
+  const series=recordSeries(records,now,14);
+  const maxDay=Math.max(1,...series.map(s=>s.count));
+  const bars=series.map((s,i)=>{const h=Math.round(s.count/maxDay*90);
+   return '<rect x="'+(i*30+6)+'" y="'+(100-h)+'" width="18" height="'+h+'" rx="3" fill="#38bdf8"/>'+
+    '<text x="'+(i*30+15)+'" y="114" text-anchor="middle" font-size="8" fill="#94a3b8">'+s.label+'</text>'+
+    (s.count?'<text x="'+(i*30+15)+'" y="'+(94-h)+'" text-anchor="middle" font-size="9" fill="#e2e8f0">'+s.count+'</text>':"")}).join("");
+  const breakdown=recordKindBreakdown(records);
+  const maxK=Math.max(1,...breakdown.map(b=>b.count));
+  const chip=(active,label,attr,val,color)=>'<button class="btn-ghost rec-chip" data-'+attr+'="'+esc(val)+'" style="border-radius:999px;padding:6px 14px;'+(active?"background:linear-gradient(180deg,#ffe066,#f5b301);color:#3a2a00;font-weight:900;border-color:#f5b301":"")+'">'+label+'</button>';
+  const kindCounts={};records.forEach(r=>kindCounts[r.kind]=(kindCounts[r.kind]||0)+1);
+  const groups=groupRecordsByDay(rows,now);
+  const dayHead=g=>g.labelType==="today"?t("recToday"):
+   g.labelType==="yesterday"?t("recYesterday"):
+   new Date(recTsSec(g.items[0])*1000).toLocaleDateString("en-US",
+    {weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  body.innerHTML=
+  ((session&&session.email)?'<div class="myplan-start" style="margin-bottom:14px"><div class="cal">📧</div><div><div class="lbl">'+esc(t("loggedInGmail"))+'</div><div class="date" style="font-size:19px">'+esc(session.email)+'</div><div class="note">'+esc(isAdmin()?t("youAreAdmin"):t("youAreMember"))+'</div></div></div>':"")+
+  '<div class="stat-grid">'+
+   stat("🧾",t("recTotal"),sum.total,"#38bdf8")+
+   stat("📱",t("recOpensToday"),sum.opensToday,"#60a5fa")+
+   stat("🔐",t("recLogins"),sum.logins,"#22c55e")+
+   stat("🚪",t("recLogouts"),sum.logouts,"#f59e0b")+
+   stat("🔗",t("recDocsConnected"),sum.docsConnected,"#a78bfa")+
+   stat("🗂️",t("recDocsLoaded"),sum.docsLoaded,"#818cf8")+
+   stat("🔎",t("recLinksLoaded"),sum.linksLoaded,"#2dd4bf")+
+   stat("✅",t("recDownloadsDone"),sum.downloadsDone,"#34d399")+
+   stat("📅",t("recActiveDays"),sum.activeDays,"#f472b6")+
+   stat("🕐",t("recLastLogin"),sum.lastLogin?esc(fmtDT(sum.lastLogin)):"—","#facc15",true)+
+  '</div>'+
+  '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:16px">'+
+  '<div class="panel" style="flex:2;min-width:300px;margin:0"><h3>📊 '+esc(t("recChart14"))+'</h3>'+
+   (series.some(s=>s.count)?'<div style="background:#0b1220;border:1px solid #38bdf8;border-radius:10px;padding:12px;overflow-x:auto"><svg viewBox="0 0 426 120" style="width:100%;min-width:340px;height:150px">'+bars+'</svg></div>'
+    :'<p class="muted">'+esc(t("recEmpty"))+'</p>')+'</div>'+
+  '<div class="panel" style="flex:1;min-width:260px;margin:0"><h3>🍩 '+esc(t("recByKind"))+'</h3>'+
+   (breakdown.length?breakdown.map(b=>{const m=RECORD_KIND_META[b.kind]||["🧾",b.kind,"#38bdf8"];
+     return '<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between;gap:8px"><span>'+m[0]+' '+esc(kindName(b.kind))+'</span><b>'+b.count+' ('+b.share+'%)</b></div>'+
+     '<div class="progress"><div style="width:'+Math.round(b.count/maxK*100)+'%;background:'+m[2]+'"></div></div></div>'}).join("")
+    :'<p class="muted">'+esc(t("recEmpty"))+'</p>')+'</div></div>'+
+  '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">'+
+   chip(!kind,"🧾 "+esc(t("recAllKinds"))+" ("+records.length+")","kind","")+
+   Object.keys(RECORD_KIND_META).filter(k=>kindCounts[k]).map(k=>
+    chip(kind===k,RECORD_KIND_META[k][0]+" "+esc(kindName(k))+" ("+kindCounts[k]+")","kind",k)).join("")+
+  '</div>'+
+  '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">'+
+   [["all",t("recRangeAll")],["today",t("recToday")],
+    ["7",t("recRange7")],["30",t("recRange30")]]
+    .map(x=>chip(range===x[0],"📅 "+esc(x[1]),"range",x[0])).join("")+
+  '</div>'+
+  '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">'+
+  '<input type="text" id="rec-search" placeholder="'+esc(t("recSearch"))+'" value="'+esc(q)+'" style="flex:1;min-width:180px">'+
+  '<button class="btn-ghost" id="rec-copy">📋 '+esc(t("recCopyReport"))+'</button>'+
+  '<button class="btn-ghost" id="rec-download">⬇ '+esc(t("recDownloadReport"))+'</button>'+
+  '<button class="btn-ghost" id="rec-sel-all">☑ '+esc(t("recSelectAll"))+'</button>'+
+  '<button class="btn-red" id="rec-del-sel"'+(selected.size?"":" disabled")+'>🗑 '+esc(t("recDeleteSelected"))+(selected.size?" ("+selected.size+")":"")+'</button>'+
+  '<button class="btn-red" id="rec-clear"'+(records.length?"":" disabled")+'>🧹 '+esc(t("recClearAll"))+'</button></div>'+
+  '<div class="panel"><h3>🧾 '+esc(t("yourRecord"))+' <span class="muted" style="font-size:13px">('+esc(t("recShowing"))+' '+rows.length+" / "+records.length+
+   (selected.size?" • "+selected.size+" "+esc(t("recSelected")):"")+')</span></h3>'+
+  (rows.length?groups.map(g=>
+   '<div style="display:flex;align-items:center;gap:10px;margin:16px 0 10px"><span style="background:linear-gradient(180deg,#ffe066,#f5b301);color:#3a2a00;font-weight:900;border-radius:999px;padding:3px 14px;font-size:13px">📅 '+esc(dayHead(g))+'</span><span class="muted" style="font-size:12px">'+g.items.length+' '+esc(t("recTotal"))+'</span><div style="flex:1;border-top:1px solid var(--line)"></div></div>'+
+   g.items.map(r=>{const m=RECORD_KIND_META[r.kind]||["🧾",r.kind,"#38bdf8"];
+    return '<div style="display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin-bottom:10px;background:linear-gradient(160deg,rgba(8,47,73,.55),rgba(4,18,54,.85));border:1px solid var(--line);border-left:4px solid '+m[2]+';border-radius:12px">'+
+    '<input type="checkbox" class="rec-check" data-id="'+esc(r.id)+'"'+(selected.has(r.id)?" checked":"")+' style="margin-top:4px;width:18px;height:18px">'+
+    '<div style="font-size:20px;line-height:1.2">'+m[0]+'</div>'+
+    '<div style="flex:1;min-width:0"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:4px">'+
+    '<b>'+esc(kindName(r.kind))+'</b>'+
+    '<span style="background:'+m[2]+'22;color:'+m[2]+';border:1px solid '+m[2]+';border-radius:999px;padding:1px 10px;font-size:11px;font-weight:800">'+esc(r.kind)+'</span>'+
+    '<span class="muted" style="font-size:12px">🕐 '+esc(fmtDT(recTsSec(r)))+'</span>'+
+    ((session&&session.email)?'<span style="background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid #38bdf8;border-radius:999px;padding:1px 10px;font-size:11px;font-weight:800;word-break:break-all">📧 '+esc(session.email)+'</span>':"")+'</div>'+
+    '<div style="word-break:break-word;line-height:1.55">'+esc(r.detail||"")+'</div></div>'+
+    '<button class="btn-red rec-del-one" data-id="'+esc(r.id)+'" title="'+esc(t("recDeleteSelected"))+'">🗑</button></div>'}).join("")
+   ).join("")
+   :'<div style="text-align:center;padding:28px 16px"><div style="font-size:44px">🧾</div><p class="muted">'+esc(records.length?t("recNoMatch"):t("recEmpty"))+'</p></div>')+
+  '</div>';
+  const search=$("#rec-search");
+  search.oninput=()=>{q=search.value;render(true)};
+  if(keepFocus){search.focus();
+   try{search.setSelectionRange(search.value.length,search.value.length)}catch(e){}}
+  body.querySelectorAll("[data-kind]").forEach(b=>b.onclick=()=>{
+   kind=b.dataset.kind;render()});
+  body.querySelectorAll("[data-range]").forEach(b=>b.onclick=()=>{
+   range=b.dataset.range;render()});
+  $("#rec-copy").onclick=async()=>{try{
+    await navigator.clipboard.writeText(
+     recordReportText(records,rows,reportLabels(),Date.now()));
+    toast(t("copied"))}catch(e){toast(e.message)}};
+  $("#rec-download").onclick=()=>{try{
+    const blob=new Blob([recordReportText(records,rows,reportLabels(),Date.now())],
+     {type:"text/plain;charset=utf-8"});
+    anchorSave(blob,"BH-BROTHER-Your-Record.txt");toast(t("savedDownloads"))}
+   catch(e){toast(e.message)}};
+  $("#rec-sel-all").onclick=()=>{
+   const vis=filterRecords(records,q,kind,range,Date.now());
+   const allOn=vis.length&&vis.every(r=>selected.has(r.id));
+   vis.forEach(r=>allOn?selected.delete(r.id):selected.add(r.id));
+   render()};
+  body.querySelectorAll(".rec-check").forEach(cb=>cb.onchange=()=>{
+   cb.checked?selected.add(cb.dataset.id):selected.delete(cb.dataset.id);
+   render()});
+  const delIds=async ids=>{try{
+    await api("/api/my-records/delete",{method:"POST",
+     body:JSON.stringify({ids:ids})});
+    records=records.filter(r=>!ids.includes(r.id));
+    ids.forEach(id=>selected.delete(id));render();toast(t("recDeleted"))}
+   catch(e){toast(e.message)}};
+  body.querySelectorAll(".rec-del-one").forEach(b=>
+   b.onclick=()=>delIds([b.dataset.id]));
+  $("#rec-del-sel").onclick=()=>{if(!selected.size)return;
+   confirmModal(t("recDeleteConfirm"),
+    ()=>delIds([...selected]),t("recDeleteSelected"))};
+  $("#rec-clear").onclick=()=>{if(!records.length)return;
+   confirmModal(t("recClearConfirm"),async()=>{try{
+     await api("/api/my-records/delete",{method:"POST",
+      body:JSON.stringify({all:true})});
+     records=[];selected.clear();render();toast(t("recDeleted"))}
+    catch(e){toast(e.message)}},t("recClearAll"))};
+ };
+ (async()=>{try{const d=await api("/api/my-records");
+   records=Array.isArray(d.records)?d.records:[];render()}
+  catch(e){body.innerHTML='<p class="muted">⚠️ '+esc(t("recFailed"))+'</p>'}})();
 };
 PAGE_RENDER.profiles=function(main){
  main.innerHTML=pageHead("profileSettings","profileSettingsSub")+
@@ -2461,7 +2890,9 @@ PAGE_RENDER.bulk=function(main){
   $$("[data-reset]").forEach(b=>b.onclick=()=>{const p=bulkProfiles[+b.dataset.reset];
     p.done=[];normalizeProfileDay(p);saveLocal();renderList();toast(t("savedOk"))});
   $$("[data-del]").forEach(b=>b.onclick=()=>confirmModal(t("confirmDelete"),()=>{
-    bulkProfiles.splice(+b.dataset.del,1);saveLocal();renderList()}));
+    const gone=bulkProfiles[+b.dataset.del];
+    bulkProfiles.splice(+b.dataset.del,1);saveLocal();renderList();
+    try{recordProfileRemoved(gone?gone.name:"")}catch(e){}}));
   $$("[data-edit]").forEach(b=>b.onclick=()=>editBulk(+b.dataset.edit,renderList))};
  const editBulk=(idx,after)=>{const p=idx!=null?bulkProfiles[idx]:null;
   modal('<h3>'+esc(p?t("editProfile"):t("addProfile"))+'</h3>'+
@@ -2507,8 +2938,11 @@ PAGE_RENDER.bulk=function(main){
  $("#bk-save").onclick=()=>{saveLocal();toast(t("savedOk"))};
  $("#bk-delete-selected").onclick=()=>{const selIdx=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);
    if(!selIdx.length)return toast(t("selectProfilesFirst"));
-   confirmModal(t("confirmDelete"),()=>{bulkProfiles=bulkProfiles.filter((_,i)=>!selIdx.includes(i));
-     saveLocal();renderList()})};
+   confirmModal(t("confirmDelete"),()=>{
+     const goneNames=selIdx.map(i=>bulkProfiles[i]&&bulkProfiles[i].name);
+     bulkProfiles=bulkProfiles.filter((_,i)=>!selIdx.includes(i));
+     saveLocal();renderList();
+     try{recordProfileRemoved(goneNames)}catch(e){}})};
  $("#bk-folder").onclick=async()=>{if(!window.showDirectoryPicker)return toast(t("folderNote2"),6000);
    await restoreFolderHandle();
    if(folderHandle&&await folderPermState()!=="granted"){
@@ -2886,6 +3320,12 @@ Object.assign(I18N.roman,{clipsTitle:"Clips — Barabar Hissay, Koi Watermark Na
 Object.assign(I18N.en,{myPlan:"My Plan",timeRemaining:"Time Remaining",months:"Months",hours:"Hours",minutes:"Minutes",leftWord:"left",lifetimeNoExpiry:"Lifetime — No Expiry",expiryDateTime:"Expiry Date & Time",startDate:"Start Date",amountPaid:"Amount Paid",notApplicable:"Not applicable",planLimits:"Your Plan Limit",videosPerDay:"Videos per day",profilesLimit:"Profiles",clipsPerVideo:"Clips per video",unlimitedWord:"Unlimited",usedTodayDevice:"Used today (on this device)",remainingToday:"Remaining today",bestQuality:"Best quality",loggedInGmail:"Your account is logged in with this Gmail",youAreAdmin:"You are an Admin",youAreMember:"You are a Member",subStartDate:"Subscription Start Date",subStartNote:"The day your Gmail was added and your subscription started.",subStartedToday:"Started today — Day 1",subDay:"Day {n}",subDaysAgo:"started {n} days ago",subFromBeginning:"From the beginning — Main Admin"});
 Object.assign(I18N.ur,{myPlan:"میرا پلان",timeRemaining:"باقی وقت",months:"مہینے",hours:"گھنٹے",minutes:"منٹ",leftWord:"باقی",lifetimeNoExpiry:"لائف ٹائم — کوئی اختتام نہیں",expiryDateTime:"ختم ہونے کی تاریخ اور وقت",startDate:"شروع کی تاریخ",amountPaid:"ادا شدہ رقم",notApplicable:"لاگو نہیں",planLimits:"آپ کے پلان کی حد",videosPerDay:"روزانہ ویڈیوز",profilesLimit:"پروفائلز",clipsPerVideo:"ہر ویڈیو کلپس",unlimitedWord:"لامحدود",usedTodayDevice:"آج استعمال شدہ (اس ڈیوائس پر)",remainingToday:"آج باقی",bestQuality:"بہترین معیار",loggedInGmail:"آپ کا اکاؤنٹ اس Gmail سے لاگ اِن ہے",youAreAdmin:"آپ ایڈمن ہیں",youAreMember:"آپ ممبر ہیں",subStartDate:"سبسکرپشن شروع ہونے کی تاریخ",subStartNote:"جس دن آپ کی Gmail شامل کی گئی اور آپ کی سبسکرپشن شروع ہوئی۔",subStartedToday:"آج ہی شروع ہوئی — پہلا دن",subDay:"دن {n}",subDaysAgo:"{n} دن پہلے شروع ہوئی",subFromBeginning:"شروع سے — Main Admin"});
 Object.assign(I18N.roman,{myPlan:"Mera Plan",timeRemaining:"Baqi Waqt",months:"Mahinay",hours:"Ghantay",minutes:"Minute",leftWord:"baqi",lifetimeNoExpiry:"Lifetime — Koi Ikhtitam Nahi",expiryDateTime:"Khatam honay ki tareekh aur waqt",startDate:"Shuru ki tareekh",amountPaid:"Ada Shuda Raqam",notApplicable:"Laagu nahi",planLimits:"Aap ke plan ki hadd",videosPerDay:"Rozana videos",profilesLimit:"Profiles",clipsPerVideo:"Har video clips",unlimitedWord:"Lamahdood",usedTodayDevice:"Aaj istemal shuda (is device par)",remainingToday:"Aaj baqi",bestQuality:"Behtareen mayar",loggedInGmail:"Aap ka account is Gmail se login hai",youAreAdmin:"Aap Admin hain",youAreMember:"Aap Member hain",subStartDate:"Subscription Shuru honay ki Tareekh",subStartNote:"Jis din aap ki Gmail add hui aur aap ki subscription shuru hui.",subStartedToday:"Aaj hi shuru hui — Day 1",subDay:"Day {n}",subDaysAgo:"{n} din pehlay shuru hui",subFromBeginning:"Shuru se — Main Admin"});
+Object.assign(I18N.en,{yourRecord:"Your Record",recordSub:"Your complete activity record for this Gmail account — logins, logouts, Google Docs and downloads. It stays saved after logout and comes back when you log in again with the same Gmail.",recTotal:"Total Records",recLogins:"Logins",recLogouts:"Logouts",recDocsConnected:"Google Docs Connected",recDownloadsDone:"Downloads Completed",recSearch:"Search records…",recAllKinds:"All Records",recSelectAll:"Select All",recDeleteSelected:"Delete Selected",recClearAll:"Clear All Records",recClearConfirm:"Delete ALL your records? This cannot be undone.",recDeleteConfirm:"Delete the selected records? This cannot be undone.",recEmpty:"No records yet. Your activity will collect here automatically.",recNoMatch:"No records match your search.",recLoading:"Loading your records…",recFailed:"Records could not be loaded. Please try again.",recShowing:"Showing",recSelected:"selected",recDeleted:"Record deleted.",recKindLogin:"Logged In",recKindLogout:"Logged Out",recKindGoogleConnect:"Google Docs Connected",recKindGoogleDisconnect:"Google Docs Disconnected",recKindDocsLoaded:"Docs Loaded",recKindDownloadStarted:"Download Started",recKindDownloadCompleted:"Download Completed"});
+Object.assign(I18N.ur,{yourRecord:"آپ کا ریکارڈ",recordSub:"اس Gmail اکاؤنٹ کا آپ کا مکمل ریکارڈ — لاگ اِن، لاگ آؤٹ، Google Docs اور ڈاؤن لوڈز۔ یہ لاگ آؤٹ کے بعد بھی محفوظ رہتا ہے اور اسی Gmail سے دوبارہ لاگ اِن کرنے پر واپس آ جاتا ہے۔",recTotal:"کل ریکارڈز",recLogins:"لاگ اِن",recLogouts:"لاگ آؤٹ",recDocsConnected:"Google Docs کنیکٹ ہوئے",recDownloadsDone:"ڈاؤن لوڈ مکمل ہوئے",recSearch:"ریکارڈ تلاش کریں…",recAllKinds:"تمام ریکارڈز",recSelectAll:"سب منتخب کریں",recDeleteSelected:"منتخب حذف کریں",recClearAll:"تمام ریکارڈ صاف کریں",recClearConfirm:"آپ کے تمام ریکارڈ حذف کر دیں؟ یہ واپس نہیں آئیں گے۔",recDeleteConfirm:"منتخب ریکارڈ حذف کر دیں؟ یہ واپس نہیں آئیں گے۔",recEmpty:"ابھی کوئی ریکارڈ نہیں۔ آپ کی سرگرمی یہاں خود جمع ہوتی رہے گی۔",recNoMatch:"آپ کی تلاش سے کوئی ریکارڈ نہیں ملا۔",recLoading:"آپ کے ریکارڈ لوڈ ہو رہے ہیں…",recFailed:"ریکارڈ لوڈ نہیں ہو سکے۔ دوبارہ کوشش کریں۔",recShowing:"دکھائی جا رہے ہیں",recSelected:"منتخب",recDeleted:"ریکارڈ حذف ہو گیا۔",recKindLogin:"لاگ اِن ہوا",recKindLogout:"لاگ آؤٹ ہوا",recKindGoogleConnect:"Google Docs کنیکٹ ہوا",recKindGoogleDisconnect:"Google Docs ڈس کنیکٹ ہوا",recKindDocsLoaded:"Docs لوڈ ہوئے",recKindDownloadStarted:"ڈاؤن لوڈ شروع ہوا",recKindDownloadCompleted:"ڈاؤن لوڈ مکمل ہوا"});
+Object.assign(I18N.roman,{yourRecord:"Aap ka Record",recordSub:"Is Gmail account ka aap ka mukammal record — login, logout, Google Docs aur downloads. Ye logout ke baad bhi mehfooz rehta hai aur isi Gmail se dobara login karne par wapas aa jata hai.",recTotal:"Kul Records",recLogins:"Logins",recLogouts:"Logouts",recDocsConnected:"Google Docs Connect Hue",recDownloadsDone:"Downloads Mukammal Hue",recSearch:"Record talaash karain…",recAllKinds:"Tamam Records",recSelectAll:"Sab Muntakhib karain",recDeleteSelected:"Muntakhib Delete karain",recClearAll:"Tamam Record Saaf karain",recClearConfirm:"Aap ke tamam record delete kar dein? Ye wapas nahi aayen ge.",recDeleteConfirm:"Muntakhib record delete kar dein? Ye wapas nahi aayen ge.",recEmpty:"Abhi koi record nahi. Aap ki activity yahan khud jama hoti rahay gi.",recNoMatch:"Aap ki talaash se koi record nahi mila.",recLoading:"Aap ke record load ho rahay hain…",recFailed:"Record load nahi ho sakay. Dobara koshish karain.",recShowing:"Dikhai ja rahay hain",recSelected:"muntakhib",recDeleted:"Record delete ho gaya.",recKindLogin:"Login Hua",recKindLogout:"Logout Hua",recKindGoogleConnect:"Google Docs Connect Hua",recKindGoogleDisconnect:"Google Docs Disconnect Hua",recKindDocsLoaded:"Docs Load Hue",recKindDownloadStarted:"Download Shuru Hua",recKindDownloadCompleted:"Download Mukammal Hua"});
+Object.assign(I18N.en,{recDocsLoaded:"Docs/Sheets Loaded",recLinksLoaded:"Links Loaded",recActiveDays:"Active Days",recLastLogin:"Last Login",recChart14:"Activity — Last 14 Days",recByKind:"Records by Type",recToday:"Today",recYesterday:"Yesterday",recRangeAll:"All Time",recRange7:"Last 7 Days",recRange30:"Last 30 Days",recCopyReport:"Copy Record Report",recDownloadReport:"Download Record (.txt)",recGenerated:"Generated",recOpensToday:"App Opened Today",recKindAppOpen:"App Opened",recKindSettingsChanged:"Settings Changed",recKindProfileAdded:"Profile Added",recKindProfileRemoved:"Profile Removed"});
+Object.assign(I18N.ur,{recDocsLoaded:"Docs/Sheets لوڈ ہوئے",recLinksLoaded:"لنکس لوڈ ہوئے",recActiveDays:"فعال دن",recLastLogin:"آخری لاگ اِن",recChart14:"سرگرمی — آخری 14 دن",recByKind:"قسم کے حساب سے ریکارڈز",recToday:"آج",recYesterday:"کل",recRangeAll:"تمام وقت",recRange7:"آخری 7 دن",recRange30:"آخری 30 دن",recCopyReport:"ریکارڈ رپورٹ کاپی کریں",recDownloadReport:"ریکارڈ ڈاؤن لوڈ کریں (.txt)",recGenerated:"تیار ہوئی",recOpensToday:"آج ایپ کتنی بار کھلی",recKindAppOpen:"ایپ کھلی",recKindSettingsChanged:"سیٹنگز بدلیں",recKindProfileAdded:"پروفائل شامل ہوا",recKindProfileRemoved:"پروفائل حذف ہوا"});
+Object.assign(I18N.roman,{recDocsLoaded:"Docs/Sheets Load Hue",recLinksLoaded:"Links Load Hue",recActiveDays:"Active Din",recLastLogin:"Aakhri Login",recChart14:"Activity — Aakhri 14 Din",recByKind:"Qisam ke hisaab se Records",recToday:"Aaj",recYesterday:"Kal",recRangeAll:"Tamam Waqt",recRange7:"Aakhri 7 Din",recRange30:"Aakhri 30 Din",recCopyReport:"Record Report Copy karain",recDownloadReport:"Record Download karain (.txt)",recGenerated:"Tayyar hui",recOpensToday:"Aaj App Kitni Baar Khuli",recKindAppOpen:"App Khuli",recKindSettingsChanged:"Settings Badleen",recKindProfileAdded:"Profile Shaamil Hua",recKindProfileRemoved:"Profile Hazf Hua"});
 Object.assign(I18N.en,{googleConnectedStatus:"Google Connected",googleNotConnected:"Google Not Connected",googleExpired:"Google Connected — Tap to Reconnect",connectAgain:"Tap to Reconnect",googleDisconnected:"Google disconnected.",googleChecking:"Checking Google connection…",googleTapReconnect:"Google is connected. Tap to reconnect to continue."});
 Object.assign(I18N.ur,{googleConnectedStatus:"گوگل کنیکٹ ہے",googleNotConnected:"گوگل کنیکٹ نہیں ہے",googleExpired:"گوگل کنیکٹ ہے — دوبارہ کنیکٹ کے لیے ٹیپ کریں",connectAgain:"دوبارہ کنیکٹ کے لیے ٹیپ کریں",googleDisconnected:"گوگل منقطع ہو گیا۔",googleChecking:"گوگل کنکشن چیک ہو رہا ہے…",googleTapReconnect:"گوگل کنیکٹ ہے۔ جاری رکھنے کے لیے دوبارہ کنیکٹ پر ٹیپ کریں۔"});
 Object.assign(I18N.roman,{googleConnectedStatus:"Google Connected Hai",googleNotConnected:"Google Connected Nahi Hai",googleExpired:"Google Connected Hai — Dobara Connect Ke Liye Tap Karain",connectAgain:"Dobara Connect Ke Liye Tap Karain",googleDisconnected:"Google disconnect ho gaya.",googleChecking:"Google connection check ho raha hai…",googleTapReconnect:"Google connected hai. Jaari rakhnay ke liye dobara connect par tap karain."});
@@ -3126,11 +3566,20 @@ async function restoreGoogleSync(){if(gSyncRestored)return;gSyncRestored=true;
     if(pr&&pr.docId&&pr.name&&
        !bulkProfiles.some(x=>x.name.trim().toLowerCase()===
                              pr.name.trim().toLowerCase())){
-     bulkProfiles.push({name:pr.name,links:[],done:[],
+     const arch=window.docArchiveFor?window.docArchiveFor(pr.docId):null;
+     if(arch&&arch.profile){
+      /* Same Doc reconnected: previous data stands. */
+      bulkProfiles.push({...JSON.parse(JSON.stringify(arch.profile)),
+       docId:pr.docId,docName:pr.docName||arch.profile.docName||"",
+       docMime:pr.docMime||arch.profile.docMime||"",
+       docWritable:true,autoRemoveDoc:true,updatedAt:Date.now()});
+      if(window.clearDocTombstone)clearDocTombstone(pr.docId,pr.name);
+     }else bulkProfiles.push({name:pr.name,links:[],done:[],
       daily:pr.daily||3,todayDate:"",todayCount:0,download:true,
       clips:{},docId:pr.docId,docName:pr.docName||"",
       docMime:pr.docMime||"",docWritable:true,autoRemoveDoc:true,
-      autoDaily:true});addedProfile=true}}
+      autoDaily:true});
+     addedProfile=true}}
    if(addedProfile)saveLocal();
    saveGoogleSession();updateGoogleStatusUI();scheduleGoogleRenewal();
    if(!googleTokenValid())silentRenewGoogle().catch(()=>{});
@@ -3204,7 +3653,11 @@ async function validateGoogleConnection(){updateGoogleStatusUI();
 function clearGoogleDocLists(){gDocs=[];gAccessibleDocs=[];gDocsNextPage="";
  gSelectedDocIds=new Set();gLoadedLinks=[];gLoadedName="";gLoadedDoc=null;
  gLocalSet("chk_g_picked","[]")}
-function disconnectGoogle(){if(gToken&&window.google&&google.accounts&&google.accounts.oauth2)
+function disconnectGoogle(){
+ try{addRecord("google_disconnect","Google Docs disconnected: "+
+  (gName||"")+(gEmail?" <"+gEmail+">":"")+
+  " — "+gDocs.length+" Doc(s) were connected")}catch(e){}
+ if(gToken&&window.google&&google.accounts&&google.accounts.oauth2)
   try{google.accounts.oauth2.revoke(gToken,()=>{})}catch(e){}
  gToken="";gTokenExp=0;gName="";gEmail="";gConnected=false;gNeedsReconnect=false;
  clearGoogleDocLists();
@@ -3251,6 +3704,9 @@ function connectGoogle(opts){const silent=!!(opts&&opts.silent);
      saveLocal()}
     saveGoogleSession();updateGoogleStatusUI();scheduleGoogleRenewal();
     pushGoogleSync();
+    if(!silent)try{addRecord("google_connect",
+     "Google Docs connected: "+(gName||"")+
+     (gEmail?" <"+gEmail+">":""))}catch(e){}
     /* New account Docs/Sheets + links appear by themselves. */
     try{if(window.refreshBulkDocs)await refreshBulkDocs()}catch(e){}
     updateGoogleStatusUI();resolve()}
@@ -3525,13 +3981,20 @@ async function refreshBulkDocs(){
  for(const d of files){
   try{const links=await loadDocLinks(d.id,d.name,d.mimeType);
    linksTotal+=links.length;
-   if(window.clearDocTombstone)clearDocTombstone(d.id,d.name);
+   /* Upsert first: it restores archived data for a returning Doc;
+      clearing tombstone/archive before would destroy that data. */
    const p=upsertBulkProfile(d.name,links,3,{docId:d.id,docName:d.name,
     docMime:d.mimeType||"",docWritable:docIsWritable(d.id),
     autoRemoveDoc:true});
+   if(window.clearDocTombstone)clearDocTombstone(d.id,d.name);
    p.updatedAt=Date.now();
   }catch(e){failed++}}
  saveLocal();pushGoogleSync();
+ try{addRecord("docs_loaded","Google account: "+(gName||"")+
+  (gEmail?" <"+gEmail+">":"")+" — "+files.length+
+  " Doc(s)/Sheet(s), "+linksTotal+" link(s)"+
+  (failed?", "+failed+" failed":"")+
+  (files.length?". Docs: "+files.map(f=>f.name).join(", "):""))}catch(e){}
  if(typeof currentPage!=="undefined"&&currentPage==="bulk"&&
     typeof showPage==="function")showPage("bulk");
  if(!files.length)toast(t("docsNoneFound"),7000);
