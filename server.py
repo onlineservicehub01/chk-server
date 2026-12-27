@@ -39,7 +39,7 @@ import urllib.error
 import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PORT", "8080"))
@@ -1650,9 +1650,13 @@ BLOCKED_HOSTS = {"localhost", "metadata.google.internal", "instance-data"}
 
 def validate_public_url(url):
     """Return the URL if it is a public http(s) URL, else raise ValueError."""
-    if not url or len(url) > 2048:
+    if not url or len(str(url)) > 2048:
         raise ValueError("Invalid link.")
-    parsed = urlparse(url.strip())
+    # Bare YouTube links pasted without a scheme (youtube.com/shorts/..,
+    # www.youtube.com/.., youtu.be/..) are valid owner links, not
+    # "Invalid link" — give them https:// before any check.
+    url = normalize_youtube_url(str(url).strip())
+    parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise ValueError("Only http and https links are supported.")
     if parsed.username or parsed.password:
@@ -1672,7 +1676,7 @@ def validate_public_url(url):
         if (ip.is_private or ip.is_loopback or ip.is_link_local or
                 ip.is_multicast or ip.is_reserved or ip.is_unspecified):
             raise ValueError("This link cannot be opened.")
-    return url.strip()
+    return url
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -1987,33 +1991,72 @@ def tiktok_headers(headers=None, page_url=None):
     return merged
 
 
+_YOUTUBE_HOSTS = ("youtube.com", "youtu.be", "youtube-nocookie.com")
+_YOUTUBE_BARE_RE = re.compile(
+    r"^(?:https?://|//)?(?:[A-Za-z0-9-]+\.)*"
+    r"(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\.?(/.*)?$",
+    re.I)
+
+
+def _youtube_host(url):
+    host = (urlparse(url or "").hostname or "").lower().rstrip(".")
+    return host
+
+
 def is_youtube_url(url):
-    host = (urlparse(url or "").hostname or "").lower()
-    return host in ("youtube.com", "www.youtube.com", "m.youtube.com",
-                    "music.youtube.com", "youtu.be", "www.youtu.be",
-                    "youtube-nocookie.com", "www.youtube-nocookie.com")
+    """youtube.com (bare/www/m/music/any subdomain), youtu.be and
+    youtube-nocookie.com — with or without a scheme."""
+    text = str(url or "").strip()
+    if "://" not in text and not text.startswith("//"):
+        text = "https://" + text
+    host = _youtube_host(text)
+    return any(host == base or host.endswith("." + base)
+               for base in _YOUTUBE_HOSTS)
 
 
-def canonical_youtube_url(url):
-    """Strip share/tracking params (si, feature...) that can trip
-    extraction and split the cache; youtu.be -> watch?v=."""
-    if not is_youtube_url(url):
-        return url
-    parsed = urlparse(url)
-    host = (parsed.hostname or "").lower()
+def normalize_youtube_url(url):
+    """Give a bare YouTube link its https:// scheme; anything else
+    is returned unchanged. Owner pastes youtube.com/shorts/..?si=..
+    and www.youtube.com/shorts/..?si=.. — both must work."""
+    text = str(url or "").strip().strip("<>\"\'")
+    if text.startswith("//") and _YOUTUBE_BARE_RE.match(text):
+        return "https:" + text
+    if "://" not in text and _YOUTUBE_BARE_RE.match(text):
+        return "https://" + text
+    return text
+
+
+def youtube_video_id(url):
+    """Video id from watch/shorts/live/embed/v/youtu.be forms, any
+    host variant, tracking params (si/feature/t) ignored."""
+    text = normalize_youtube_url(url)
+    if not is_youtube_url(text):
+        return ""
+    parsed = urlparse(text)
+    host = _youtube_host(text)
     vid = ""
-    if host.endswith("youtu.be"):
+    if host == "youtu.be" or host.endswith(".youtu.be"):
         vid = parsed.path.strip("/").split("/")[0]
     else:
         parts = [p for p in parsed.path.split("/") if p]
-        if parts and parts[0] in ("shorts", "live", "embed", "v") \
+        if parts and parts[0].lower() in ("shorts", "live", "embed", "v") \
                 and len(parts) > 1:
             vid = parts[1]
         else:
             vid = (parse_qs(parsed.query).get("v") or [""])[0]
-    if vid and re.fullmatch(r"[A-Za-z0-9_-]{6,20}", vid):
+    vid = unquote(vid or "").strip()
+    return vid if re.fullmatch(r"[A-Za-z0-9_-]{6,20}", vid) else ""
+
+
+def canonical_youtube_url(url):
+    """Every YouTube variant -> one watch?v= URL: bare/www/m/music
+    hosts, youtu.be, shorts/live/embed/v paths, and share/tracking
+    params (si, feature...) stripped so extraction and the cache
+    never split or trip on the pasted form."""
+    vid = youtube_video_id(url)
+    if vid:
         return "https://www.youtube.com/watch?v=" + vid
-    return url
+    return normalize_youtube_url(url)
 
 
 def _fmt_is_media(fmt):
@@ -2240,7 +2283,7 @@ def _youtube_fallback_info(url):
     """Render's datacenter IP can bot-check EVERY yt-dlp client.
     Public Invidious/Piped instances extract from their own IP and
     proxy the bytes; race them, first proven-bytes result wins."""
-    vid = (parse_qs(urlparse(url).query).get("v") or [""])[0]
+    vid = youtube_video_id(url)
     if not vid:
         return None
     # (delay, label, fn). Companion-proxy (local=true) routes first;

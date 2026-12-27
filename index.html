@@ -1495,8 +1495,36 @@ let currentPage="run";
 /* ---------------- Chrome Extension link (?url=&quality=) ---------------- */
 const EXT_QUALITIES=["17280","8640","4320","2160","1080","720","480","360","144"];
 let extPending=null,extApplied=false,preferredQuality="";
+function canonicalYoutubeUrl(u){
+ /* Har YouTube form ek hi watch link: youtube.com (bina www),
+    www/m/music, youtu.be, shorts/live/embed/v, si/feature tracking
+    hata kar. Scheme na ho to https:// khud lag jata hai — owner ka
+    www.youtube.com/shorts/..?si=.. paste kabhi "invalid" nahi. */
+ try{
+  let text=String(u||"").trim().replace(/^[<>"']+|[<>"']+$/g,"");
+  if(text.startsWith("//"))text="https:"+text;
+  if(!/^https?:\/\//i.test(text))text="https://"+text;
+  const x=new URL(text);
+  const host=x.hostname.toLowerCase().replace(/\.$/,"");
+  const isYt=["youtube.com","youtu.be","youtube-nocookie.com"]
+    .some(b=>host===b||host.endsWith("."+b));
+  if(!isYt)return u;
+  let vid="";
+  if(host==="youtu.be"||host.endsWith(".youtu.be"))
+    vid=x.pathname.split("/").filter(Boolean)[0]||"";
+  else{
+    const parts=x.pathname.split("/").filter(Boolean);
+    if(parts.length>1&&["shorts","live","embed","v"]
+        .includes(parts[0].toLowerCase()))vid=parts[1];
+    else vid=x.searchParams.get("v")||""}
+  vid=decodeURIComponent(vid||"").trim();
+  return /^[A-Za-z0-9_-]{6,20}$/.test(vid)
+    ?"https://www.youtube.com/watch?v="+vid:text;
+ }catch(e){return u}}
+window.canonicalYoutubeUrl=canonicalYoutubeUrl;
 function validExtUrl(u){
  try{u=String(u||"").trim();if(!u||u.length>2048)return "";
+  if(typeof canonicalYoutubeUrl==="function")u=canonicalYoutubeUrl(u);
   const x=new URL(u);
   if((x.protocol!=="http:"&&x.protocol!=="https:")||x.username||x.password)return "";
   return x.href}catch(e){return ""}}
@@ -2693,9 +2721,18 @@ function clipPlan(duration,mode,value){
  return parts}
 function splitLinks(text){
  /* HAMESHA alag alag links: newline/space/comma/semicolon.
-    17 links ek item/title kabhi nahi banain ge. */
- const found=String(text||"").match(/https?:\/\/[^\s,;"'<>\]\)]+/g)||[];
- return [...new Set(found.map(u=>u.replace(/[.,;]+$/,"")))]}
+    17 links ek item/title kabhi nahi banain ge. Bina scheme walay
+    YouTube links (youtube.com/shorts/.., www.youtube.com/..,
+    youtu.be/..) bhi pakray jatay hain aur canonical ho jatay hain. */
+ const src=String(text||"");
+ const found=src.match(/https?:\/\/[^\s,;"'<>\]\)]+/g)||[];
+ const bare=src.match(/(?:^|[\s,;"'(\[])(((?:[A-Za-z0-9-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\.?\/[^\s,;"'<>\]\)]*))/gi)||[];
+ for(const b of bare){
+   const u=b.replace(/^[\s,;"'(\[]+/,"");
+   if(!found.some(f=>f.toLowerCase().includes(u.toLowerCase())))
+     found.push(u)}
+ return [...new Set(found.map(u=>
+   canonicalYoutubeUrl(u.replace(/[.,;]+$/,""))))]}
 window.splitLinks=splitLinks;
 async function downloadWithClips(url,kind,quality,profileName,meta={}){
  const gen=meta._gen!=null?meta._gen:dlGeneration;
@@ -3034,7 +3071,7 @@ const PLATFORMS=[
  ["Momo",/(^|\.)(immomo\.com)$/],
  ["Soul",/(^|\.)(soulapp\.cn)$/],
  ["HelloTalk",/(^|\.)(hellotalk\.com)$/]];
-function platformOf(url){try{const host=new URL(url).hostname.toLowerCase();
+function platformOf(url){try{const host=new URL(/^https?:\/\//i.test(url)?url:"https://"+url).hostname.toLowerCase().replace(/\.$/,"");
   for(const [name,re] of PLATFORMS)if(re.test(host))return name;
  }catch(e){}
  return "Other"}
