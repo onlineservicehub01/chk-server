@@ -166,7 +166,7 @@ input[type=color]{width:64px;height:36px;padding:2px}
 .modal-bg{position:fixed;inset:0;background:rgba(1,5,25,.75);z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal{background:linear-gradient(160deg,#0a2a7a,#041236);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(440px,100%);animation:rise .3s ease both;max-height:92dvh;overflow:auto}
 .modal h3{color:var(--yellow);margin-bottom:14px}
-.res-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.res-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.res-grid button{min-height:44px;padding:8px 4px;font-size:14px}
 #undo-root{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:120;display:flex;flex-direction:column;gap:8px;align-items:center;width:min(560px,94vw)}
 .undo-bar{position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;width:100%;background:#06206e;border:1px solid var(--yellow);color:#fff;padding:10px 14px 14px;border-radius:12px;font-size:14.5px;box-shadow:0 12px 34px rgba(0,0,0,.55)}
 .undo-msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -267,7 +267,7 @@ img{max-width:100%}
   .tiles{grid-template-columns:repeat(2,1fr)}
   .worker{width:calc(33.333% - 7px);min-width:86px}
   .lead-box{width:100%}
-  .res-grid{grid-template-columns:1fr}
+  .res-grid{grid-template-columns:1fr 1fr!important;gap:8px}.modal{padding:16px}
   .dl-item img.thumb{width:100%;height:auto;aspect-ratio:16/9}
   table{font-size:12.5px}
   th,td{padding:7px 6px}
@@ -2055,8 +2055,9 @@ function downloadStallLimit(item){
  /* Processed (enhanced) MP4 is built + faststarted on the server
     before first byte (gallery/WhatsApp compatibility), so the
     starting phase gets longer; ORIGINAL streams as before. */
- const processed=item&&item.kind!=="original"&&!S.originalMode;
- return item.phase==="streaming"?15000:item.phase==="firstbyte"?20000:
+  const processed=item&&item.kind!=="original"&&!S.originalMode;
+  return item.phase==="streaming"?(processed?45000:15000):
+   item.phase==="firstbyte"?(processed?60000:20000):
   processed?900000:180000}
 function shouldWatchdogAbort(item,now){
  if(!item||item.paused||item.canceled)return false;
@@ -2435,6 +2436,8 @@ async function runDownload(item){
     item.totalExact=res.headers.get("X-CHK-Total-Exact")==="1"||
       (!totalHeader&&!!res.headers.get("Content-Length"));
     item.actualHeight=Number(res.headers.get("X-CHK-Height")||0);
+    const streamedMp4=res.headers.get("X-CHK-Streamed-MP4")==="1";
+    const mp4HeaderB64=res.headers.get("X-CHK-MP4-Header")||"";
     const reader=res.body.getReader();item.reader=reader;
     let lastT=Date.now(),lastLoaded=item.loaded;
     while(true){
@@ -2451,6 +2454,30 @@ async function runDownload(item){
     }
     if(item.totalExact&&item.total&&item.loaded<item.total)
       throw new Error("stalled");
+    if(streamedMp4){
+      /* Server ne encode hotay huay body offset 48 se stream ki;
+         48-byte prefix (ftyp+free+mdat header) header mein aaya.
+         Sahi mdat size jod kar regular MP4 banta hai — moov +
+         duration mojood, gallery 0-second / WhatsApp masla nahi.
+         Moov na milay = adhoori file: stalled throw, retry route
+         par ORIGINAL fallback chalega. */
+      const bodyLen=parts.reduce((a,c)=>a+c.length,0);
+      const all=new Uint8Array(bodyLen);let off=0;
+      for(const c of parts){all.set(c,off);off+=c.length}
+      const hdr=Uint8Array.from(atob(mp4HeaderB64),c=>c.charCodeAt(0));
+      if(hdr.length!==48)throw new Error("stalled");
+      let moovSize=0;
+      const scanFrom=Math.max(0,bodyLen-(4<<20));
+      for(let i=bodyLen-8;i>=scanFrom;i--){
+        if(all[i+4]===0x6d&&all[i+5]===0x6f&&all[i+6]===0x6f&&all[i+7]===0x76){
+          const sz=((all[i]<<24)|(all[i+1]<<16)|(all[i+2]<<8)|all[i+3])>>>0;
+          if(sz>=8&&i+sz===bodyLen){moovSize=sz;break}}}
+      if(!moovSize)throw new Error("stalled");
+      const mdatSize=bodyLen-moovSize+8;
+      hdr[40]=(mdatSize>>>24)&255;hdr[41]=(mdatSize>>>16)&255;
+      hdr[42]=(mdatSize>>>8)&255;hdr[43]=mdatSize&255;
+      parts.length=0;parts.push(hdr,all);
+      item.loaded=bodyLen+48;item.total=item.loaded;item.totalExact=true}
     clearInterval(watchdog);break;
    }catch(e){
     clearInterval(watchdog);
@@ -3692,7 +3719,7 @@ PAGE_RENDER.output=function(main){
  '<div class="panel"><h3>'+esc(t("formatOptions"))+'</h3>'+
  field(t("outputFormat"),sel("o-format",[["mp4","MP4"],["webm","WebM"],["mp3","MP3"],["custom",t("customSeconds")]],S.outputFormat))+
  field(t("customSeconds"),num("o-custom",S.customSeconds,1,86400),t("customSecNote"))+
- field(t("downloadQuality"),sel("o-quality",[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["144","144p"]],S.quality))+
+ field(t("downloadQuality"),sel("o-quality",[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["240","240p"],["144","144p"]],S.quality))+
  field(t("concurrent"),sel("o-concurrent",[["all",t("concurrentAll")],["1","1"],["2","2"],["4","4"],["8","8"],["16","16"],["32","32"],["64","64"],["128","128"],["256","256"],["400","400"],["1000","1000"]],String(S.concurrent)),t("allAtOnce"))+
  field(t("sizeMode"),sel("o-size",[["balanced","Balanced"],["small","Small"],["turbo","Turbo"],["original","Original"]],S.sizeMode),t("sizeNote"))+
  '<p class="muted" style="color:#4ade80">ℹ '+esc(t("mp4Note"))+'</p></div>'+
@@ -4132,7 +4159,7 @@ PAGE_RENDER.settings=function(main){
  '<div class="panel"><h3>⚡ '+esc(t("speed"))+'</h3>'+
  field(t("concurrent"),sel("s-concurrent",[["all",t("concurrentAll")],["1","1"],["2","2"],["4","4"],["8","8"],["16","16"],["32","32"],["64","64"],["128","128"],["256","256"],["400","400"],["1000","1000"]],String(S.concurrent)),t("allAtOnce"))+
  field(t("sizeMode"),sel("s-size",[["balanced","Balanced"],["small","Small"],["turbo","Turbo"],["original","Original"]],S.sizeMode),t("sizeNote"))+
- field(t("downloadQuality"),sel("s-quality",[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["144","144p"]],S.quality))+
+ field(t("downloadQuality"),sel("s-quality",[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["240","240p"],["144","144p"]],S.quality))+
  checkRow("s-datasaver",t("dataSaver"),S.sizeMode==="small")+'</div>'+
  '<div class="row"><button class="btn-pale big-btn" id="s-save">💾 '+esc(t("saveSettings"))+'</button>'+
  '<button class="btn-blue big-btn" id="s-install">⬇ '+esc(t("installApp"))+'</button>'+

@@ -4681,6 +4681,11 @@ class Handler(BaseHTTPRequestHandler):
         # 0-second / WhatsApp audio-stop / lip-sync. Default ON for
         # every video download; ORIGINAL (kind=original, Original
         # Mode, Custom Skip) is exactly-as-is and skips it.
+        # Retry route >=3: enhance clearly too slow/blocked on this
+        # server — fall back to the ORIGINAL stream (bytes flow at
+        # once) instead of repeating a 0% processed failure.
+        if int(body.get("route_attempt") or 0) >= 3:
+            return False
         return (body.get("enhance") is not False
                 and str(body.get("kind") or "video") != "original")
 
@@ -4701,7 +4706,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             cmd = [ffmpeg, "-v", "info"] + self._ffmpeg_input_args(fmt) \
                 + ["-frames:v", "1", "-f", "null", "-"]
-            proc = subprocess.run(cmd, capture_output=True, timeout=25)
+            proc = subprocess.run(cmd, capture_output=True, timeout=12)
             text = proc.stderr.decode("utf-8", "replace")
         except Exception:
             text = ""
@@ -4729,7 +4734,7 @@ class Handler(BaseHTTPRequestHandler):
         if not ffmpeg or not fmt.get("url") or not duration \
                 or duration < 2:
             return 0.0, 0.0
-        span = min(4.0, duration)
+        span = min(2.0, duration)
         jobs = {"head": (start, span),
                 "tail": (start + max(0.0, duration - span), span)}
         found = {}
@@ -4738,10 +4743,10 @@ class Handler(BaseHTTPRequestHandler):
                 cmd = [ffmpeg, "-v", "info", "-ss", str(offset)] \
                     + self._ffmpeg_input_args(fmt) \
                     + ["-t", str(length), "-vf",
-                       "scale=320:-2,blackdetect=d=0.12:pix_th=0.10",
+                       "fps=4,scale=96:-2,blackdetect=d=0.12:pix_th=0.10",
                        "-an", "-f", "null", "-"]
                 proc = subprocess.run(cmd, capture_output=True,
-                                      timeout=25)
+                                      timeout=6)
                 text = proc.stderr.decode("utf-8", "replace")
                 found[key] = [(float(a), float(b)) for a, b in
                               re.findall(r"black_start:([\d.]+)\s+"
@@ -4754,7 +4759,7 @@ class Handler(BaseHTTPRequestHandler):
         for th in threads:
             th.start()
         for th in threads:
-            th.join(30)
+            th.join(7)
         head = tail = 0.0
         for b_start, b_end in found.get("head") or []:
             if b_start <= 0.05 and 0.12 <= b_end < duration - 0.5:
@@ -4762,7 +4767,7 @@ class Handler(BaseHTTPRequestHandler):
         tail_offset = jobs["tail"][0] - start
         for b_start, b_end in found.get("tail") or []:
             # Black running to (near) the very end of the segment.
-            if b_end >= span - 0.08 and b_start > 0.05:
+            if b_end >= span - 0.45 and b_start > 0.05:
                 tail = max(0.0, duration - (tail_offset + b_start))
                 tail = min(tail, 3.0)
         if head + tail >= duration - 0.5:
@@ -4794,7 +4799,7 @@ class Handler(BaseHTTPRequestHandler):
             for th in threads:
                 th.start()
             for th in threads:
-                th.join(25)
+                th.join(12)
             for i, candidate in enumerate(ordered):
                 if results.get(i):
                     fmt = candidate
@@ -4817,9 +4822,9 @@ class Handler(BaseHTTPRequestHandler):
         # Fault 3: clipped/too-loud audio -> loudness normalize +
         # limiter (never above -1.5 dBTP), sync-safe resample.
         cmd += ["-vn", "-af",
-                "loudnorm=I=-16:TP=-1.5:LRA=11,"
-                "alimiter=limit=0.84,"
+                "dynaudnorm=f=150:g=15:p=0.85:m=4,volume=-3dB,"
                 "aresample=48000:async=1:first_pts=0,"
+                "alimiter=limit=0.7,"
                 "asetpts=PTS-STARTPTS",
                 "-map_metadata", "-1", "-map_chapters", "-1",
                 "-c:a", "libmp3lame", "-b:a", "192k",
@@ -5006,7 +5011,7 @@ class Handler(BaseHTTPRequestHandler):
             for th in check_threads:
                 th.start()
             for th in check_threads:
-                th.join(30)
+                th.join(15)
             video_fmt, video_src = alive.get("v", (video_fmt, None))
             if audio_fmt:
                 audio_fmt, audio_src = alive.get("a", (audio_fmt, None))
@@ -5063,6 +5068,11 @@ class Handler(BaseHTTPRequestHandler):
                     canvas_h = max(src_h, int(src_w * 16 / 9))
                     if upscale_h > canvas_h:
                         canvas_h = upscale_h
+                    # Picker 1080 matlab output height 1080: canvas
+                    # ko target par cap karo (1080x1920 encode free
+                    # CPU par bohat slow + bari file thi).
+                    if target_height and target_height < canvas_h:
+                        canvas_h = target_height
                     canvas_h += canvas_h % 2
                     canvas_w = int(canvas_h * 9 / 16)
                     canvas_w += canvas_w % 2
@@ -5150,18 +5160,18 @@ class Handler(BaseHTTPRequestHandler):
                     # night scenes), lanczos back up in fg/canvas
                     # scale below or explicit scale-back here.
                     chain.append("scale=trunc(iw/4)*2:trunc(ih/4)*2")
-                    chain.append("hqdn3d=1.5:1.5:6:6")
-                    chain.append("unsharp=5:5:0.6:5:5:0.0")
+                    chain.append("hqdn3d=1.0:1.0:3:3")
+                    chain.append("unsharp=3:3:0.4:3:3:0.0")
                     if not canvas_w:
                         back_h = upscale_h or src_h
                         chain.append(
-                            f"scale=-2:{back_h}:flags=lanczos")
+                            f"scale=-2:{back_h}:flags=bilinear")
                 else:
-                    chain.append("hqdn3d=1.2:1.2:5:5")
-                    chain.append("unsharp=5:5:0.5:5:5:0.0")
+                    chain.append("hqdn3d=1.0:1.0:3:3")
+                    chain.append("unsharp=3:3:0.4:3:3:0.0")
                     if not canvas_w and upscale_h:
                         chain.append(
-                            f"scale=-2:{upscale_h}:flags=lanczos")
+                            f"scale=-2:{upscale_h}:flags=bilinear")
                 chain.append("format=yuv420p")
                 chain.append("setpts=PTS-STARTPTS")
             elif reencode and output_format != "webm":
@@ -5171,11 +5181,11 @@ class Handler(BaseHTTPRequestHandler):
                 base = ",".join(chain) if chain else "null"
                 graph = (
                     f"[0:v]{base},split=2[main][bgsrc];"
-                    f"[bgsrc]scale=180:320:"
+                    f"[bgsrc]scale=90:160:"
                     f"force_original_aspect_ratio=increase,"
-                    f"crop=180:320,gblur=sigma=12,"
+                    f"crop=90:160,gblur=sigma=8,"
                     f"scale={canvas_w}:{canvas_h}[bg];"
-                    f"[main]scale={fg_w}:{fg_h}:flags=lanczos[fg];"
+                    f"[main]scale={fg_w}:{fg_h}:flags=bilinear[fg];"
                     f"[bg][fg]overlay=(W-w)/2:(H-h)/2[base]")
                 if logo_index is not None:
                     brand = body.get("brand") or {}
@@ -5230,9 +5240,11 @@ class Handler(BaseHTTPRequestHandler):
                 # both streams rebased to PTS 0, exact trim length.
                 af = []
                 if enhance:
-                    af.append("loudnorm=I=-16:TP=-1.5:LRA=11")
-                    af.append("alimiter=limit=0.84")
+                    af.append("dynaudnorm=f=150:g=15:p=0.85:m=4")
+                    af.append("volume=-3dB")
                 af.append("aresample=48000:async=1:first_pts=0")
+                if enhance:
+                    af.append("alimiter=limit=0.7")
                 if eff_duration:
                     af.append("atrim=0:%s" % eff_duration)
                 af.append("asetpts=PTS-STARTPTS")
@@ -5249,9 +5261,12 @@ class Handler(BaseHTTPRequestHandler):
                 # (moov needs seek); moov-at-end regular MP4 is the
                 # compatible streaming form, duration correct.
                 cmd += ["-c:v", "libx264", "-profile:v", "high",
-                        "-preset", "veryfast" if enhance
-                        else "ultrafast",
-                        "-crf", "24" if enhance else "21",
+                        # Ultrafast: Render free CPU par veryfast
+                        # 63s video ko ~105s leta tha (proxy timeout,
+                        # 0% server-busy). Ultrafast + crf25 qareeb
+                        # quality, ~2x tez.
+                        "-preset", "ultrafast",
+                        "-crf", "25" if enhance else "21",
                         "-x264-params", "cabac=1",
                         # No B-frames: first video PTS = 0 exactly
                         # like audio (lip sync, gallery/WhatsApp).
@@ -5320,7 +5335,7 @@ class Handler(BaseHTTPRequestHandler):
         # fragmented pipe fallback (download beats no download).
         buffered_path = fast_path = None
         if content_type == "video/mp4" and cmd[-1] == "pipe:1" \
-                and disk_has_room(512):
+                and disk_has_room(64):
             fd, buffered_path = tempfile.mkstemp(
                 prefix="chk-out-", suffix=".mp4")
             os.close(fd)
@@ -5351,18 +5366,40 @@ class Handler(BaseHTTPRequestHandler):
             os.close(audio_w)
         try:
             if buffered_path:
-                deadline = time.time() + 1800
-                while proc.poll() is None:
-                    if time.time() > deadline or self._client_gone():
+                # STREAM WHILE ENCODING (v107): pehlay poori file
+                # temp mein banti thi, phir faststart, phir pehla
+                # byte — Render free par 63s video ~105s, proxy
+                # timeout, 0% "server busy" attempt 4 Failed.
+                # Ab temp file tail-stream hoti hai: bytes encode
+                # ke saath saath client ko miltay hain (progress
+                # foran), proxy idle timeout nahi hota.
+                # Regular MP4 layout: ftyp(32)+free(8)+mdat header(8)
+                # = 48 byte prefix; sirf mdat SIZE field (offset 40)
+                # aakhir mein patch hoti hai, baqi har byte final hai.
+                # Is liye prefix header mein bhej kar body offset 48
+                # se stream kartay hain; client aakhir mein sahi mdat
+                # size jod kar regular MP4 (moov+duration, gallery/
+                # WhatsApp compatible) bana leta hai.
+                sent_from = 48
+                header = b""
+                first_deadline = time.time() + 25
+                while time.time() < first_deadline:
+                    size_now = (os.path.getsize(buffered_path)
+                                if os.path.exists(buffered_path) else 0)
+                    if size_now > sent_from + (64 << 10):
+                        with open(buffered_path, "rb") as fh:
+                            header = fh.read(sent_from)
+                        break
+                    if proc.poll() is not None:
+                        break
+                    if self._client_gone():
                         proc.kill()
-                        raise ValueError(
-                            "This download took too long to process. "
-                            "Please try a lower quality.")
-                    time.sleep(0.5)
-                stop.set()
-                size = (os.path.getsize(buffered_path)
-                        if os.path.exists(buffered_path) else 0)
-                if proc.returncode != 0 or size < 1024:
+                        raise ConnectionError("client gone")
+                    time.sleep(0.15)
+                size_now = (os.path.getsize(buffered_path)
+                            if os.path.exists(buffered_path) else 0)
+                if proc.poll() is not None and size_now < 1024:
+                    stop.set()
                     try:
                         tail = proc.stderr.read().decode(
                             "utf-8", "replace")[-500:]
@@ -5374,29 +5411,64 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError(
                         "This download could not be processed. "
                         "Please try another quality or link.")
-                # Faststart: moov atom first (gallery duration +
-                # WhatsApp preview), stream-copy remux is fast.
-                fd, fast_path = tempfile.mkstemp(
-                    prefix="chk-fast-", suffix=".mp4")
-                os.close(fd)
-                remux = subprocess.run(
-                    [cmd[0], "-v", "error", "-y", "-i", buffered_path,
-                     "-c", "copy", "-movflags", "+faststart",
-                     fast_path],
-                    capture_output=True, timeout=600)
-                serve_path = buffered_path
-                if remux.returncode == 0 \
-                        and os.path.getsize(fast_path) > 1024:
-                    serve_path = fast_path
-                size = os.path.getsize(serve_path)
+                if len(header) != sent_from \
+                        or header[4:8] != b"ftyp" \
+                        or header[44:48] != b"mdat":
+                    # Unexpected layout / encode produced nothing in
+                    # 25s: headers abhi nahi gaye, caller plain
+                    # ORIGINAL stream par fallback kar sakta hai.
+                    if proc.poll() is None:
+                        proc.kill()
+                    raise ValueError(
+                        "This download could not be processed. "
+                        "Please try another quality or link.")
                 self.stream_response(
-                    filename, content_type, length=size,
-                    height=height,
-                    extra={"X-CHK-Resume": 0,
-                           "X-CHK-Total": str(size),
-                           "X-CHK-Total-Exact": "1"})
-                with open(serve_path, "rb") as fh:
-                    self.pipe_stream(fh)
+                    filename, content_type, height=height,
+                    extra={"X-CHK-Resume": 0, "X-CHK-Total": "",
+                           "X-CHK-Total-Exact": "0",
+                           "X-CHK-Streamed-MP4": "1",
+                           "X-CHK-MP4-Header":
+                               base64.b64encode(header).decode()})
+                offset = sent_from
+                last_growth = time.time()
+                last_size = offset
+                deadline = time.time() + 1800
+                with open(buffered_path, "rb") as fh:
+                    while True:
+                        size_now = os.path.getsize(buffered_path)
+                        if size_now > last_size:
+                            last_size = size_now
+                            last_growth = time.time()
+                        if size_now > offset:
+                            fh.seek(offset)
+                            data = fh.read(min(256 << 10,
+                                               size_now - offset))
+                            if data:
+                                self.wfile.write(data)
+                                self.wfile.flush()
+                                offset += len(data)
+                                _download_gate.touch(
+                                    getattr(self, "_gate_ticket", None))
+                                continue
+                        if proc.poll() is not None:
+                            size_now = os.path.getsize(buffered_path)
+                            if offset >= size_now:
+                                break
+                            continue
+                        if self._client_gone():
+                            proc.kill()
+                            raise ConnectionError("client gone")
+                        if time.time() > deadline \
+                                or time.time() - last_growth > 45:
+                            # Encode atak gaya: response band, client
+                            # moov na milnay par retry karay ga aur
+                            # route>=3 par ORIGINAL fallback chalega.
+                            proc.kill()
+                            raise ConnectionError("encode stalled")
+                        time.sleep(0.15)
+                stop.set()
+                if proc.returncode != 0:
+                    raise ConnectionError("ffmpeg failed mid-stream")
                 return
             import select
             ready, _, _ = select.select([proc.stdout], [], [], 30)
