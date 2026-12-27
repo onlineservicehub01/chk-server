@@ -2142,71 +2142,28 @@ async function restoreFolderHandle(){
    catch(e){folderPermission="prompt"}}
  return folderHandle}
 async function prepareFolderForDownload(auto){
+ /* 1 CLICK = downloading start, koi izafi nahi (owner order):
+    folder pehle se granted ho to folder, warna foran Downloads
+    fallback. Folder chunna sirf Bulk ke Choose Folder button se
+    hota hai — download start kabhi folder prompt/modal par
+    nahi rukta. */
  if(folderChoice==="folder")return true;
  if(folderChoice==="downloads"&&!folderAutoFallback)return true;
  if(window.showDirectoryPicker){
    await restoreFolderHandle();
    if(folderHandle&&await folderPermState()==="granted"){
      folderChoice="folder";folderAutoFallback=false;updateFolderStatusUI();return true}}
- if(auto){
-   /* Auto download kabhi folder permission ka prompt nahi mangta:
-      permission pehle se mili ho to folder, warna Downloads fallback. */
-   folderChoice="downloads";folderAutoFallback=true;
-   if(!autoFolderNoticeShown){autoFolderNoticeShown=true;toast(t("autoFolderFallback"),7000)}
-   return true}
- if(folderAutoFallback){folderChoice=null;folderAutoFallback=false}
- return ensureFolderChoice()}
+ folderChoice="downloads";folderAutoFallback=true;
+ if(!autoFolderNoticeShown){autoFolderNoticeShown=true;toast(t("autoFolderFallback"),7000)}
+ return true}
 async function ensureFolderChoice(){
- if(folderChoice)return true;
- if(folderChoicePromise)return folderChoicePromise;
- folderChoicePromise=(async()=>{
-  if(!window.showDirectoryPicker){
-    folderChoice="downloads";toast(t("folderNote2"),6000);return true}
-  await restoreFolderHandle();
-  if(folderHandle&&await folderPermState()==="granted"){
-    folderChoice="folder";updateFolderStatusUI();return true}
-  return await new Promise(resolve=>{
-   const hasHandle=!!folderHandle;
-   modal('<h3>📁 '+esc(t("folderPromptTitle"))+'</h3>'+
-    '<p style="line-height:1.7;margin-bottom:16px">'+esc(hasHandle?t("folderPromptAllowNote").replace("{name}",folderHandle.name||""):t("folderPromptNote"))+'</p>'+
-    '<div class="row" style="flex-direction:column;align-items:stretch;gap:10px">'+
-    '<button class="btn-green big-btn" id="fc-choose">📁 '+esc(hasHandle?t("allowFolderAccess"):t("chooseFolder"))+'</button>'+
-    '<button class="btn-blue big-btn" id="fc-downloads">⬇ '+esc(t("downloadToDownloads"))+'</button>'+
-    '<button class="btn-ghost big-btn" id="fc-cancel">'+esc(t("cancel"))+'</button></div>');
-   const finish=ok=>{closeModal();updateFolderStatusUI();resolve(ok)};
-   $("#fc-cancel").onclick=()=>{toast(t("folderCancelled"));finish(false)};
-   const bg=$("#modal-bg");if(bg)bg.onclick=e=>{if(e.target.id==="modal-bg"){toast(t("folderCancelled"));finish(false)}};
-   $("#fc-downloads").onclick=()=>{folderChoice="downloads";folderAutoFallback=false;
-     toast(t("folderStatusNone"),6000);finish(true)};
-   $("#fc-choose").onclick=async()=>{
-     try{
-       if(hasHandle){
-         let perm="denied";
-         try{perm=await folderHandle.requestPermission({mode:"readwrite"})}catch(e){}
-         folderPermission=perm;
-         if(perm==="granted"){folderChoice="folder";folderAutoFallback=false;toast(t("folderChosen"));finish(true);return}
-         folderChoice="downloads";folderAutoFallback=false;toast(t("folderDeniedNote"),7000);finish(true);return}
-       folderHandle=await showDirectoryPicker({mode:"readwrite"});
-       folderPermission="granted";await folderDB.set(folderHandle);
-       folderChoice="folder";folderAutoFallback=false;toast(t("folderChosen"));finish(true);
-     }catch(e){/* picker cancelled: keep modal open so user can pick Downloads or Cancel */}
-   };
-  });
- })();
- try{return await folderChoicePromise}finally{folderChoicePromise=null}}
+ /* One-click rule: ye kabhi modal/prompt nahi kholta. */
+ return prepareFolderForDownload(true)}
 async function ensureMultiDownloadNotice(count){
- if(count<=1||multiDlNoticeShown||folderChoice==="folder")return true;
- return await new Promise(resolve=>{
-  modal('<h3>⬇ '+esc(t("multiDlTitle"))+'</h3>'+
-   '<p style="line-height:1.8;margin-bottom:16px">'+esc(t("multiDlSteps"))+'</p>'+
-   '<div class="row" style="flex-direction:column;align-items:stretch;gap:10px">'+
-   '<button class="btn-green big-btn" id="md-continue">⬇ '+esc(t("continueBtn"))+'</button>'+
-   '<button class="btn-ghost big-btn" id="md-cancel">'+esc(t("cancel"))+'</button></div>');
-  const finish=ok=>{closeModal();resolve(ok)};
-  $("#md-continue").onclick=()=>{multiDlNoticeShown=true;finish(true)};
-  $("#md-cancel").onclick=()=>finish(false);
-  const bg=$("#modal-bg");if(bg)bg.onclick=e=>{if(e.target.id==="modal-bg")finish(false)};
- })}
+ /* 1 CLICK = downloading start: multi-download notice modal
+    bhi izafi qadam tha, hata diya. Chrome apni multiple-
+    download ijazat khud mangay to woh browser ki hai. */
+ return true}
 restoreFolderHandle();
 async function saveBlob(blob,filename,profileName,opts={}){
  const cancelCheck=opts.cancelCheck||null;
@@ -2215,10 +2172,9 @@ async function saveBlob(blob,filename,profileName,opts={}){
  if(profileName&&folderChoice!=="downloads"){
    await restoreFolderHandle();
    if(folderHandle){
-     let perm=await folderPermState();
-     if(perm!=="granted"){
-       try{perm=await folderHandle.requestPermission({mode:"readwrite"})}catch(e){perm="denied"}
-       folderPermission=perm}
+     /* Save ke waqt bhi koi permission prompt nahi: granted ho
+        to folder, warna seedha Downloads fallback. */
+     const perm=await folderPermState();
      if(perm==="granted"){
        folderChoice="folder";
        try{
@@ -2795,6 +2751,7 @@ async function runProfiles(names){
  const bulks=bulkProfiles.filter(p=>p.download!==false&&(!selNames||selNames.includes(p.name)));
  const directs=directProfiles.filter(p=>p.download!==false&&(!selNames||selNames.includes(p.name)));
  if(!bulks.length&&!directs.length){setWorker("queue","error");return toast(t("selectProfilesFirst"))}
+ renderQueue();updateQueueSummary();
  let started=0;
  for(const p of bulks){
    if(gen!==dlGeneration)break; /* Cancel All: agla profile nahi */
@@ -2894,23 +2851,6 @@ function profileDailyPlan(p,now){
    start:remaining.slice(0,allowance),
    manualStart:remaining.slice(0,cap)}}
 const autoFailAt=new Map(); /* profile|url -> last auto failure time */
-function askManualMore(p){
- const plan=profileDailyPlan(p);
- if(!plan.remaining.length){toast(p.name+": "+t("allDone"));return Promise.resolve(0)}
- return new Promise(resolve=>{
-  modal('<h3>⬇ '+esc(t("downloadMoreNow"))+'</h3>'+
-   '<p style="line-height:1.7;margin-bottom:14px">'+esc(t("downloadMoreAsk")
-     .replace("{name}",p.name))+'</p>'+
-   field(t("extraCount"),num("more-count",Math.min(2,plan.remaining.length),1,plan.remaining.length))+
-   '<div class="row" style="margin-top:14px"><button class="btn-green big-btn" id="more-yes">'+esc(t("downloadMoreNow"))+'</button>'+
-   '<button class="btn-ghost big-btn" id="more-no">'+esc(t("cancel"))+'</button></div>');
-  const finish=n=>{closeModal();resolve(n)};
-  $("#more-no").onclick=()=>finish(0);
-  const bg=$("#modal-bg");if(bg)bg.onclick=e=>{if(e.target.id==="modal-bg")finish(0)};
-  $("#more-yes").onclick=()=>{
-    const n=Math.floor(Number(val("more-count"))||0);
-    finish(Math.max(0,Math.min(plan.remaining.length,n)))};
- })}
 async function downloadBulkToday(p,quality,explicitQuality,opts={}){
  const gen=opts._gen!=null?opts._gen:dlGeneration;
  const auto=!!opts.auto;
@@ -3670,19 +3610,17 @@ PAGE_RENDER.bulk=function(main){
     overrides[p.name]=Object.assign({},overrides[p.name]||{},
      {clips:!!p.clips,clipCount:p.clipCount||S.clips.perVideo,
       customSkip:!!p.customSkip});
-    saveLocal();
-    const started=await downloadBulkToday(p,S.quality,false,{manual:true});
-    if(started)showPage("run")};
+    saveLocal();showPage("run");
+    await downloadBulkToday(p,S.quality,false,{manual:true})};
   $$("[data-pin]").forEach(b=>b.onclick=e=>{e.stopPropagation();
     togglePinProfile(bulkProfiles[+b.dataset.pin]);saveLocal();renderList()});
   $$("[data-profile-row]").forEach(tr=>tr.onclick=e=>{
     if(e.target.closest("input,button,select,textarea,a,label"))return;
     startProfileDownload(+tr.dataset.profileRow)});
-  $$("[data-today]").forEach(b=>b.onclick=async()=>{const started=await downloadBulkToday(bulkProfiles[+b.dataset.today],S.quality,false,{manual:true});if(started)showPage("run")});
-  $$("[data-more]").forEach(b=>b.onclick=async()=>{const p=bulkProfiles[+b.dataset.more];
-    const n=await askManualMore(p);if(!n)return;
-    const started=await downloadBulkToday(p,S.quality,false,{manual:true,manualExtra:n});
-    if(started)showPage("run")});
+  $$("[data-today]").forEach(b=>b.onclick=()=>{showPage("run");downloadBulkToday(bulkProfiles[+b.dataset.today],S.quality,false,{manual:true})});
+  $$("[data-more]").forEach(b=>b.onclick=()=>{const p=bulkProfiles[+b.dataset.more];
+    if(!p)return;showPage("run");
+    downloadBulkToday(p,S.quality,false,{manual:true})});
   $$("[data-reset]").forEach(b=>b.onclick=()=>{const p=bulkProfiles[+b.dataset.reset];
     const snapDone=p.done.slice(),snapDay=p.todayDate,snapCount=p.todayCount;
     p.done=[];normalizeProfileDay(p);saveLocal();renderList();toast(t("savedOk"));
