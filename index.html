@@ -436,7 +436,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const ACCOUNT_KEYS=new Set(["chk_new_direct","chk_new_bulk",
  "chk_new_overrides","chk_new_usage","chk_new_errors",
  "chk_new_history","chk_new_settings","chk_settings_migrated_v2",
- "chk_sync_meta"]);
+ "chk_new_language","chk_sync_meta"]);
 function acctKey(){try{return (localStorage.getItem("chk_acct_email")||
  "guest").toLowerCase()}catch(e){return "guest"}}
 const loadedAcct=acctKey();
@@ -535,6 +535,8 @@ plansTitle:"Plans",plansSub:"Sirf Admin. Plan rasai Admin Board mein Gmail, mudd
 adminTitle:"Admin Board",members:"Members",admins:"Admins",unlimitedMembers:"Lamahdood members",addMember:"Member Gmail Shamil karain",gmail:"Gmail",days:"Din",lifetime:"Lifetime",plan:"Plan",price:"Ada shuda raqam",note:"Note (ikhtiyari)",addGmail:"Gmail Shamil karain",searchGmail:"Gmail Talaash karain",bulkAdd:"Bohat se Gmail Shamil karain",bulkHint:"Bohat se Gmail likhain (har line mein aik, ya CSV) ya CSV/TXT file chunain. Upar wala plan/din lagain gay. Pehlay se mojood chhor diye jain gay.",bulkFile:"CSV/TXT File Chunain",prevPage:"Pichla",nextPage:"Agla",pageOf:"Safha",added:"Shamil Tareekh",expires:"Khatam Tareekh",status:"Haalat",activeStatus:"Faal",expiredStatus:"Khatam Shuda",extend:"Barhain",remove:"Hatain",customDays:"Custom din",convertLifetime:"Lifetime karain",addAdmin:"Admin Gmail Shamil karain",adminLimit:"Admin Hadd",changeLimit:"Hadd Badlain",mainAdmin:"Main Admin",serverRecords:"Server Records",loadRecords:"Server Records Load karain",clearRecords:"Server Records Saaf karain",accounts:"Accounts",recentLogins:"Haaliya Logins",logins:"logins",lastLogin:"Aakhri login",removeAccount:"Account Hatain",time:"Waqt",event:"Waqia",role:"Kirdar",name:"Naam",device:"Device",confirmRemove:"Kya aap waqai isay hatana chahtay hain?",pleaseEnterPassword:"Barah-e-karam password darj karain",confirmBtn:"Confirm karain",recordsNote:"Hatanay se sirf server login record hazf hota hai. Ye Google account hazf ya block nahi karta; dobara login se naya record ban jata hai.",
 downloading:"Download ho raha hai",downloaded:"Download shuda",failed:"Nakaam",waiting:"Intezar",paused:"Ruka hua",size:"Size",speed:"Raftaar",timeLeft:"Baqi waqt",of:"mein se",previewLoading:"Pesh manzar load ho raha hai…",enterLink:"Barah-e-karam pehlay link paste karain.",enterLinks:"Barah-e-karam kam az kam aik link shamil karain.",profileNameAsk:"Profile ka naam kya rakhain?",dailyAsk:"Rozana kitni videos download hon?",folderFallback:"Ye browser folder muntakhib nahi kar sakta, is liye files profile naam ke saath Downloads mein mehfooz hongi.",dailyDone:"Is profile ki aaj ki rozana tadaad mukammal hai.",allDone:"Is profile ke tamam links download ho chukay hain.",runComplete:"Run mukammal.",stopped:"Rok diya gaya.",resumed:"Dobara shuru ho gaya.",freshDone:"Nayi shuruaat — qataar saaf ho gayi.",selectProfilesFirst:"Pehlay kam az kam aik profile muntakhib karain.",googleConnected:"Google connect ho gaya.",googleNotConfigured:"Gmail login abhi tarteeb nahi diya gaya. Barah-e-karam WhatsApp par rabta karain.",installPrompt:"Apnay browser menu istemal karain: Home Screen mein shamil karain / App Install karain.",savedOk:"Kamyabi se mehfooz ho gaya.",removedOk:"Hata diya gaya.",addedOk:"Shamil ho gaya.",limitNote:"Sirf Main Admin Admin hadd barha sakta hai.",adminFullNote:"Shamil Admins ko mukammal adminship milti hai magar woh hadd nahi badal saktay aur Main Admin nahi hata saktay."};
 let LANG=store.get("chk_new_language","en-US");
+if(acctKey()==="guest"){try{const dl=localStorage.getItem("chk_lang_display");
+ if(["en-US","ur","roman"].includes(dl))LANG=dl}catch(e){}}
 if(!["en-US","ur","roman"].includes(LANG))LANG="en-US";
 function t(k){const d=LANG==="ur"?I18N.ur:LANG==="roman"?I18N.roman:I18N.en;return d[k]??I18N.en[k]??k}
 /* ---- 5-second Undo for accidental deletes (owner order) ----
@@ -613,6 +615,9 @@ if(savedSettingsRaw&&!S.concurrentChosen&&!store.get("chk_settings_migrated_v2",
  store.set("chk_new_settings",S)}
 function saveSettings(){if(typeof accountDataActive!=="undefined"&&!accountDataActive)return true;
  try{if(typeof recordSettingsCheck==="function")recordSettingsCheck()}catch(e){}
+ /* Stamp change time NOW: refresh/reopen/logout inside the 2s sync
+    debounce must never let an older remote/template copy win. */
+ try{if(typeof syncStampChanged==="function")syncStampChanged()}catch(e){}
  if(typeof scheduleAccountSync==="function")scheduleAccountSync();
  if(store.set("chk_new_settings",S))return true;
  /* quota (e.g. huge brand logo): keep every setting, drop only logo image */
@@ -620,8 +625,10 @@ function saveSettings(){if(typeof accountDataActive!=="undefined"&&!accountDataA
   if(slim.brand)slim.brand.logoData="";
   return store.set("chk_new_settings",slim)}catch(e){return false}}
 /* Persist current state when app is hidden/closed so nothing is lost. */
-window.addEventListener("pagehide",()=>{saveSettings();saveLocal()});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){saveSettings();saveLocal()}});
+window.addEventListener("pagehide",()=>{saveSettings();saveLocal();
+ try{if(typeof pushAccountSync==="function")pushAccountSync(true)}catch(e){}});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){saveSettings();saveLocal();
+ try{if(typeof pushAccountSync==="function")pushAccountSync(true)}catch(e){}}});
 function applyScrollSettings(){try{document.documentElement.style.scrollBehavior=S.general.smoothScroll?"smooth":"auto"}catch(e){}}
 window.addEventListener("wheel",e=>{const sp=Number(S.general.scrollSpeed)||3;
  if(sp===3||e.ctrlKey)return;
@@ -669,6 +676,7 @@ let usage=store.get("chk_new_usage",{downloaded:0,failed:0,runs:0,month:"",month
 let errorLog=store.get("chk_new_errors",[]);
 let historyLog=store.get("chk_new_history",[]);
 function saveLocal(){if(typeof accountDataActive!=="undefined"&&!accountDataActive)return;
+ try{if(typeof syncStampChanged==="function")syncStampChanged()}catch(e){}
  store.set("chk_new_direct",directProfiles);store.set("chk_new_bulk",bulkProfiles);store.set("chk_new_overrides",overrides);store.set("chk_new_usage",usage);store.set("chk_new_errors",errorLog.slice(-200));store.set("chk_new_history",historyLog.slice(-500));
  if(typeof scheduleAccountSync==="function")scheduleAccountSync()}
 /* Selected Bulk profiles are SAVED per Gmail (profile.selected,
@@ -824,16 +832,71 @@ function syncApplyDocTombstones(profiles,tombstones){
    String(t.name||"").trim().toLowerCase()===
     String(p.name||"").trim().toLowerCase()&&
    (Number(p.updatedAt)||0)<=t.at)})}
+function syncMergeProfileTombstones(a,b,bulk,direct){
+ const byKey=new Map();
+ for(const t of [...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])]){
+  if(!t||!t.name||!t.kind)continue;
+  const k=t.kind+"|"+String(t.name).trim().toLowerCase();
+  const cur=byKey.get(k);
+  if(!cur||Number(t.at)>Number(cur.at))
+   byKey.set(k,{kind:t.kind,name:String(t.name),at:Number(t.at)||0})}
+ /* Re-added after deletion (newer updatedAt) wins, tombstone drops. */
+ const kept=[];
+ for(const t of byKey.values()){
+  const list=t.kind==="direct"?direct:bulk;
+  const live=(list||[]).some(p=>p&&
+   String(p.name||"").trim().toLowerCase()===
+    t.name.trim().toLowerCase()&&(Number(p.updatedAt)||0)>t.at);
+  if(!live)kept.push(t)}
+ return kept}
+function syncApplyProfileTombstones(list,tombstones,kind){
+ return (list||[]).filter(p=>{
+  if(!p)return false;
+  return !(tombstones||[]).some(t=>t.kind===kind&&
+   String(t.name||"").trim().toLowerCase()===
+    String(p.name||"").trim().toLowerCase()&&
+   (Number(p.updatedAt)||0)<=t.at)})}
 function mergeAccountState(local,remote,defaults){
  local=local||{};remote=remote||{};
  const lt=Number(local.settingsUpdatedAt)||0,rt=Number(remote.settingsUpdatedAt)||0;
- const settingsWinner=rt>lt?remote.settings:local.settings;
- const overrides={},overridesMeta={};
+ /* Per-section settings merge: a newer Captions change on one
+    device never wipes a newer Output change from another. */
+ const settings={},settingsMeta={};
+ const sKeys=new Set([...Object.keys(local.settings||{}),
+                      ...Object.keys(remote.settings||{})]);
+ for(const k of sKeys){
+  const lts=Number((local.settingsMeta||{})[k])||lt;
+  const rts=Number((remote.settingsMeta||{})[k])||rt;
+  const win=rts>lts?remote:local;
+  if(win.settings&&k in win.settings)settings[k]=syncClone(win.settings[k]);
+  else if((rts>lts?local:remote).settings&&
+          k in (rts>lts?local:remote).settings)
+   settings[k]=syncClone((rts>lts?local:remote).settings[k]);
+  settingsMeta[k]=Math.max(lts,rts)}
+ /* Brand logo dropped from an oversized sync copy must not wipe
+    the logo that still exists on the other side. */
+ if(settings.brand&&!settings.brand.logoData){
+  const alt=[local.settings,remote.settings]
+   .find(x=>x&&x.brand&&x.brand.logoData);
+  if(alt)settings.brand={...settings.brand,logoData:alt.brand.logoData}}
+ const langLt=Number(local.languageUpdatedAt)||0,
+       langRt=Number(remote.languageUpdatedAt)||0;
+ const language=langRt>langLt?(remote.language||local.language||"en-US")
+                             :(local.language||remote.language||"en-US");
+ const overrides={},overridesMeta={},overridesDeleted={};
+ const delKeys=new Set([...Object.keys(local.overridesDeleted||{}),
+                        ...Object.keys(remote.overridesDeleted||{})]);
+ for(const k of delKeys)overridesDeleted[k]=Math.max(
+  Number((local.overridesDeleted||{})[k])||0,
+  Number((remote.overridesDeleted||{})[k])||0);
  const keys=new Set([...Object.keys(local.overrides||{}),
                      ...Object.keys(remote.overrides||{})]);
  for(const k of keys){
   const lts=Number((local.overridesMeta||{})[k])||0;
   const rts=Number((remote.overridesMeta||{})[k])||0;
+  if((overridesDeleted[k]||0)>=Math.max(lts,rts)&&overridesDeleted[k]>0){
+   overridesMeta[k]=Math.max(lts,rts);continue}
+  delete overridesDeleted[k];
   overrides[k]=syncClone(rts>lts?(remote.overrides||{})[k]:(local.overrides||{})[k]);
   overridesMeta[k]=Math.max(lts,rts)}
  const mergedBulk=syncMergeProfiles(local.bulkProfiles,remote.bulkProfiles);
@@ -858,13 +921,18 @@ function mergeAccountState(local,remote,defaults){
     docArchive.push({docId:String(pr.docId),name:String(pr.name||""),
      at:(arch&&arch.at)||(tomb&&tomb.at)||0,profile:syncClone(pr)});
   }else visibleBulk.push(pr)}
+ const mergedDirect=syncMergeProfiles(local.directProfiles,remote.directProfiles);
+ const profileTombstones=syncMergeProfileTombstones(
+  local.profileTombstones,remote.profileTombstones,visibleBulk,mergedDirect);
  return {
-  settings:syncDeepMerge(defaults||{},settingsWinner||{}),
-  settingsUpdatedAt:Math.max(lt,rt),
+  settings:syncDeepMerge(defaults||{},settings),
+  settingsUpdatedAt:Math.max(lt,rt),settingsMeta,
+  language,languageUpdatedAt:Math.max(langLt,langRt),
+  profileTombstones,
   docTombstones,docArchive,
-  bulkProfiles:visibleBulk,
-  directProfiles:syncMergeProfiles(local.directProfiles,remote.directProfiles),
-  overrides,overridesMeta,
+  bulkProfiles:syncApplyProfileTombstones(visibleBulk,profileTombstones,"bulk"),
+  directProfiles:syncApplyProfileTombstones(mergedDirect,profileTombstones,"direct"),
+  overrides,overridesMeta,overridesDeleted,
   usage:syncMergeUsage(local.usage,remote.usage),
   history:syncMergeHistory(local.history,remote.history),
   updatedAt:Math.max(Number(local.updatedAt)||0,Number(remote.updatedAt)||0)}}
@@ -873,6 +941,9 @@ let accountDataActive=true; /* false after logout/clear: saves no-op */
 let syncMeta=store.get("chk_sync_meta",{settingsUpdatedAt:0,overridesMeta:{}});
 if(!syncMeta||typeof syncMeta!=="object")syncMeta={settingsUpdatedAt:0,overridesMeta:{}};
 if(!syncMeta.overridesMeta)syncMeta.overridesMeta={};
+if(!syncMeta.settingsMeta)syncMeta.settingsMeta={};
+if(!syncMeta.overridesDeleted)syncMeta.overridesDeleted={};
+if(!Array.isArray(syncMeta.profileTombstones))syncMeta.profileTombstones=[];
 if(!Array.isArray(syncMeta.docTombstones))syncMeta.docTombstones=[];
 if(!Array.isArray(syncMeta.docArchive))syncMeta.docArchive=[];
 let syncTimer=null,syncApplying=false,syncRestoredFor="";
@@ -889,7 +960,14 @@ let syncSnapshot=syncSnapshotOf();
 function syncStampChanged(){
  if(syncApplying||!accountDataActive)return;
  const now=Date.now(),snap=syncSnapshotOf();
- if(snap.settings!==syncSnapshot.settings)syncMeta.settingsUpdatedAt=now;
+ if(snap.settings!==syncSnapshot.settings){
+  syncMeta.settingsUpdatedAt=now;
+  if(!syncMeta.settingsMeta)syncMeta.settingsMeta={};
+  try{const o=JSON.parse(syncSnapshot.settings||"{}"),
+        nw=JSON.parse(snap.settings||"{}");
+   for(const k of new Set([...Object.keys(o),...Object.keys(nw)]))
+    if(JSON.stringify(o[k])!==JSON.stringify(nw[k]))
+     syncMeta.settingsMeta[k]=now}catch(e){}}
  for(const p of bulkProfiles){const k=syncProfileKey(p);
   if(syncSnapshot.bulk[k]!==snap.bulk[k])p.updatedAt=now}
  for(const p of directProfiles){const k=syncProfileKey(p);
@@ -905,6 +983,10 @@ function collectAccountState(){
  syncStampChanged();
  const state={settings:syncClone(S),
   settingsUpdatedAt:Number(syncMeta.settingsUpdatedAt)||0,
+  settingsMeta:{...(syncMeta.settingsMeta||{})},
+  language:LANG,languageUpdatedAt:Number(syncMeta.languageUpdatedAt)||0,
+  profileTombstones:syncClone(syncMeta.profileTombstones||[]),
+  overridesDeleted:{...(syncMeta.overridesDeleted||{})},
   bulkProfiles:syncClone(bulkProfiles),directProfiles:syncClone(directProfiles),
   overrides:syncClone(overrides),overridesMeta:{...syncMeta.overridesMeta},
   docTombstones:syncClone(syncMeta.docTombstones||[]),
@@ -915,11 +997,14 @@ function collectAccountState(){
  if(JSON.stringify(state).length>1900000&&state.settings.brand)
   state.settings.brand.logoData="";
  return state}
-async function pushAccountSync(){
+async function pushAccountSync(keepalive){
  if(!accountDataActive||typeof session==="undefined"||!session||!session.token||
     typeof appUnlocked==="undefined"||!appUnlocked)return;
- try{const d=await api("/api/account-state",{method:"POST",
-   body:JSON.stringify({state:collectAccountState(),updatedAt:Date.now()})});
+ try{const body=JSON.stringify({state:collectAccountState(),updatedAt:Date.now()});
+  /* keepalive flush on pagehide only when body fits browser limit;
+     local copy + stamped times stand either way. */
+  const d=await api("/api/account-state",{method:"POST",body,
+   ...(keepalive&&body.length<60000?{keepalive:true}:{})});
   if(d&&d.ignored&&d.state)applyRemoteAccountState(d.state)}
  catch(e){/* offline/server error: local keeps working, next save retries */}}
 function scheduleAccountSync(){
@@ -929,6 +1014,10 @@ function scheduleAccountSync(){
 function applyRemoteAccountState(remote){
  if(!remote||typeof remote!=="object")return false;
  const local={settings:S,settingsUpdatedAt:syncMeta.settingsUpdatedAt,
+  settingsMeta:syncMeta.settingsMeta||{},language:LANG,
+  languageUpdatedAt:syncMeta.languageUpdatedAt||0,
+  profileTombstones:syncMeta.profileTombstones||[],
+  overridesDeleted:syncMeta.overridesDeleted||{},
   bulkProfiles,directProfiles,overrides,overridesMeta:syncMeta.overridesMeta,
   docTombstones:syncMeta.docTombstones||[],
   docArchive:syncMeta.docArchive||[],usage,history:historyLog};
@@ -939,9 +1028,19 @@ function applyRemoteAccountState(remote){
   directProfiles=merged.directProfiles;overrides=merged.overrides;
   usage=merged.usage;historyLog=merged.history;
   syncMeta={settingsUpdatedAt:merged.settingsUpdatedAt,
+            settingsMeta:merged.settingsMeta||{},
+            languageUpdatedAt:merged.languageUpdatedAt||0,
+            profileTombstones:merged.profileTombstones||[],
+            overridesDeleted:merged.overridesDeleted||{},
             overridesMeta:merged.overridesMeta,
             docTombstones:merged.docTombstones||[],
             docArchive:merged.docArchive||[]};
+  if(["en-US","ur","roman"].includes(merged.language)&&
+     merged.language!==LANG){LANG=merged.language;
+   store.set("chk_new_language",LANG);
+   try{localStorage.setItem("chk_lang_display",LANG)}catch(e){}
+   applyLangAttrs();
+   if(typeof renderSidebar==="function"&&appUnlocked)renderSidebar()}
   store.set("chk_new_settings",S);store.set("chk_new_bulk",bulkProfiles);
   store.set("chk_new_direct",directProfiles);
   store.set("chk_new_overrides",overrides);store.set("chk_sync_meta",syncMeta);
@@ -949,7 +1048,7 @@ function applyRemoteAccountState(remote){
   window.__bkSelectedNames=undefined;
   syncSnapshot=syncSnapshotOf();applyScrollSettings();applyTheme()}
  finally{syncApplying=false}
- const changed=JSON.stringify({settings:S,
+ const changed=JSON.stringify({settings:S,language:LANG,
   settingsUpdatedAt:syncMeta.settingsUpdatedAt,bulkProfiles,directProfiles,
   overrides,overridesMeta:syncMeta.overridesMeta,
   docTombstones:syncMeta.docTombstones||[],
@@ -972,7 +1071,19 @@ async function applySettingsTemplate(){
       (Number(syncMeta.settingsUpdatedAt)||0)>templateUpdatedAt){
     await publishSettingsTemplate();return true}
    syncApplying=true;
-   try{const keepTheme=S.theme;S=deepMergeSettings(DEFAULT_SETTINGS,tpl.settings);S.theme=keepTheme||"dark";
+   try{const keepTheme=S.theme,keepLogo=S.brand&&S.brand.logoData;
+    /* Per-section: template applies, but a section this account
+       changed AFTER the template was published stands (refresh/
+       reopen must never reset the user's own latest setting).
+       Theme and language are always personal. */
+    const personal={};
+    for(const k of Object.keys(S))
+     if(k!=="theme"&&((syncMeta.settingsMeta||{})[k]||0)>templateUpdatedAt)
+      personal[k]=syncClone(S[k]);
+    S=deepMergeSettings(DEFAULT_SETTINGS,tpl.settings);
+    for(const k of Object.keys(personal))S[k]=personal[k];
+    S.theme=keepTheme||"dark";
+    if(keepLogo&&S.brand&&!S.brand.logoData)S.brand.logoData=keepLogo;
     syncMeta.settingsUpdatedAt=Math.max(syncMeta.settingsUpdatedAt,
                                         templateUpdatedAt);
     store.set("chk_new_settings",S);store.set("chk_sync_meta",syncMeta);
@@ -1013,8 +1124,13 @@ async function restoreAccountSync(){
   historyLog=store.get("chk_new_history",[]);
   syncMeta=store.get("chk_sync_meta",{settingsUpdatedAt:0,overridesMeta:{}});
   if(!syncMeta.overridesMeta)syncMeta.overridesMeta={};
+  if(!syncMeta.settingsMeta)syncMeta.settingsMeta={};
+  if(!syncMeta.overridesDeleted)syncMeta.overridesDeleted={};
+  if(!Array.isArray(syncMeta.profileTombstones))syncMeta.profileTombstones=[];
   if(!Array.isArray(syncMeta.docTombstones))syncMeta.docTombstones=[];
   if(!Array.isArray(syncMeta.docArchive))syncMeta.docArchive=[];
+  const savedLang=store.get("chk_new_language",null);
+  if(["en-US","ur","roman"].includes(savedLang)){LANG=savedLang;applyLangAttrs()}
   syncSnapshot=syncSnapshotOf();accountDataActive=true;applyTheme()}
  syncRestoredFor=email;
  try{const d=await api("/api/account-state");const remote=d&&d.state;
@@ -1030,6 +1146,8 @@ async function restoreAccountSync(){
    if(!syncMeta.settingsUpdatedAt&&
       JSON.stringify(S)!==JSON.stringify(DEFAULT_SETTINGS))
     syncMeta.settingsUpdatedAt=now;
+   if(!syncMeta.languageUpdatedAt&&LANG!=="en-US")
+    syncMeta.languageUpdatedAt=now;
    for(const p of [...bulkProfiles,...directProfiles])
     if(!p.updatedAt)p.updatedAt=now;
    for(const k of Object.keys(overrides))
@@ -1049,7 +1167,10 @@ function clearAccountMemory(){
  window.__bkSelectedNames=undefined;
  usage={downloaded:0,failed:0,runs:0,month:"",monthCount:0,perProfile:{}};
  errorLog=[];historyLog=[];
- syncMeta={settingsUpdatedAt:0,overridesMeta:{},docTombstones:[],docArchive:[]};syncSnapshot=syncSnapshotOf();applyTheme();
+ syncMeta={settingsUpdatedAt:0,settingsMeta:{},languageUpdatedAt:0,
+  profileTombstones:[],overridesDeleted:{},overridesMeta:{},
+  docTombstones:[],docArchive:[]};syncSnapshot=syncSnapshotOf();applyTheme();
+ try{folderHandle=null;folderChoice=null}catch(e){}
  try{if(typeof gToken!=="undefined"){gToken="";gTokenExp=0;gName="";
   gEmail="";gDocs=[];gConnected=false;gNeedsReconnect=false;
   gSyncRestored=false}
@@ -1085,6 +1206,29 @@ function clearDocTombstone(docId,name){
 function docArchiveFor(docId){
  if(!Array.isArray(syncMeta.docArchive))return null;
  return syncMeta.docArchive.find(e=>e&&e.docId===docId)||null}
+/* Deleted profiles/overrides stay deleted across sync: tombstone
+   beats older copies on other devices; re-adding newer wins. */
+function stampProfileTombstone(kind,name){
+ if(!Array.isArray(syncMeta.profileTombstones))syncMeta.profileTombstones=[];
+ const k=String(name||"").trim().toLowerCase();
+ syncMeta.profileTombstones=syncMeta.profileTombstones.filter(t=>
+  !(t.kind===kind&&String(t.name||"").trim().toLowerCase()===k));
+ syncMeta.profileTombstones.push({kind,name:String(name||""),at:Date.now()});
+ store.set("chk_sync_meta",syncMeta)}
+function clearProfileTombstone(kind,name){
+ if(!Array.isArray(syncMeta.profileTombstones))return;
+ const k=String(name||"").trim().toLowerCase(),before=syncMeta.profileTombstones.length;
+ syncMeta.profileTombstones=syncMeta.profileTombstones.filter(t=>
+  !(t.kind===kind&&String(t.name||"").trim().toLowerCase()===k));
+ if(syncMeta.profileTombstones.length!==before)store.set("chk_sync_meta",syncMeta)}
+function stampOverrideDeleted(name){
+ if(!syncMeta.overridesDeleted)syncMeta.overridesDeleted={};
+ syncMeta.overridesDeleted[name]=Date.now();store.set("chk_sync_meta",syncMeta)}
+function clearOverrideDeleted(name){
+ if(syncMeta.overridesDeleted&&name in syncMeta.overridesDeleted){
+  delete syncMeta.overridesDeleted[name];store.set("chk_sync_meta",syncMeta)}}
+window.stampProfileTombstone=stampProfileTombstone;
+window.clearProfileTombstone=clearProfileTombstone;
 window.removeDocProfilesWithTombstones=removeDocProfilesWithTombstones;
 window.clearDocTombstone=clearDocTombstone;
 window.docArchiveFor=docArchiveFor;
@@ -1783,12 +1927,24 @@ const folderDB={open(){return new Promise((res,rej)=>{
    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},
  async set(handle){try{const db=await this.open();
    await new Promise((res,rej)=>{const tx=db.transaction("handles","readwrite");
-     tx.objectStore("handles").put(handle,"downloadFolder");
+     tx.objectStore("handles").put(handle,this.key());
      tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}},
+ key(){return "downloadFolder::"+acctKey()},
  async get(){try{const db=await this.open();
-   return await new Promise((res,rej)=>{const rq=db.transaction("handles")
-     .objectStore("handles").get("downloadFolder");
-     rq.onsuccess=()=>res(rq.result||null);rq.onerror=()=>rej(rq.error)})}
+   const read=k=>new Promise((res,rej)=>{const rq=db.transaction("handles")
+     .objectStore("handles").get(k);
+     rq.onsuccess=()=>res(rq.result||null);rq.onerror=()=>rej(rq.error)});
+   const mine=await read(this.key());
+   if(mine)return mine;
+   /* Legacy shared handle: first logged-in Gmail claims it, then
+      it is removed so another Gmail never inherits the folder. */
+   if(acctKey()!=="guest"){const legacy=await read("downloadFolder");
+    if(legacy){await this.set(legacy);
+     try{await new Promise((res,rej)=>{const tx=db.transaction("handles","readwrite");
+       tx.objectStore("handles").delete("downloadFolder");
+       tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}
+     return legacy}}
+   return null}
    catch(e){return null}}};
 async function restoreFolderHandle(){
  if(folderHandle||!window.showDirectoryPicker)return folderHandle;
@@ -2463,7 +2619,8 @@ function upsertBulkProfile(name,links,daily,opts={}){
    clipCount:S.clips.perVideo,autoDaily:true,
    docId:opts.docId||"",docName:opts.docName||"",docMime:opts.docMime||"",
    docWritable:!!opts.docWritable,autoRemoveDoc:opts.autoRemoveDoc!==false};
- bulkProfiles.push(p);saveLocal();
+ p.updatedAt=Date.now();bulkProfiles.push(p);
+  clearProfileTombstone("bulk",name);saveLocal();
  try{recordProfileAdded(name)}catch(e){}
  return p}
 function parseGoogleDocId(url){
@@ -2922,9 +3079,13 @@ PAGE_RENDER.profiles=function(main){
      return '<div class="row" style="justify-content:space-between;border-bottom:1px solid rgba(61,111,224,.35);padding:8px 0"><span><b>'+esc(n)+'</b> <span class="muted">| '+(o.outputFormat||t("useGlobal"))+' | '+t("clips")+': '+(o.clips==null?t("useGlobal"):o.clips?t("on")+" ("+(o.clipCount||S.clips.perVideo)+")":t("off"))+'</span></span><button class="btn-red" data-del="'+esc(n)+'">'+esc(t("delete"))+'</button></div>'}).join("")
      :'<p class="muted">'+esc(t("noOverrides"))+'</p>';
    $$("[data-del]").forEach(b=>b.onclick=()=>{const nm=b.dataset.del;
-     const snap=overrides[nm];delete overrides[nm];saveLocal();renderList();
+     const snap=overrides[nm];delete overrides[nm];
+     stampOverrideDeleted(nm);saveLocal();renderList();
      scheduleUndo(t("undoDeleted")+": "+nm,null,
-      ()=>{overrides[nm]=snap;saveLocal();renderList()})})};
+      ()=>{overrides[nm]=snap;clearOverrideDeleted(nm);
+       if(!syncMeta.overridesMeta)syncMeta.overridesMeta={};
+       syncMeta.overridesMeta[nm]=Date.now();
+       saveLocal();renderList()})})};
  renderList();
  $("#p-load").onclick=()=>{const o=overrides[val("p-name").trim()]||{};
    $("#p-format").value=o.outputFormat||"";$("#p-custom").value=o.customSeconds||60;
@@ -2938,6 +3099,7 @@ PAGE_RENDER.profiles=function(main){
    overrides[name]={outputFormat:val("p-format")||null,customSeconds:Number(val("p-custom"))||60,
      captions:tri(val("p-captions")),brand:tri(val("p-brand")),captionSource:val("p-capsrc"),
      clips:tri(val("p-clips")),clipCount:Number(val("p-clipcount"))||null};
+   clearOverrideDeleted(name);
    saveLocal();renderList();toast(t("savedOk"))};
 };
 PAGE_RENDER.direct=function(main){
@@ -2968,9 +3130,11 @@ PAGE_RENDER.direct=function(main){
    :'<p class="muted">'+esc(t("noDirect"))+'</p>';
   $$("[data-del]").forEach(b=>b.onclick=()=>{const idx=+b.dataset.del;
     const gone=directProfiles[idx];if(!gone)return;
-    directProfiles.splice(idx,1);saveLocal();renderList();
+    directProfiles.splice(idx,1);stampProfileTombstone("direct",gone.name);
+    saveLocal();renderList();
     scheduleUndo(t("undoDeleted")+": "+gone.name,null,
-     ()=>{directProfiles.splice(Math.min(idx,directProfiles.length),0,gone);
+     ()=>{gone.updatedAt=Date.now();clearProfileTombstone("direct",gone.name);
+      directProfiles.splice(Math.min(idx,directProfiles.length),0,gone);
       saveLocal();renderList()})});
   $$("[data-bulk]").forEach(b=>b.onclick=async()=>{const p=directProfiles[+b.dataset.bulk];
     try{const d=await api("/api/profile?url="+encodeURIComponent(p.url));
@@ -2984,7 +3148,8 @@ PAGE_RENDER.direct=function(main){
  renderList();
  $("#d-add").onclick=()=>{const name=val("d-name").trim(),url=val("d-url").trim();
    if(!name||!url)return toast(t("profileName")+" / URL");
-   directProfiles.push({name,platform:val("d-platform"),url,download:true,clips:false,customSkip:false,videoCount:0,clipCount:S.clips.perVideo});
+   directProfiles.push({name,platform:val("d-platform"),url,download:true,clips:false,customSkip:false,videoCount:0,clipCount:S.clips.perVideo,updatedAt:Date.now()});
+   clearProfileTombstone("direct",name);
    saveLocal();renderList();toast(t("addedOk"))};
  $("#d-import").onclick=()=>$("#d-file").click();
  $("#d-file").onchange=async e=>{const f=e.target.files[0];if(!f)return;
@@ -3015,12 +3180,17 @@ PAGE_RENDER.output=function(main){
  field(t("sizeMode"),sel("o-size",[["balanced","Balanced"],["small","Small"],["turbo","Turbo"],["original","Original"]],S.sizeMode),t("sizeNote"))+
  '<p class="muted" style="color:#4ade80">ℹ '+esc(t("mp4Note"))+'</p></div>'+
  '<button class="btn-pale big-btn" id="o-save">💾 '+esc(t("saveSettings"))+'</button></div>';
- $("#o-save").onclick=()=>{S.outputFormat=val("o-format");S.customSeconds=Number(val("o-custom"))||60;
+ const oSave=()=>{S.outputFormat=val("o-format");S.customSeconds=Number(val("o-custom"))||60;
    S.quality=val("o-quality");S.concurrent=val("o-concurrent")==="all"?"all":Math.max(1,Number(val("o-concurrent"))||1);S.concurrentChosen=true;
    const prevSize=S.sizeMode;S.sizeMode=val("o-size");
    if(S.sizeMode==="original")S.originalMode=true;
    else if(prevSize==="original")S.originalMode=false;
-   saveSettings();toast(t("savedOk"))};
+   saveSettings()};
+ /* Auto-save every change: refresh/reopen/logout never loses it. */
+ ["o-format","o-custom","o-quality","o-concurrent","o-size"].forEach(id=>{
+  document.getElementById(id).addEventListener("input",oSave);
+  document.getElementById(id).addEventListener("change",oSave)});
+ $("#o-save").onclick=()=>{oSave();toast(t("savedOk"))};
 };
 /* ---------------- Captions page (high-level upgrade) ---------------- */
 Object.assign(I18N.en,{capWhat:"What are Captions?",capWhatText:"Captions are the spoken words of the video, written on the video itself — like subtitles. Viewers can read what is being said, even with the sound off.",capOnText:"ON: the words are written (burned) into every downloaded video.",capOffText:"OFF: videos download normally, with no words written on them.",capStep1:"1) Captions ON / OFF + Source",capStep2:"2) Ready-Made Styles (one tap)",capStep3:"3) Your Own Style",capStep4:"4) Download Captions File Only",capPreview:"Live Preview",capPreviewNote:"This is how the words will look on your video. Change anything and see it here at once.",capSample:"This is how your captions will look!",capOn:"CAPTIONS ON",capOff:"CAPTIONS OFF",capPlatformExplain:"Uses the subtitles the platform already has for the video (YouTube/TikTok etc.). Best quality when available.",capAutoExplain:"BH BROTHER makes captions automatically from the voice. Use this when the platform has no subtitles.",capPresetClassic:"Classic White",capPresetYellow:"Yellow Bold",capPresetNeon:"Neon Glow",capPresetMinimal:"Clean Minimal",capPresetNote:"Tap a style and it is applied at once. You can still change colors, font and size below.",capFileExplain:"This downloads ONLY the captions as a separate text file (.srt/.vtt) — no video. Paste a video link and press the button.",capSaveNote:"Press Save Settings so your captions style is used for every download, on every device.",capSizeSmall:"Small",capSizeBig:"Big"});
@@ -3106,14 +3276,20 @@ PAGE_RENDER.captions=function(main){
  $("#c-outline").oninput=e=>{$("#c-outline-hex").textContent=e.target.value.toUpperCase();refresh()};
  $("#c-size-range").oninput=e=>{$("#c-size").value=e.target.value;refresh()};
  $("#c-size").addEventListener("input",e=>{$("#c-size-range").value=e.target.value});
+ const cSave=()=>{S.captions=readForm();saveSettings()};
+ ["c-enabled","c-text","c-outline","c-pos","c-font","c-size","c-size-range"]
+  .forEach(id=>{document.getElementById(id).addEventListener("input",cSave);
+   document.getElementById(id).addEventListener("change",cSave)});
+ document.querySelectorAll("[name=c-source-radio]").forEach(r=>
+  r.addEventListener("change",cSave));
  document.querySelectorAll("[data-cap-preset]").forEach(btn=>btn.onclick=()=>{
    const p=CAPTION_PRESETS.find(x=>x.id===btn.getAttribute("data-cap-preset"));if(!p)return;
    const next=applyCaptionPreset(readForm(),p);
    $("#c-text").value=next.textColor;$("#c-text-hex").textContent=next.textColor.toUpperCase();
    $("#c-outline").value=next.outlineColor;$("#c-outline-hex").textContent=next.outlineColor.toUpperCase();
    $("#c-font").value=next.font;$("#c-size").value=next.fontSize;$("#c-size-range").value=next.fontSize;
-   refresh()});
- $("#c-save").onclick=()=>{S.captions=readForm();saveSettings();toast(t("savedOk"))};
+   refresh();cSave()});
+ $("#c-save").onclick=()=>{cSave();toast(t("savedOk"))};
  $("#c-file").onclick=()=>{const url=val("c-url").trim();if(!url)return toast(t("enterLink"));
    enqueue([{url,kind:"captions",quality:"best",profileName:""}]);showPage("run")};
  refresh();
@@ -3139,12 +3315,19 @@ PAGE_RENDER.effects=function(main){
  '<button class="btn-pale big-btn" id="e-save">💾 '+esc(t("saveSettings"))+'</button></div>';
  ["e-bright","e-contrast","e-sat"].forEach(id=>{document.getElementById(id).oninput=ev=>{
    document.getElementById(id+"-v").textContent=Number(ev.target.value).toFixed(2)}});
- $("#e-save").onclick=()=>{S.effects={brightness:Number(val("e-bright")),contrast:Number(val("e-contrast")),
+ const eSave=()=>{S.effects={brightness:Number(val("e-bright")),contrast:Number(val("e-contrast")),
    saturation:Number(val("e-sat")),flipH:chk("e-fliph"),flipV:chk("e-flipv"),
    rotate:Number(document.querySelector("[name=e-rot]:checked").value),
    crop:{enabled:chk("e-crop-on"),width:Number(val("e-cw"))||0,height:Number(val("e-ch"))||0,
      x:Number(val("e-cx"))||0,y:Number(val("e-cy"))||0}};
-   saveSettings();toast(t("savedOk"))};
+   saveSettings()};
+ ["e-bright","e-contrast","e-sat","e-fliph","e-flipv","e-crop-on",
+  "e-cw","e-ch","e-cx","e-cy"].forEach(id=>{
+  document.getElementById(id).addEventListener("input",eSave);
+  document.getElementById(id).addEventListener("change",eSave)});
+ document.querySelectorAll("[name=e-rot]").forEach(r=>
+  r.addEventListener("change",eSave));
+ $("#e-save").onclick=()=>{eSave();toast(t("savedOk"))};
 };
 PAGE_RENDER.brand=function(main){
  const b=S.brand;
@@ -3169,10 +3352,14 @@ PAGE_RENDER.brand=function(main){
   scheduleUndo(t("undoCleared")+": Logo",null,
    ()=>{S.brand.logoData=snap;saveSettings();
     const el=$("#b-logo-state");if(el)el.textContent="\u2714 PNG"})};
- $("#b-save").onclick=()=>{const logo=S.brand.logoData;
+ const bSave=()=>{const logo=S.brand.logoData;
    S.brand={enabled:chk("b-enabled"),useProfileName:chk("b-profile"),customText:val("b-text"),
      position:val("b-pos"),opacity:Number(val("b-opacity")),logoScale:Number(val("b-scale")),logoData:logo};
-   saveSettings();toast(t("savedOk"))};
+   saveSettings()};
+ ["b-enabled","b-profile","b-text","b-pos","b-opacity","b-scale"].forEach(id=>{
+  document.getElementById(id).addEventListener("input",bSave);
+  document.getElementById(id).addEventListener("change",bSave)});
+ $("#b-save").onclick=()=>{bSave();toast(t("savedOk"))};
 };
 let clipsProbe=[];
 PAGE_RENDER.clips=function(main){
@@ -3181,7 +3368,7 @@ PAGE_RENDER.clips=function(main){
  main.innerHTML=pageHead("clipsTitle","clipsSub")+
  '<div class="panel"><h3>✂ '+esc(t("clips"))+'</h3>'+
  field(t("clipsLinks"),'<textarea id="cl-links" rows="6" style="width:100%" placeholder="https://…"></textarea>')+
- field(t("clipsFolder"),txt("cl-folder","Clips"))+
+ field(t("clipsFolder"),txt("cl-folder",c.folder||"Clips"))+
  '<div class="row" style="gap:10px;flex-wrap:wrap;margin:10px 0">'+
  '<button class="btn-blue big-btn" id="cl-mode-parts">'+esc(t("clipsModeParts"))+'</button>'+
  '<button class="btn-blue big-btn" id="cl-mode-seconds">'+esc(t("clipsModeSeconds"))+'</button></div>'+
@@ -3196,6 +3383,19 @@ PAGE_RENDER.clips=function(main){
 
  '<p class="muted" style="line-height:1.7">ℹ '+esc(t("autoDailyNote"))+'</p>'+
  '<p class="muted">ℹ '+esc(t("folderNote2"))+'</p></div>';
+ const clSave=()=>{S.clips.perVideo=Math.max(1,Number(val("cl-parts"))||1);
+  S.clips.fixedSeconds=Math.max(1,Number(val("cl-seconds"))||60);
+  S.clips.folder=val("cl-folder")||"Clips";saveSettings()};
+ ["cl-parts","cl-seconds","cl-folder"].forEach(id=>{
+  document.getElementById(id).addEventListener("input",clSave);
+  document.getElementById(id).addEventListener("change",clSave)});
+ const clMode=(m,save=true)=>{S.clips.mode=m==="seconds"?"fixed":"parts";
+  if(save)saveSettings();
+  $("#cl-parts-wrap").style.display=m==="parts"?"":"none";
+  $("#cl-seconds-wrap").style.display=m==="seconds"?"":"none"};
+ $("#cl-mode-parts").onclick=()=>clMode("parts");
+ $("#cl-mode-seconds").onclick=()=>clMode("seconds");
+ clMode(mode,false);
 };
 
 /* Favorite profiles: jitni marzi pin karain, koi hadd nahi.
@@ -3284,10 +3484,12 @@ PAGE_RENDER.bulk=function(main){
   $$("[data-del]").forEach(b=>b.onclick=()=>confirmModal(t("confirmDelete"),()=>{
     const idx=+b.dataset.del,gone=bulkProfiles[idx];if(!gone)return;
     const selBefore=(window.__bkSelectedNames||[]).slice();
-    bulkProfiles.splice(idx,1);saveLocal();renderList();
+    bulkProfiles.splice(idx,1);stampProfileTombstone("bulk",gone.name);
+    saveLocal();renderList();
     scheduleUndo(t("undoDeleted")+": "+gone.name,
      ()=>{try{recordProfileRemoved(gone.name)}catch(e){}},
-     ()=>{bulkProfiles.splice(Math.min(idx,bulkProfiles.length),0,gone);
+     ()=>{gone.updatedAt=Date.now();clearProfileTombstone("bulk",gone.name);
+      bulkProfiles.splice(Math.min(idx,bulkProfiles.length),0,gone);
       setSelectedNames(selBefore);renderList()})}));
   $$("[data-edit]").forEach(b=>b.onclick=()=>editBulk(+b.dataset.edit,renderList))};
  const editBulk=(idx,after)=>{const p=idx!=null?bulkProfiles[idx]:null;
@@ -3353,11 +3555,13 @@ PAGE_RENDER.bulk=function(main){
      const gone=selIdx.map(i=>({p:bulkProfiles[i],i})).filter(x=>x.p);
      const selBefore=(window.__bkSelectedNames||[]).slice();
      bulkProfiles=bulkProfiles.filter((_,i)=>!selIdx.includes(i));
+     gone.forEach(x=>stampProfileTombstone("bulk",x.p.name));
      saveLocal();renderList();
      scheduleUndo(t("undoDeleted")+" ("+gone.length+")",
       ()=>{try{recordProfileRemoved(gone.map(x=>x.p.name))}catch(e){}},
-      ()=>{gone.forEach(x=>bulkProfiles.splice(
-        Math.min(x.i,bulkProfiles.length),0,x.p));
+      ()=>{gone.forEach(x=>{x.p.updatedAt=Date.now();
+        clearProfileTombstone("bulk",x.p.name);
+        bulkProfiles.splice(Math.min(x.i,bulkProfiles.length),0,x.p)});
        setSelectedNames(selBefore);renderList()})})};
  $("#bk-folder").onclick=async()=>{if(!window.showDirectoryPicker)return toast(t("folderNote2"),6000);
    await restoreFolderHandle();
@@ -3411,13 +3615,22 @@ PAGE_RENDER.settings=function(main){
      saveSettings();applyScrollSettings();applyTheme();closeModal();showPage("settings");toast(t("savedOk"));
      scheduleUndo(t("undoCleared")+": "+t("resetSettings"),null,
       ()=>{S=snap;saveSettings();applyScrollSettings();applyTheme();showPage("settings")})}};
- $("#s-save").onclick=()=>{S.general=Object.assign({},S.general,{askResolution:chk("s-ask-res"),skipDuplicates:chk("s-skip-dup"),
+ const sSave=()=>{S.general=Object.assign({},S.general,{askResolution:chk("s-ask-res"),skipDuplicates:chk("s-skip-dup"),
    saveThumbnail:chk("s-thumbnail"),newPerProfile:Number(val("s-new"))||5,
    scrollSpeed:Number(val("s-scroll"))||3,smoothScroll:chk("s-smooth"),
    autoRunWhileOpen:chk("s-auto"),autoRunTime:val("s-auto-time")||"09:00"});
    S.concurrent=val("s-concurrent")==="all"?"all":Math.max(1,Number(val("s-concurrent"))||1);S.concurrentChosen=true;
+   const prevSize=S.sizeMode;
    S.sizeMode=chk("s-datasaver")?"small":val("s-size");S.quality=val("s-quality");
-   saveSettings();applyScrollSettings();toast(t("savedOk"));if(S.general.autoRunWhileOpen)autoDailyDownloads("open")};
+   if(S.sizeMode==="original")S.originalMode=true;
+   else if(prevSize==="original")S.originalMode=false;
+   saveSettings();applyScrollSettings()};
+ ["s-ask-res","s-skip-dup","s-thumbnail","s-new","s-scroll","s-smooth",
+  "s-auto","s-auto-time","s-concurrent","s-size","s-quality","s-datasaver"]
+  .forEach(id=>{document.getElementById(id).addEventListener("input",sSave);
+   document.getElementById(id).addEventListener("change",sSave)});
+ $("#s-save").onclick=()=>{sSave();toast(t("savedOk"));
+  if(S.general.autoRunWhileOpen)autoDailyDownloads("open")};
 };
 
 Object.assign(I18N.en,{shareApp:"Share App",shareTitle:"Share BH BROTHER",shareSub:"Share BH BROTHER with your friends, family and team. Anyone can open the link; a plan is needed to log in — Ask Admin.",shareMsg:"BH BROTHER — Babar And Hammad — Fast Multi-Platform Downloader by Online Service Hub. Download videos, photos and posts from social platforms, all at once, without a watermark wherever the platform provides it. Plans: Ask Admin. Owner: Hammad Chaudhry.",shareNative:"Share…",shareWhatsApp:"Share on WhatsApp",shareFacebook:"Share on Facebook",shareX:"Share on X",shareTelegram:"Share on Telegram",copyShareMsg:"Copy Share Message",scanQr:"Scan to open BH BROTHER",allAtOnce:"All at once — every selected video starts downloading together",concurrentAll:"All (every selected video at once)",pauseAll:"Pause All",resumeAll:"Resume All",cancelAll:"Cancel All",startedCount:"started"});
@@ -3770,6 +3983,9 @@ Object.assign(I18N.en,{verifiedWord:"Verified",aboutFullName:"BH BROTHER",aboutS
 Object.assign(I18N.ur,{verifiedWord:"تصدیق شدہ",aboutFullName:"چوہدری حماد خالد",aboutSince:"تمام آن لائن سروسز ایک جگہ، 2025 سے",aboutIntro:"BH BROTHER آن لائن سروس ہب کا تیز ملٹی پلیٹ فارم ڈاؤن لوڈر ہے۔ سوشل پلیٹ فارمز سے ویڈیوز، تصاویر، آڈیو، تھمب نیلز، پروفائل تصاویر اور کیپشنز ڈاؤن لوڈ کریں — ایک لنک یا لامحدود بیچ لنکس — مکمل تفصیل، کلپس، بلک پروفائلز اور گوگل ڈاکس سپورٹ کے ساتھ، سب ایک پروفیشنل جگہ۔",aboutOwnerText:"حماد چوہدری آن لائن سروس ہب کے بانی و مالک اور BH BROTHER کے مالک ہیں۔ BH BROTHER ان کی نگرانی میں بنایا اور چلایا جاتا ہے تاکہ ہر ممبر کو ہر ڈیوائس پر تیز، صاف اور پروفیشنل ڈاؤن لوڈنگ کا تجربہ ملے۔",aboutFeatures:"BH BROTHER کی خصوصیات",featMultiT:"ملٹی پلیٹ فارم ڈاؤن لوڈ",featMultiD:"سوشل پلیٹ فارمز سے ویڈیوز، تصاویر، پوسٹس اور آڈیو — ایک لنک یا لامحدود بیچ لنکس۔",featNoWmT:"کوئی واٹر مارک نہیں",featNoWmD:"جہاں پلیٹ فارم بغیر واٹر مارک فائل دے، وہاں صاف ڈاؤن لوڈ۔",featDescT:"مکمل تفصیل + کاپی",featDescD:"ویڈیو کی مکمل تفصیل دیکھیں اور ایک ٹیپ میں کاپی کریں۔",featBulkT:"بلک پروفائلز",featBulkD:"روزانہ ڈاؤن لوڈ تعداد، نام والے فولڈرز اور BH BROTHER کھلا ہو تو خودکار روزانہ رن کے ساتھ پروفائلز محفوظ کریں۔",featDocsT:"گوگل ڈاکس",featDocsD:"گوگل کنیکٹ کریں، اپنا ڈاک خود منتخب کریں، اور اس کے تمام لنکس BH BROTHER میں لوڈ کریں۔",featClipsT:"کلپس",featClipsD:"ویڈیوز کو مقررہ سیکنڈ یا برابر حصوں کے کلپس میں کاٹیں، پروفائل فولڈر میں صاف محفوظ۔",featCapT:"کیپشنز",featCapD:"جہاں سب ٹائٹلز دستیاب ہوں، آپ کے رنگ، فونٹ، سائز اور جگہ کے ساتھ پروفیشنل کیپشنز۔",featFastT:"تیز ڈاؤن لوڈ",featFastD:"لائیو MB سائز، ڈاؤن لوڈ شدہ MB، رفتار اور باقی وقت — پاز، ریزیوم اور کینسل کے ساتھ۔",featInstallT:"ایپ انسٹال کریں",featInstallD:"ایک ٹیپ سے کھولنے کے لیے BH BROTHER اپنے فون یا کمپیوٹر پر انسٹال کریں، ہر ڈیوائس پر۔",featLangT:"3 زبانیں",featLangD:"امریکی انگریزی، اردو اور رومن اردو — مکمل ایپ فوراً بدل جاتی ہے۔",whyChoose:"BH BROTHER کیوں منتخب کریں",trustAccessT:"محفوظ رسائی",trustAccessD:"صرف ایڈمن کے شامل کردہ ممبرز BH BROTHER چلا سکتے ہیں۔ آپ کا پلان اور باقی وقت My Plan میں ہمیشہ نظر آتا ہے۔",trustPrivacyT:"آپ کی پرائیویسی پہلے",trustPrivacyD:"آپ کا ڈیٹا صرف آپ کے اکاؤنٹ کا ہے: اس ڈیوائس پر دوسری Gmail آپ کی ہسٹری، پروفائلز یا ڈاکس انتخاب نہیں دیکھ سکتی۔ ڈاؤن لوڈ شدہ فائلیں ہمارے سرور پر محفوظ نہیں ہوتیں، آپ کا ڈیٹا کبھی فروخت نہیں ہوتا، BH BROTHER صرف وہی گوگل ڈاک دیکھتا ہے جو آپ خود منتخب کریں، اور پاس ورڈ کبھی درج نہیں ہوتے۔",trustAdsT:"کوئی اشتہار نہیں — کبھی نہیں",trustAdsD:"بغیر کسی اشتہار کے صاف، پروفیشنل تجربہ، ہمیشہ۔",aboutContactText:"BH BROTHER یا اپنے پلان کے بارے میں سوال ہے؟ واٹس ایپ پر چیٹ کریں، ہم آپ کی مدد کریں گے۔",aboutFooter:"BH BROTHER بذریعہ آن لائن سروس ہب | مالک: حماد چوہدری"});
 Object.assign(I18N.roman,{verifiedWord:"Verified",aboutFullName:"BH BROTHER",aboutSince:"Tamam online services aik jagah, 2025 se",aboutIntro:"BH BROTHER Online Service Hub ka fast multi-platform downloader hai. Social platforms se videos, tasaveer, audio, thumbnails, profile tasaveer aur captions download karain — aik link ya lamahdood batch links — mukammal tafseel, clips, Bulk Profiles aur Google Docs support ke saath, sab aik professional jagah.",aboutOwnerText:"Hammad Chaudhry Online Service Hub ke Baani o Maalik aur BH BROTHER ke maalik hain. BH BROTHER un ki nigrani mein banaya aur chalaya jata hai taake har member ko har device par tez, saaf aur professional downloading ka tajurba milay.",aboutFeatures:"BH BROTHER ki Khasoosiyat",featMultiT:"Multi-Platform Download",featMultiD:"Social platforms se videos, tasaveer, posts aur audio — aik link ya lamahdood batch links.",featNoWmT:"Koi Watermark Nahi",featNoWmD:"Jahan platform baghair watermark file de, wahan saaf download.",featDescT:"Mukammal Tafseel + Copy",featDescD:"Video ki mukammal tafseel dekhain aur aik tap mein copy karain.",featBulkT:"Bulk Profiles",featBulkD:"Rozana download tadaad, naam walay folders aur BH BROTHER khula ho to khudkar rozana run ke saath profiles mehfooz karain.",featDocsT:"Google Docs",featDocsD:"Google connect karain, apna Doc khud muntakhib karain, aur us ke tamam links BH BROTHER mein load karain.",featClipsT:"Clips",featClipsD:"Videos ko muqarrar second ya barabar hisson ke clips mein kaatain, profile folder mein saaf mehfooz.",featCapT:"Captions",featCapD:"Jahan subtitles dastiyab hon, aap ke rang, font, size aur jagah ke saath professional captions.",featFastT:"Tez Download",featFastD:"Live MB size, download shuda MB, raftaar aur baqi waqt — pause, resume aur cancel ke saath.",featInstallT:"App Install karain",featInstallD:"Aik tap se kholnay ke liye BH BROTHER apnay phone ya computer par install karain, har device par.",featLangT:"3 Zubaanain",featLangD:"United States English, Urdu aur Roman Urdu — mukammal app foran badal jati hai.",whyChoose:"BH BROTHER Kyun Muntakhib Karain",trustAccessT:"Mehfooz Rasai",trustAccessD:"Sirf Admin ke shamil karda members BH BROTHER chala saktay hain. Aap ka plan aur baqi waqt My Plan mein hamesha nazar aata hai.",trustPrivacyT:"Aap ki Privacy Pehlay",trustPrivacyD:"Aap ka data sirf aap ke account ka hai: is device par doosri Gmail aap ki history, profiles ya Docs intikhab nahi dekh sakti. Download shuda files hamaray server par mehfooz nahi hotin, aap ka data kabhi farokht nahi hota, BH BROTHER sirf wahi Google Doc dekhta hai jo aap khud muntakhib karain, aur password kabhi darj nahi hotay.",trustAdsT:"Koi Ishtihar Nahi — Kabhi Nahi",trustAdsD:"Baghair kisi ishtihar ke saaf, professional tajurba, hamesha.",aboutContactText:"BH BROTHER ya apnay plan ke baray mein sawal hai? WhatsApp par chat karain, hum aap ki madad karain gay.",aboutFooter:"BH BROTHER by Online Service Hub | Maalik: Hammad Chaudhry"});
 function setLanguage(code){LANG=code==="en"?"en-US":code;store.set("chk_new_language",LANG);
+ try{localStorage.setItem("chk_lang_display",LANG)}catch(e){}
+ try{syncMeta.languageUpdatedAt=Date.now();store.set("chk_sync_meta",syncMeta);
+  if(typeof scheduleAccountSync==="function")scheduleAccountSync()}catch(e){}
  applyLangAttrs();if(session&&$("#app").style.display!=="none"){enterApp()}else if($("#lock-pw"))showLock();else showLogin()}
 /* usage/errors with real local shapes */
 Object.assign(I18N.en,{anToday:"Today",anWeek:"This Week",anMonth:"This Month",anProfiles:"Total Profiles",anLinks:"Total Links",anDoneLinks:"Downloaded Links",anLeftLinks:"Remaining Links",anCompletion:"Completion",an14:"Downloads — Last 14 Days",anSuccessFailed:"Success vs Failed",anByKind:"By Type",anRecent:"Recent Downloads",anShare:"share",anPerProfile:"Downloads by Profile"});
