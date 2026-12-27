@@ -2016,20 +2016,61 @@ def canonical_youtube_url(url):
     return url
 
 
+def _fmt_is_media(fmt):
+    """Real media format? Some extractors (Telegram embed) return an
+    mp4 URL with vcodec/acodec unset (None) — that IS usable media.
+    Storyboards (SABR-only YouTube) are images: ext jpg/png/mhtml or
+    format_id sb*, and must stay rejected."""
+    if not fmt or not fmt.get("url"):
+        return False
+    if "m3u8" in str(fmt.get("protocol") or "") \
+            or "manifest" in str(fmt.get("url") or ""):
+        return False
+    ext = str(fmt.get("ext") or "").lower()
+    if ext in ("jpg", "jpeg", "png", "webp", "mhtml", "gif"):
+        return False
+    if str(fmt.get("format_id") or "").startswith("sb"):
+        return False
+    if fmt.get("vcodec") not in (None, "none") \
+            or fmt.get("acodec") not in (None, "none"):
+        return True
+    # Codec fields unset: trust a video/audio container extension or
+    # a direct media-file URL (Telegram .mp4?token=... case).
+    if ext in ("mp4", "webm", "mov", "m4v", "mkv", "mp3", "m4a", "ogg"):
+        return True
+    return bool(re.search(r"\.(mp4|webm|mov|m4v|mkv|mp3|m4a)(\?|$)",
+                          str(fmt.get("url") or ""), re.I))
+
+
 def _usable_media(info):
     """True when extraction returned a real stream, not storyboards
     only (SABR-only sessions return images and no media URL)."""
     if not info:
         return False
-    if info.get("url") and info.get("vcodec") not in (None, "none"):
+    if _fmt_is_media(info):
         return True
-    for fmt in info.get("formats") or []:
-        if fmt.get("url") and "m3u8" not in str(fmt.get("protocol") or "") \
-                and "manifest" not in str(fmt.get("url") or "") \
-                and (fmt.get("vcodec") not in (None, "none")
-                     or fmt.get("acodec") not in (None, "none")):
-            return True
-    return False
+    return any(_fmt_is_media(fmt) for fmt in info.get("formats") or [])
+
+
+def _normalize_media(info):
+    """Fill codec fields extractors left unset (Telegram) so stream
+    selection treats the format as progressive video+audio."""
+    if not info:
+        return info
+    fmts = info.get("formats") or []
+    if not fmts and info.get("url") and _fmt_is_media(info):
+        fmts = [{"url": info["url"], "ext": info.get("ext") or "mp4",
+                 "height": info.get("height"), "width": info.get("width"),
+                 "vcodec": info.get("vcodec"), "acodec": info.get("acodec"),
+                 "http_headers": info.get("http_headers")}]
+        info["formats"] = fmts
+    for fmt in fmts:
+        if _fmt_is_media(fmt):
+            if fmt.get("vcodec") is None:
+                fmt["vcodec"] = "avc1"
+            if fmt.get("acodec") is None:
+                fmt["acodec"] = "mp4a.40.2"
+    return info
 
 
 _extract_diag = {"last_youtube": None}
@@ -2186,6 +2227,139 @@ def _youtube_fallback_info(url):
         return None
 
 
+
+def _host_of(url):
+    return (urlparse(url or "").hostname or "").lower()
+
+
+def _x_info(url):
+    """X guest extraction often returns no formats from server IPs.
+    FxTwitter's public embed API returns the same public tweet media
+    (mp4 variants) without login. Public tweets only."""
+    m = re.search(r"/status(?:es)?/(\d+)", url or "")
+    if not m:
+        return None
+    data = _http_json("https://api.fxtwitter.com/status/" + m.group(1),
+                      timeout=12)
+    tweet = data.get("tweet") or {}
+    media = (tweet.get("media") or {}).get("videos") or []
+    if not media:
+        media = [x for x in ((tweet.get("media") or {}).get("all") or [])
+                 if x.get("type") in ("video", "gif")]
+    formats = []
+    for item in media:
+        for f in item.get("formats") or item.get("variants") or []:
+            furl = f.get("url") or ""
+            if ".mp4" not in furl:
+                continue
+            dim = re.search(r"/(\d+)x(\d+)/", furl)
+            formats.append({
+                "format_id": "fx-%s" % (f.get("bitrate") or len(formats)),
+                "url": furl, "ext": "mp4",
+                "width": int(dim.group(1)) if dim else item.get("width"),
+                "height": int(dim.group(2)) if dim else item.get("height"),
+                "vcodec": "avc1", "acodec": "mp4a.40.2",
+                "tbr": (f.get("bitrate") or 0) / 1000 or None})
+        if not formats and item.get("url"):
+            formats.append({"format_id": "fx", "url": item["url"],
+                            "ext": "mp4", "width": item.get("width"),
+                            "height": item.get("height"),
+                            "vcodec": "avc1", "acodec": "mp4a.40.2"})
+    if not formats:
+        return None
+    author = tweet.get("author") or {}
+    return {"title": (tweet.get("text") or "X Video")[:200],
+            "uploader": author.get("name") or author.get("screen_name") or "",
+            "description": tweet.get("text") or "",
+            "duration": media[0].get("duration"),
+            "thumbnail": media[0].get("thumbnail_url") or "",
+            "extractor_key": "Twitter", "formats": formats,
+            "_chk_source": "fxtwitter"}
+
+
+def _snapchat_info(url):
+    """Snapchat 403s plain server requests; browser-TLS impersonation
+    gets the public Spotlight page, whose og:video is the exact
+    requested video file. Public Spotlight only."""
+    if _curl_requests is None:
+        return None
+    resp = _curl_requests.get(url, impersonate="chrome", timeout=20)
+    if resp.status_code != 200:
+        print("[snapchat] status=%s url=%s" % (resp.status_code, url),
+              flush=True)
+        return None
+    text = resp.text
+    import html as _html
+    m = re.search(r'property="og:video(?::secure_url)?" content="([^"]+)"',
+                  text)
+    if not m:
+        m = re.search(r'"contentUrl":"(https://[^"]+sc-cdn\.net/[^"]+)"',
+                      text.replace("\\u0026", "&"))
+    if not m:
+        return None
+    vurl = _html.unescape(m.group(1)).replace("\\u0026", "&")
+    title_m = re.search(r'property="og:description" content="([^"]*)"', text)
+    img_m = re.search(r'property="og:image" content="([^"]+)"', text)
+    return {"title": (_html.unescape(title_m.group(1))[:200]
+                      if title_m else "Snapchat Spotlight"),
+            "uploader": "", "description": "", "duration": None,
+            "thumbnail": _html.unescape(img_m.group(1)) if img_m else "",
+            "extractor_key": "SnapchatSpotlight",
+            "formats": [{"format_id": "snap", "url": vurl, "ext": "mp4",
+                         "height": 1280, "vcodec": "avc1",
+                         "acodec": "mp4a.40.2",
+                         "http_headers": {
+                             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; "
+                             "Win64; x64) AppleWebKit/537.36 Chrome/131.0",
+                             "Referer": "https://www.snapchat.com/"}}],
+            "_chk_source": "snapchat-og"}
+
+
+def _telegram_info(url):
+    """Public channel post embed page carries the direct mp4."""
+    m = re.match(r"https?://t\.me/([^/]+)/(\d+)", url or "")
+    if not m:
+        return None
+    embed = "https://t.me/%s/%s?embed=1" % (m.group(1), m.group(2))
+    req = urllib.request.Request(embed, headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                      "AppleWebKit/537.36 Chrome/131.0 Safari/537.36"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        text = resp.read(2_000_000).decode("utf-8", "replace")
+    import html as _html
+    vids = re.findall(r'https://[^"\' ]+\.mp4[^"\' ]*', text)
+    if not vids:
+        return None
+    title_m = re.search(r'property="og:description" content="([^"]*)"', text)
+    img_m = re.search(r'property="og:image" content="([^"]+)"', text)
+    return {"title": (_html.unescape(title_m.group(1))[:200]
+                      if title_m else "Telegram Video"),
+            "uploader": m.group(1), "description": "", "duration": None,
+            "thumbnail": _html.unescape(img_m.group(1)) if img_m else "",
+            "extractor_key": "Telegram",
+            "formats": [{"format_id": "tg", "url": _html.unescape(vids[0]),
+                         "ext": "mp4", "height": None, "vcodec": "avc1",
+                         "acodec": "mp4a.40.2"}],
+            "_chk_source": "telegram-embed"}
+
+
+def _platform_fallback_info(url):
+    """Fast public-embed fallbacks for platforms whose guest/server
+    extraction is blocked. Returns info dict or None; never raises."""
+    host = _host_of(url)
+    try:
+        if host in ("x.com", "www.x.com", "twitter.com", "www.twitter.com",
+                    "mobile.twitter.com"):
+            return _x_info(url)
+        if host.endswith("snapchat.com"):
+            return _snapchat_info(url)
+        if host in ("t.me", "telegram.me", "www.telegram.me"):
+            return _telegram_info(url)
+    except Exception as err:  # noqa: BLE001
+        print("[fallback] %s err=%s" % (host, str(err)[:200]), flush=True)
+    return None
+
+
 def extract_info(url, force=False, impersonate=False):
     """One cached yt-dlp extraction per link (30 minutes, singleflight)."""
     url = canonical_youtube_url(validate_public_url(url))
@@ -2211,6 +2385,15 @@ def extract_info(url, force=False, impersonate=False):
                 return hit[1]
         raise ValueError("This link could not be loaded. Please try again.")
     try:
+        fast = _platform_fallback_info(url)
+        if fast and _usable_media(fast):
+            fast["_chk_extracted_at"] = time.time()
+            with _extract_lock:
+                _extract_cache[url] = (time.time(), fast)
+                _extract_cache.move_to_end(url)
+                while len(_extract_cache) > 512:
+                    _extract_cache.popitem(last=False)
+            return fast
         if yt_dlp is None:
             raise ValueError("The download engine is not available right now.")
         base_opts = {"quiet": True, "no_warnings": True,
@@ -2282,7 +2465,7 @@ def extract_info(url, force=False, impersonate=False):
                 if entries:
                     candidate = entries[0]
             if candidate and _usable_media(candidate):
-                info = candidate
+                info = _normalize_media(candidate)
                 break
             last_error = ValueError("no usable media client=%s"
                                     % (client or "default"))
@@ -2294,6 +2477,8 @@ def extract_info(url, force=False, impersonate=False):
                 "at": int(time.time()),
                 "ytdlp_error": str(last_error)[:200] if last_error else None,
                 "fallback": info.get("_chk_source") if info else "failed"}
+        if info is None:
+            info = _platform_fallback_info(url)
         if info is None:
             if isinstance(last_error, TimeoutError) \
                     and len(attempts) == 1:
@@ -3329,7 +3514,10 @@ class Handler(BaseHTTPRequestHandler):
             # Members ko bilkul nahi (admin_api pehle hi admin-only).
             off = set(platform_disconnected())
             return self.send_json({
-                "platforms": [{"name": n, "connected": n not in off}
+                "platforms": [{"name": n, "connected": n not in off,
+                               "domain": PLATFORM_REGISTRY[n]["domain"],
+                               "extractor": PLATFORM_REGISTRY[n]["extractor"],
+                               "support": PLATFORM_REGISTRY[n]["support"]}
                               for n in CONNECTED_PLATFORMS],
                 "count": len(CONNECTED_PLATFORMS),
                 "connected_count": len(CONNECTED_PLATFORMS) - len(off)})
@@ -3560,7 +3748,7 @@ class Handler(BaseHTTPRequestHandler):
         the stream: workers block when the write side is paused;
         cancel/disconnect stops the workers). If the CDN ignores
         Range, it falls back to a plain single stream."""
-        range_size = 1 << 20
+        range_size = 2 << 20
         first_size = 256 << 10
         resume_from = max(0, int(resume_from or 0))
         first_headers = dict(headers or {})
@@ -3647,7 +3835,7 @@ class Handler(BaseHTTPRequestHandler):
         results = {}
         cond = threading.Condition()
         stop = threading.Event()
-        slots = threading.Semaphore(6)  # max 6x1MB buffered per download
+        slots = threading.Semaphore(8)  # max 8x2MB buffered per download
 
         def fetch(index, start, end):
             try:
@@ -3711,7 +3899,7 @@ class Handler(BaseHTTPRequestHandler):
                 if index >= len(ranges) or stop.is_set():
                     return
                 fetch(index, *ranges[index])
-        for _ in range(min(6, len(ranges))):
+        for _ in range(min(8, len(ranges))):
             threading.Thread(target=worker, daemon=True).start()
         # First-byte guarantee: headers go out only after the first
         # range actually arrived; a dead route fails here (before
@@ -3889,7 +4077,8 @@ class Handler(BaseHTTPRequestHandler):
             return False
 
     def download(self, body):
-        _plat = str((body or {}).get("platform") or "").strip()
+        _plat = str((body or {}).get("platform") or "").strip() \
+            or platform_of_url(str((body or {}).get("url") or ""))
         if _plat and _plat in platform_disconnected():
             return self.send_json(
                 {"error": _plat + " is currently unavailable. "
@@ -4516,7 +4705,22 @@ class Handler(BaseHTTPRequestHandler):
             proc.wait()
 
 
-CONNECTED_PLATFORMS = ['TikTok', 'YouTube', 'Instagram', 'Facebook', 'Pinterest', 'X (Twitter)', 'Snapchat', 'Reddit', 'Vimeo', 'Dailymotion', 'Twitch', 'Threads', 'LinkedIn', 'Telegram', 'Kwai', 'Likee', 'Rumble', 'Bilibili', 'SoundCloud', 'Spotify', 'Tumblr', 'Quora', 'BeReal', 'Nextdoor', 'Lemon8', 'VK', 'OK.ru', 'WhatsApp', 'Discord', 'Messenger', 'Signal', 'WeChat', 'Douyin', 'Kuaishou', 'Kick', 'Moj', 'Josh', 'Chingari', 'ShareChat', 'Bigo Live', 'Bluesky', 'Mastodon', 'Truth Social', 'Gab', 'Weibo', 'Xiaohongshu', 'QQ', 'Zhihu', 'Behance', 'Dribbble', 'Flickr', '500px', 'VSCO', 'Pixiv', 'Wattpad', 'Medium', 'Substack', 'Patreon', 'Goodreads', 'Letterboxd', 'Strava', 'Yelp', 'Tinder', 'Bumble', 'Clubhouse', 'Roblox', 'VRChat', 'Youku', 'iQIYI', 'Tencent Video', 'Mango TV', 'AcFun', 'Xigua Video', 'Toutiao', 'Baidu Tieba', 'Douban', 'NetEase', 'Roposo', 'MX TakaTak', 'Zili', 'Hippo', 'Odysee', 'Parler', 'Gettr', 'MeWe', 'Minds', 'BitChute', 'Niconico', 'Naver', 'Kakao', 'LINE', 'ChatGPT', 'Muse AI', 'Gemini', 'Copilot', 'Perplexity', 'Poe', 'Character.AI', 'DeepSeek', 'Grok', 'Hugging Face']
+# 200 social/video platforms (owner 2026-12-27). Honest support:
+# extractor set = yt-dlp dedicated extractor exists (public links);
+# extractor None = listed/detected only, generic public-page route,
+# login/private content cannot be downloaded. No fake claims.
+PLATFORM_REGISTRY = {'TikTok': {'domain': 'tiktok.com', 'extractor': 'TikTok', 'support': 'yt-dlp:TikTok'}, 'YouTube': {'domain': 'youtube.com', 'extractor': 'youtube', 'support': 'yt-dlp:youtube'}, 'Instagram': {'domain': 'instagram.com', 'extractor': 'Instagram', 'support': 'yt-dlp:Instagram'}, 'Facebook': {'domain': 'facebook.com', 'extractor': 'facebook', 'support': 'yt-dlp:facebook'}, 'Pinterest': {'domain': 'pinterest.com', 'extractor': 'Pinterest', 'support': 'yt-dlp:Pinterest'}, 'X (Twitter)': {'domain': 'x.com', 'extractor': 'twitter', 'support': 'yt-dlp:twitter'}, 'Snapchat': {'domain': 'snapchat.com', 'extractor': 'SnapchatSpotlight', 'support': 'yt-dlp:SnapchatSpotlight'}, 'Reddit': {'domain': 'reddit.com', 'extractor': 'Reddit', 'support': 'yt-dlp:Reddit'}, 'Vimeo': {'domain': 'vimeo.com', 'extractor': 'vimeo', 'support': 'yt-dlp:vimeo'}, 'Dailymotion': {'domain': 'dailymotion.com', 'extractor': 'dailymotion', 'support': 'yt-dlp:dailymotion'}, 'Twitch': {'domain': 'twitch.tv', 'extractor': 'twitch:vod', 'support': 'yt-dlp:twitch:vod'}, 'Threads': {'domain': 'threads.net', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'LinkedIn': {'domain': 'linkedin.com', 'extractor': 'LinkedIn', 'support': 'yt-dlp:LinkedIn'}, 'Telegram': {'domain': 't.me', 'extractor': 'telegram:embed', 'support': 'yt-dlp:telegram:embed'}, 'Kwai': {'domain': 'kwai.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Likee': {'domain': 'likee.video', 'extractor': 'likee', 'support': 'yt-dlp:likee'}, 'Rumble': {'domain': 'rumble.com', 'extractor': 'Rumble', 'support': 'yt-dlp:Rumble'}, 'Bilibili': {'domain': 'bilibili.com', 'extractor': 'BiliBili', 'support': 'yt-dlp:BiliBili'}, 'SoundCloud': {'domain': 'soundcloud.com', 'extractor': 'soundcloud', 'support': 'yt-dlp:soundcloud'}, 'Spotify': {'domain': 'spotify.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Tumblr': {'domain': 'tumblr.com', 'extractor': 'Tumblr', 'support': 'yt-dlp:Tumblr'}, 'Quora': {'domain': 'quora.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'BeReal': {'domain': 'bereal.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Nextdoor': {'domain': 'nextdoor.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Lemon8': {'domain': 'lemon8-app.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'VK': {'domain': 'vk.com', 'extractor': 'vk', 'support': 'yt-dlp:vk'}, 'OK.ru': {'domain': 'ok.ru', 'extractor': 'Odnoklassniki', 'support': 'yt-dlp:Odnoklassniki'}, 'WhatsApp': {'domain': 'whatsapp.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Discord': {'domain': 'discord.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Messenger': {'domain': 'messenger.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Signal': {'domain': 'signal.org', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'WeChat': {'domain': 'wechat.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Douyin': {'domain': 'douyin.com', 'extractor': 'Douyin', 'support': 'yt-dlp:Douyin'}, 'Kuaishou': {'domain': 'kuaishou.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Kick': {'domain': 'kick.com', 'extractor': 'kick:vod', 'support': 'yt-dlp:kick:vod'}, 'Moj': {'domain': 'mojapp.in', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Josh': {'domain': 'myjosh.in', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Chingari': {'domain': 'chingari.io', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'ShareChat': {'domain': 'sharechat.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Bigo Live': {'domain': 'bigo.tv', 'extractor': 'Bigo', 'support': 'yt-dlp:Bigo'}, 'Bluesky': {'domain': 'bsky.app', 'extractor': 'Bluesky', 'support': 'yt-dlp:Bluesky'}, 'Mastodon': {'domain': 'mastodon.social', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Truth Social': {'domain': 'truthsocial.com', 'extractor': 'Truth', 'support': 'yt-dlp:Truth'}, 'Gab': {'domain': 'gab.com', 'extractor': 'Gab', 'support': 'yt-dlp:Gab'}, 'Weibo': {'domain': 'weibo.com', 'extractor': 'Weibo', 'support': 'yt-dlp:Weibo'}, 'Xiaohongshu': {'domain': 'xiaohongshu.com', 'extractor': 'XiaoHongShu', 'support': 'yt-dlp:XiaoHongShu'}, 'QQ': {'domain': 'qq.com', 'extractor': 'qqmusic', 'support': 'yt-dlp:qqmusic'}, 'Zhihu': {'domain': 'zhihu.com', 'extractor': 'Zhihu', 'support': 'yt-dlp:Zhihu'}, 'Behance': {'domain': 'behance.net', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Dribbble': {'domain': 'dribbble.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Flickr': {'domain': 'flickr.com', 'extractor': 'Flickr', 'support': 'yt-dlp:Flickr'}, '500px': {'domain': '500px.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'VSCO': {'domain': 'vsco.co', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Pixiv': {'domain': 'pixiv.net', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Wattpad': {'domain': 'wattpad.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Medium': {'domain': 'medium.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Substack': {'domain': 'substack.com', 'extractor': 'Substack', 'support': 'yt-dlp:Substack'}, 'Patreon': {'domain': 'patreon.com', 'extractor': 'patreon', 'support': 'yt-dlp:patreon'}, 'Goodreads': {'domain': 'goodreads.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Letterboxd': {'domain': 'letterboxd.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Strava': {'domain': 'strava.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Yelp': {'domain': 'yelp.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Tinder': {'domain': 'tinder.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Bumble': {'domain': 'bumble.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Clubhouse': {'domain': 'clubhouse.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Roblox': {'domain': 'roblox.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'VRChat': {'domain': 'vrchat.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Youku': {'domain': 'youku.com', 'extractor': 'youku', 'support': 'yt-dlp:youku'}, 'iQIYI': {'domain': 'iqiyi.com', 'extractor': 'iqiyi', 'support': 'yt-dlp:iqiyi'}, 'Tencent Video': {'domain': 'v.qq.com', 'extractor': 'vqq:video', 'support': 'yt-dlp:vqq:video'}, 'Mango TV': {'domain': 'mgtv.com', 'extractor': 'MangoTV', 'support': 'yt-dlp:MangoTV'}, 'AcFun': {'domain': 'acfun.cn', 'extractor': 'AcFunVideo', 'support': 'yt-dlp:AcFunVideo'}, 'Xigua Video': {'domain': 'ixigua.com', 'extractor': 'Ixigua', 'support': 'yt-dlp:Ixigua'}, 'Toutiao': {'domain': 'toutiao.com', 'extractor': 'toutiao', 'support': 'yt-dlp:toutiao'}, 'Baidu Tieba': {'domain': 'tieba.baidu.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Douban': {'domain': 'douban.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'NetEase': {'domain': '163.com', 'extractor': 'netease:mv', 'support': 'yt-dlp:netease:mv'}, 'Roposo': {'domain': 'roposo.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'MX TakaTak': {'domain': 'mxtakatak.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Zili': {'domain': 'ziliapp.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Hippo': {'domain': 'hippoapp.io', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Odysee': {'domain': 'odysee.com', 'extractor': 'lbry', 'support': 'yt-dlp:lbry'}, 'Parler': {'domain': 'parler.com', 'extractor': 'Parler', 'support': 'yt-dlp:Parler'}, 'Gettr': {'domain': 'gettr.com', 'extractor': 'Gettr', 'support': 'yt-dlp:Gettr'}, 'MeWe': {'domain': 'mewe.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Minds': {'domain': 'minds.com', 'extractor': 'minds', 'support': 'yt-dlp:minds'}, 'BitChute': {'domain': 'bitchute.com', 'extractor': 'BitChute', 'support': 'yt-dlp:BitChute'}, 'Niconico': {'domain': 'nicovideo.jp', 'extractor': 'niconico', 'support': 'yt-dlp:niconico'}, 'Naver': {'domain': 'naver.com', 'extractor': 'Naver', 'support': 'yt-dlp:Naver'}, 'Kakao': {'domain': 'kakao.com', 'extractor': 'Kakao', 'support': 'yt-dlp:Kakao'}, 'LINE': {'domain': 'line.me', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'ChatGPT': {'domain': 'chatgpt.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Muse AI': {'domain': 'claude.ai', 'extractor': 'MuseAI', 'support': 'yt-dlp:MuseAI'}, 'Gemini': {'domain': 'gemini.google.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Copilot': {'domain': 'copilot.microsoft.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Perplexity': {'domain': 'perplexity.ai', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Poe': {'domain': 'poe.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Character.AI': {'domain': 'character.ai', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'DeepSeek': {'domain': 'deepseek.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Grok': {'domain': 'grok.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Hugging Face': {'domain': 'huggingface.co', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Imgur': {'domain': 'imgur.com', 'extractor': 'Imgur', 'support': 'yt-dlp:Imgur'}, '9GAG': {'domain': '9gag.com', 'extractor': '9gag', 'support': 'yt-dlp:9gag'}, 'Giphy': {'domain': 'giphy.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Tenor': {'domain': 'tenor.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Streamable': {'domain': 'streamable.com', 'extractor': 'Streamable', 'support': 'yt-dlp:Streamable'}, 'Coub': {'domain': 'coub.com', 'extractor': 'Coub', 'support': 'yt-dlp:Coub'}, 'DTube': {'domain': 'd.tube', 'extractor': 'DTube', 'support': 'yt-dlp:DTube'}, 'PeerTube': {'domain': 'joinpeertube.org', 'extractor': 'PeerTube', 'support': 'yt-dlp:PeerTube'}, 'Internet Archive': {'domain': 'archive.org', 'extractor': 'archive.org', 'support': 'yt-dlp:archive.org'}, 'TED': {'domain': 'ted.com', 'extractor': 'TedTalk', 'support': 'yt-dlp:TedTalk'}, 'Khan Academy': {'domain': 'khanacademy.org', 'extractor': 'khanacademy', 'support': 'yt-dlp:khanacademy'}, 'Coursera': {'domain': 'coursera.org', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Udemy': {'domain': 'udemy.com', 'extractor': 'udemy', 'support': 'yt-dlp:udemy'}, 'Bandcamp': {'domain': 'bandcamp.com', 'extractor': 'Bandcamp', 'support': 'yt-dlp:Bandcamp'}, 'Mixcloud': {'domain': 'mixcloud.com', 'extractor': 'mixcloud', 'support': 'yt-dlp:mixcloud'}, 'Audiomack': {'domain': 'audiomack.com', 'extractor': 'audiomack', 'support': 'yt-dlp:audiomack'}, 'Apple Music': {'domain': 'music.apple.com', 'extractor': 'apple:music:connect', 'support': 'yt-dlp:apple:music:connect'}, 'Deezer': {'domain': 'deezer.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Tidal': {'domain': 'tidal.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Pandora': {'domain': 'pandora.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'iHeartRadio': {'domain': 'iheart.com', 'extractor': 'iheartradio', 'support': 'yt-dlp:iheartradio'}, 'TuneIn': {'domain': 'tunein.com', 'extractor': 'tunein:station', 'support': 'yt-dlp:tunein:station'}, 'Boomplay': {'domain': 'boomplay.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Anghami': {'domain': 'anghami.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'JioSaavn': {'domain': 'jiosaavn.com', 'extractor': 'jiosaavn:song', 'support': 'yt-dlp:jiosaavn:song'}, 'Gaana': {'domain': 'gaana.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Hungama': {'domain': 'hungama.com', 'extractor': 'Hungama', 'support': 'yt-dlp:Hungama'}, 'Last.fm': {'domain': 'last.fm', 'extractor': 'LastFM', 'support': 'yt-dlp:LastFM'}, 'Audius': {'domain': 'audius.co', 'extractor': 'Audius', 'support': 'yt-dlp:Audius'}, 'Jamendo': {'domain': 'jamendo.com', 'extractor': 'Jamendo', 'support': 'yt-dlp:Jamendo'}, 'Freesound': {'domain': 'freesound.org', 'extractor': 'Freesound', 'support': 'yt-dlp:Freesound'}, 'DeviantArt': {'domain': 'deviantart.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'ArtStation': {'domain': 'artstation.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Unsplash': {'domain': 'unsplash.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Pexels': {'domain': 'pexels.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Pixabay': {'domain': 'pixabay.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'SmugMug': {'domain': 'smugmug.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'GitHub': {'domain': 'github.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'GitLab': {'domain': 'gitlab.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Stack Overflow': {'domain': 'stackoverflow.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Dev.to': {'domain': 'dev.to', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Hashnode': {'domain': 'hashnode.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Product Hunt': {'domain': 'producthunt.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Hacker News': {'domain': 'news.ycombinator.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Lemmy': {'domain': 'join-lemmy.org', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'WordPress': {'domain': 'wordpress.com', 'extractor': 'wordpress:playlist', 'support': 'yt-dlp:wordpress:playlist'}, 'Blogger': {'domain': 'blogger.com', 'extractor': 'blogger.com', 'support': 'yt-dlp:blogger.com'}, 'Ghost': {'domain': 'ghost.org', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Ko-fi': {'domain': 'ko-fi.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Buy Me a Coffee': {'domain': 'buymeacoffee.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Gumroad': {'domain': 'gumroad.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Flipboard': {'domain': 'flipboard.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Pocket': {'domain': 'getpocket.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'SlideShare': {'domain': 'slideshare.net', 'extractor': 'Slideshare', 'support': 'yt-dlp:Slideshare'}, 'Scribd': {'domain': 'scribd.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'ResearchGate': {'domain': 'researchgate.net', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Academia.edu': {'domain': 'academia.edu', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Duolingo': {'domain': 'duolingo.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Quizlet': {'domain': 'quizlet.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Brainly': {'domain': 'brainly.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'IMDb': {'domain': 'imdb.com', 'extractor': 'imdb', 'support': 'yt-dlp:imdb'}, 'MyAnimeList': {'domain': 'myanimelist.net', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'AniList': {'domain': 'anilist.co', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Crunchyroll': {'domain': 'crunchyroll.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Steam': {'domain': 'store.steampowered.com', 'extractor': 'Steam', 'support': 'yt-dlp:Steam'}, 'Xbox': {'domain': 'xbox.com', 'extractor': 'XboxClips', 'support': 'yt-dlp:XboxClips'}, 'PlayStation': {'domain': 'playstation.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Nintendo': {'domain': 'nintendo.com', 'extractor': 'Nintendo', 'support': 'yt-dlp:Nintendo'}, 'Guilded': {'domain': 'guilded.gg', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Slack': {'domain': 'slack.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Zoom': {'domain': 'zoom.us', 'extractor': 'zoom', 'support': 'yt-dlp:zoom'}, 'Skype': {'domain': 'skype.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Viber': {'domain': 'viber.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'IMO': {'domain': 'imo.im', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Zalo': {'domain': 'zalo.me', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Tango': {'domain': 'tango.me', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Azar': {'domain': 'azarlive.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'LiveMe': {'domain': 'liveme.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Uplive': {'domain': 'upliveapp.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Nimo TV': {'domain': 'nimo.tv', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Trovo': {'domain': 'trovo.live', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'DLive': {'domain': 'dlive.tv', 'extractor': 'dlive:vod', 'support': 'yt-dlp:dlive:vod'}, 'YouNow': {'domain': 'younow.com', 'extractor': 'YouNowLive', 'support': 'yt-dlp:YouNowLive'}, 'Triller': {'domain': 'triller.co', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'SnackVideo': {'domain': 'snackvideo.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Public App': {'domain': 'public.app', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Dailyhunt': {'domain': 'dailyhunt.in', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Inshorts': {'domain': 'inshorts.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Koo': {'domain': 'kooapp.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Rutube': {'domain': 'rutube.ru', 'extractor': 'rutube', 'support': 'yt-dlp:rutube'}, 'Dzen': {'domain': 'dzen.ru', 'extractor': 'dzen.ru', 'support': 'yt-dlp:dzen.ru'}, 'LiveJournal': {'domain': 'livejournal.com', 'extractor': 'LiveJournal', 'support': 'yt-dlp:LiveJournal'}, 'Habr': {'domain': 'habr.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Pikabu': {'domain': 'pikabu.ru', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Douyu': {'domain': 'douyu.com', 'extractor': 'DouyuTV', 'support': 'yt-dlp:DouyuTV'}, 'Huya': {'domain': 'huya.com', 'extractor': 'huya:video', 'support': 'yt-dlp:huya:video'}, 'Momo': {'domain': 'immomo.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'Soul': {'domain': 'soulapp.cn', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}, 'HelloTalk': {'domain': 'hellotalk.com', 'extractor': None, 'support': 'listed-only: public-page/generic only, no dedicated extractor (login/private content cannot download)'}}
+CONNECTED_PLATFORMS = list(PLATFORM_REGISTRY)
+
+
+def platform_of_url(url):
+    host = _host_of(url)
+    best, best_len = "Other", -1
+    for name, meta in PLATFORM_REGISTRY.items():
+        d = meta["domain"]
+        if (host == d or host.endswith("." + d)) and len(d) > best_len:
+            best, best_len = name, len(d)
+    return best
 
 
 def platform_disconnected():
@@ -4605,6 +4809,18 @@ class ScaleHTTPServer(ThreadingHTTPServer):
         except Exception:
             self._slots.release()
             raise
+
+    def handle_error(self, request, client_address):
+        # A client disconnect / broken pipe must never take the
+        # server down or spam-kill threads (local crash report
+        # 2026-12-27: server died mid-session after downloads).
+        import sys
+        err = sys.exc_info()[1]
+        if isinstance(err, (BrokenPipeError, ConnectionResetError,
+                            ConnectionAbortedError, TimeoutError)):
+            return
+        print("[server] handler error %s: %s"
+              % (client_address, str(err)[:300]), flush=True)
 
     def process_request_thread(self, request, client_address):
         try:
