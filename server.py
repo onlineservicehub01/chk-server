@@ -212,6 +212,10 @@ def _db_init(conn):
             # Shared settings template: main-admin settings applied to
             # EVERY account (admin + member). Settings only — never
             # profiles, done lists or credentials.
+            # Lifetime lock: previous good account state kept as
+            # backup so empty/corrupt state can never wipe settings.
+            cur.execute("ALTER TABLE chk_account_state ADD COLUMN "
+                        "IF NOT EXISTS backup JSONB DEFAULT '{}'")
             cur.execute("CREATE TABLE IF NOT EXISTS chk_settings_template ("
                         "id INTEGER PRIMARY KEY, settings JSONB DEFAULT '{}', "
                         "updated BIGINT, updated_by TEXT DEFAULT '')")
@@ -685,6 +689,27 @@ def _clean_account_state(body):
         if isinstance(raw.get("overrides"), dict) else {},
         "overridesMeta": raw.get("overridesMeta")
         if isinstance(raw.get("overridesMeta"), dict) else {},
+        # Lifetime lock: EVERY synced field is kept server-side —
+        # dropping these lost language, tombstones (deleted profiles
+        # resurrected), doc archive, usage and history on other
+        # devices.
+        "settingsMeta": raw.get("settingsMeta")
+        if isinstance(raw.get("settingsMeta"), dict) else {},
+        "language": str(raw.get("language") or "")[:20],
+        "languageUpdatedAt": int(raw.get("languageUpdatedAt") or 0),
+        "profileTombstones": [t for t in
+                              (raw.get("profileTombstones") or [])
+                              if isinstance(t, dict)][:2000],
+        "overridesDeleted": raw.get("overridesDeleted")
+        if isinstance(raw.get("overridesDeleted"), dict) else {},
+        "docTombstones": [t for t in (raw.get("docTombstones") or [])
+                          if isinstance(t, dict)][:2000],
+        "docArchive": [t for t in (raw.get("docArchive") or [])
+                       if isinstance(t, dict)][:2000],
+        "usage": raw.get("usage")
+        if isinstance(raw.get("usage"), dict) else {},
+        "history": [h for h in (raw.get("history") or [])
+                    if isinstance(h, dict)][-500:],
     }
     state = _strip_state_secrets(state)
     updated = int(body.get("updatedAt") or raw.get("updatedAt") or 0)
@@ -698,8 +723,10 @@ def _account_state_meaningful(state):
     if not isinstance(state, dict):
         return False
     return bool(state.get("bulkProfiles") or state.get("directProfiles")
-                or state.get("overrides")
-                or int(state.get("settingsUpdatedAt") or 0) > 0)
+                or state.get("overrides") or state.get("history")
+                or state.get("docArchive")
+                or int(state.get("settingsUpdatedAt") or 0) > 0
+                or int(state.get("languageUpdatedAt") or 0) > 0)
 
 
 def store_account_state_get(email):
@@ -710,15 +737,28 @@ def store_account_state_get(email):
         return None
     if DATABASE_URL:
         with _Db() as conn, conn.cursor() as cur:
-            cur.execute("SELECT state,updated FROM chk_account_state "
-                        "WHERE email=%s", (email,))
+            cur.execute("SELECT state,updated,backup "
+                        "FROM chk_account_state WHERE email=%s", (email,))
             row = cur.fetchone()
             if not row:
                 return None
             state = row[0] if isinstance(row[0], dict) else {}
+            # Lifetime lock: empty/corrupt main state restores the
+            # last-good backup instead of wiping the account.
+            if not _account_state_meaningful(state) and \
+                    isinstance(row[2], dict) and \
+                    _account_state_meaningful(row[2]):
+                state = row[2]
             state.setdefault("updatedAt", row[1] or 0)
             return state
-    return data_read(lambda d: d["account_state"].get(email))
+    def read(data):
+        state = data["account_state"].get(email)
+        if not _account_state_meaningful(state):
+            backup = (data.get("account_state_backup") or {}).get(email)
+            if _account_state_meaningful(backup):
+                return backup
+        return state
+    return data_read(read)
 
 
 def store_account_state_set(email, body):
@@ -737,13 +777,22 @@ def store_account_state_set(email, body):
     if DATABASE_URL:
         with _Db() as conn, conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO chk_account_state VALUES (%s,%s::jsonb,%s) "
+                "INSERT INTO chk_account_state "
+                "(email,state,updated,backup) "
+                "VALUES (%s,%s::jsonb,%s,%s::jsonb) "
                 "ON CONFLICT (email) DO UPDATE SET "
+                "backup=CASE WHEN chk_account_state.state "
+                "IS DISTINCT FROM EXCLUDED.state "
+                "THEN chk_account_state.state "
+                "ELSE chk_account_state.backup END, "
                 "state=EXCLUDED.state,updated=EXCLUDED.updated",
-                (email, json.dumps(state), state["updatedAt"]))
+                (email, json.dumps(state), state["updatedAt"],
+                 json.dumps(existing or {})))
             conn.commit()
         return {"ok": True, "ignored": False, "state": state}
     def save(data):
+        if _account_state_meaningful(existing) and existing != state:
+            data.setdefault("account_state_backup", {})[email] = existing
         data["account_state"][email] = state
         return {"ok": True, "ignored": False, "state": state}
     return data_update(save)
@@ -774,6 +823,13 @@ def store_settings_template_set(email, body):
         settings.pop(key, None)
     if len(json.dumps(settings).encode("utf-8")) > ACCOUNT_STATE_MAX_BYTES:
         raise ValueError("Settings template is too large.")
+    existing_tpl = store_settings_template_get()
+    if existing_tpl and existing_tpl.get("settings") and (
+            not settings
+            or int(body.get("updatedAt") or 0)
+            < int(existing_tpl.get("updatedAt") or 0)):
+        # Lifetime lock: empty/stale template never wipes settings.
+        return existing_tpl
     template = {"settings": settings,
                 "updatedAt": int(body.get("updatedAt") or 0)
                 or int(time.time() * 1000),

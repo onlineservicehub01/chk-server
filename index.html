@@ -442,6 +442,12 @@ function acctKey(){try{return (localStorage.getItem("chk_acct_email")||
 const loadedAcct=acctKey();
 function acctStorageKey(k){return ACCOUNT_KEYS.has(k)?
  k+"::"+acctKey():k}
+/* LIFETIME LOCK (owner rule): har saved cheez ki last-good backup
+   copy bhi rehti hai. Main copy missing/corrupt ho jaye to backup
+   se khud restore ho jati hai — settings/profiles/queue kabhi
+   khaali/default par wapas nahi jatay. Jaan boojh kar khaali save
+   (valid []/{}) backup ko bhi khaali karta hai, taake delete ki
+   hui cheez wapas na aye. */
 const store={get(k,d){const key=acctStorageKey(k);
   try{let v=localStorage.getItem(key);
    if(!v&&key!==k&&acctKey()!=="guest"){
@@ -450,13 +456,24 @@ const store={get(k,d){const key=acctStorageKey(k);
     const legacy=localStorage.getItem(k);
     if(legacy){localStorage.setItem(key,legacy);
      localStorage.removeItem(k);v=legacy}}
-   if(!v)return d;
-   try{return JSON.parse(v)}catch(e){
-    try{if(!localStorage.getItem(key+"_backup"))
-     localStorage.setItem(key+"_backup",v)}catch(_){}return d}}
+   if(v){try{return JSON.parse(v)}catch(e){v=null}}
+   /* Missing/corrupt main copy: last-good backup restore karo. */
+   try{const b=localStorage.getItem(key+"_backup");
+    if(b){const parsed=JSON.parse(b);
+     try{localStorage.setItem(key,b)}catch(_){}
+     return parsed}}catch(_){}
+   return d}
   catch(e){return d}},
- set(k,v){try{localStorage.setItem(acctStorageKey(k),
-  JSON.stringify(v));return true}catch(e){return false}}};
+ set(k,v){const key=acctStorageKey(k);let text;
+  try{text=JSON.stringify(v)}catch(e){return false}
+  try{localStorage.setItem(key,text)}
+  catch(e){/* quota: backup hata kar main copy lazmi bachao */
+   try{localStorage.removeItem(key+"_backup");
+    localStorage.setItem(key,text)}catch(_){return false}}
+  /* Last-good backup (best effort; bohat bari value par skip). */
+  try{if(text.length<1500000)localStorage.setItem(key+"_backup",text)}
+  catch(_){}
+  return true}};
 function setAccountEmail(email){const e=(email||"admin").toLowerCase();
  try{localStorage.setItem("chk_acct_email",e)}catch(_){}
  if(e!==loadedAcct){/* Account switch: page reload taake sirf
