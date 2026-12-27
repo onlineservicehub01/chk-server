@@ -2378,7 +2378,7 @@ async function runDownload(item){
       renderQueueItem(item);
       try{await res.text()}catch(e){}
       item.lastProgressAt=Date.now();
-      await new Promise(r=>setTimeout(r,1000+Math.random()*1000));
+      await new Promise(r=>setTimeout(r,250+Math.random()*250));
       if(item.canceled)throw new Error("canceled");
       if(isOffline()){await waitForOnline(item);
         if(item.canceled)throw new Error("canceled")}
@@ -2434,7 +2434,7 @@ async function runDownload(item){
       item.retryNote=t("retryingRoute").replace("{n}",item.routeAttempt)}
     if(!retryable||resumeAttempt>=60)throw e;
     item.speed=0;renderQueueItem(item);
-    await new Promise(r=>setTimeout(r,Math.min(3000,400*(resumeAttempt+1))));
+    await new Promise(r=>setTimeout(r,Math.min(800,120*(resumeAttempt+1))));
     if(item.canceled)throw new Error("canceled");
    }
   }
@@ -2798,9 +2798,12 @@ PAGE_RENDER.run=function(main){
    /* Folder permission (if prompt) is asked in this same click,
       then every link starts together — 1 click, no modal. */
    try{await ensureFolderChoice(false)}catch(e){}
+   /* SPEED PARITY (owner: jitni Doc wali ki speed hai utni karo):
+      Direct Link bilkul Doc/Bulk wala hi rasta/settings use karta
+      hai — downloadWithClips, S.quality, sizeMode cap, clips/fx/
+      brand sab waisay hi. Koi direct-only slow path nahi. */
    links.forEach(u=>downloadWithClips(u,"video",S.quality,
-     "Direct Links",{explicitQuality:true,batchTotal:links.length,
-     directLink:true}));
+     "Direct Links",{batchTotal:links.length}));
    directBox.value="";directCount();
    toast(t("directLinkStarted").replace("{n}",String(links.length)),5000);
    renderQueue();updateRunStatus()};

@@ -2280,7 +2280,7 @@ def _fmt_size(fmt):
     return fmt.get("filesize") or fmt.get("filesize_approx") or 0
 
 
-def choose_streams(info, quality):
+def choose_streams(info, quality, prefer_decode=False):
     """Pick (video_fmt, audio_fmt) or (progressive_fmt, None)."""
     cap = {"best": 100000, "17280": 17280, "8640": 8640, "4320": 4320,
            "2160": 2160, "1080": 1080, "720": 720,
@@ -2298,7 +2298,20 @@ def choose_streams(info, quality):
               if f.get("acodec") not in (None, "none")
               and f.get("vcodec") in (None, "none")]
     def vkey(f):
-        return ((f.get("height") or 0), f.get("tbr") or 0)
+        # SPEED (owner 2026-12-27: sab sab say fast): same height par
+        # sab say halka (kam bitrate) format. Pehlay max-tbr chuna
+        # jata tha — YouTube par 2160p VP9 premium ~28 Mbps (~2.2GB)
+        # jabke usi 2160p ka efficient format ~8.8 Mbps (~0.7GB) hai:
+        # wohi resolution, ~3x kam bytes, ~3x tez download. Bulk/
+        # Direct/Clips sab isi ek selection se guzartay hain.
+        if prefer_decode:
+            # Clip/filter re-encode: AVC decode free CPU par tez hai,
+            # AV1 decode sust — usi height par AVC pehlay.
+            return ((f.get("height") or 0),
+                    1 if str(f.get("vcodec") or "").startswith(
+                        ("avc", "h264")) else 0,
+                    -(f.get("tbr") or 1e9))
+        return ((f.get("height") or 0), -(f.get("tbr") or 1e9))
     if (info.get("extractor_key") or "").lower() == "tiktok":
         # Progressive TikTok formats already include audio; prefer them
         # over split h265+audio muxing, and never pick the watermarked
@@ -2313,9 +2326,13 @@ def choose_streams(info, quality):
     if videos and audios:
         best_v = max(videos, key=vkey)
         best_prog = max(progressive, key=vkey) if progressive else None
-        # Prefer split streams when they give clearly better height.
+        # Split sirf tab jab height waqai zyada ho; barabar height par
+        # progressive tez hai (parallel ranges, ffmpeg mux nahi).
         if not best_prog or (best_v.get("height") or 0) > (best_prog.get("height") or 0):
-            best_a = max(audios, key=lambda f: f.get("abr") or f.get("tbr") or 0)
+            best_a = max(audios, key=lambda f: (
+                0 if str(f.get("format_id") or "").endswith("-drc") else 1,
+                1 if str(f.get("acodec") or "").startswith("mp4a") else 0,
+                f.get("abr") or f.get("tbr") or 0))
             return best_v, best_a
     if progressive:
         return max(progressive, key=vkey), None
@@ -3231,7 +3248,7 @@ class Handler(BaseHTTPRequestHandler):
             self.connection.setsockopt(socket.IPPROTO_TCP,
                                        socket.TCP_NODELAY, 1)
             self.connection.setsockopt(socket.SOL_SOCKET,
-                                       socket.SO_SNDBUF, 256 << 10)
+                                       socket.SO_SNDBUF, 1 << 20)
         except Exception:
             pass
         self.send_response(200)
@@ -3249,7 +3266,7 @@ class Handler(BaseHTTPRequestHandler):
         self.security_headers()
         self.end_headers()
 
-    def pipe_stream(self, source, chunk=256 << 10, stall_seconds=30):
+    def pipe_stream(self, source, chunk=1 << 20, stall_seconds=30):
         sent = 0
         read = getattr(source, "read1", None) or source.read
         while True:
@@ -3311,7 +3328,7 @@ class Handler(BaseHTTPRequestHandler):
                 current.fp.raw._sock.settimeout(8)
             except Exception:
                 pass
-            first_chunk = current.read1(256 << 10)
+            first_chunk = current.read1(1 << 20)
             if not first_chunk:
                 current.close()
                 raise ConnectionError("first byte timeout")
@@ -3335,7 +3352,7 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         pass
                     while True:
-                        data = current.read1(256 << 10)
+                        data = current.read1(1 << 20)
                         if not data:
                             break
                         self.wfile.write(data)
@@ -3354,7 +3371,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not total or attempt >= 60:
                         raise
                     attempt += 1
-                    time.sleep(min(3.0, 0.4 * attempt))
+                    time.sleep(min(1.0, 0.15 * attempt))
                     ranged = dict(headers or {})
                     ranged["Range"] = "bytes=%d-" % (resume_from + sent)
                     current = open_public(url, headers=ranged, timeout=30)
@@ -3368,7 +3385,7 @@ class Handler(BaseHTTPRequestHandler):
         results = {}
         cond = threading.Condition()
         stop = threading.Event()
-        slots = threading.Semaphore(4)  # max 4x1MB buffered per download
+        slots = threading.Semaphore(6)  # max 6x1MB buffered per download
 
         def fetch(index, start, end):
             try:
@@ -3407,7 +3424,7 @@ class Handler(BaseHTTPRequestHandler):
                         # within ~3 seconds, backoff capped at 3s.
                         last_err = err
                         data = None
-                        time.sleep(min(3.0, 0.4 * (attempt + 1)))
+                        time.sleep(min(1.0, 0.15 * (attempt + 1)))
                 if data is None:
                     raise last_err or ConnectionError("range failed")
                 with cond:
@@ -3419,7 +3436,7 @@ class Handler(BaseHTTPRequestHandler):
                     cond.notify_all()
                 stop.set()
 
-        # Fixed 4 fetchers per download (never a thread per range:
+        # Fixed 6 fetchers per download (never a thread per range:
         # a big file would spawn hundreds of threads and OOM the
         # free instance -> 502 for everyone).
         next_index = [0]
@@ -3432,7 +3449,7 @@ class Handler(BaseHTTPRequestHandler):
                 if index >= len(ranges) or stop.is_set():
                     return
                 fetch(index, *ranges[index])
-        for _ in range(min(4, len(ranges))):
+        for _ in range(min(6, len(ranges))):
             threading.Thread(target=worker, daemon=True).start()
         # First-byte guarantee: headers go out only after the first
         # range actually arrived; a dead route fails here (before
@@ -3471,6 +3488,133 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             stop.set()
             raise
+
+
+    def _probe_range(self, fmt):
+        """First 256KB + total size of a media format, or None.
+        Used to feed ffmpeg through parallel range connections
+        instead of one throttled connection."""
+        headers = dict(fmt.get("http_headers") or {})
+        if "tiktok" in (fmt.get("url") or ""):
+            headers = tiktok_headers(headers)
+        headers["Range"] = "bytes=0-%d" % ((256 << 10) - 1)
+        try:
+            resp = open_public(fmt["url"], headers=headers, timeout=20)
+        except Exception:
+            return None
+        try:
+            if getattr(resp, "status", 200) != 206:
+                return None
+            match = re.search(r"/(\d+)\s*$",
+                              resp.headers.get("Content-Range") or "")
+            if not match:
+                return None
+            total = int(match.group(1))
+            first = resp.read()
+            if not first or total <= len(first):
+                return None
+            base_headers = dict(fmt.get("http_headers") or {})
+            if "tiktok" in (fmt.get("url") or ""):
+                base_headers = tiktok_headers(base_headers)
+            return {"url": fmt["url"], "headers": base_headers,
+                    "total": total, "first": first}
+        except Exception:
+            return None
+        finally:
+            try:
+                resp.close()
+            except Exception:
+                pass
+
+    def _range_pump(self, source, out, connections, stop):
+        """Write source bytes to out (ffmpeg pipe) in order, fetched
+        on parallel range connections — the same fast path Bulk
+        progressive downloads already use. One plain connection to
+        googlevideo/TikTok CDN is throttled hard (measured YouTube
+        4K mux: first byte 28.7s, 0.16 MB/s); parallel ranges are
+        not. Bounded memory: at most `connections` 2MB ranges held."""
+        total = source["total"]
+        first = source["first"]
+        range_size = 2 << 20
+        ranges = [(len(first), min(len(first) + range_size, total) - 1)]
+        ranges += [(st, min(st + range_size, total) - 1)
+                   for st in range(len(first) + range_size, total,
+                                   range_size)]
+        ranges = [r for r in ranges if r[0] <= r[1]]
+        results = {}
+        cond = threading.Condition()
+        slots = threading.Semaphore(connections)
+
+        def fetch(index, start, end):
+            data = None
+            last_err = None
+            for attempt in range(10):
+                if stop.is_set():
+                    break
+                try:
+                    if attempt == 0:
+                        slots.acquire()
+                    ranged = dict(source["headers"])
+                    ranged["Range"] = "bytes=%d-%d" % (start, end)
+                    with open_public(source["url"], headers=ranged,
+                                     timeout=30) as part:
+                        if getattr(part, "status", 200) != 206:
+                            raise ValueError("range ignored")
+                        try:
+                            part.fp.raw._sock.settimeout(8)
+                        except Exception:
+                            pass
+                        data = part.read()
+                    if len(data) != end - start + 1:
+                        raise ConnectionError("short range")
+                    break
+                except Exception as err:
+                    last_err = err
+                    data = None
+                    time.sleep(min(1.0, 0.15 * (attempt + 1)))
+            with cond:
+                results[index] = data if data is not None else (
+                    last_err or ConnectionError("range failed"))
+                cond.notify_all()
+
+        next_index = [0]
+        index_lock = threading.Lock()
+
+        def worker():
+            while not stop.is_set():
+                with index_lock:
+                    index = next_index[0]
+                    next_index[0] += 1
+                if index >= len(ranges):
+                    return
+                fetch(index, *ranges[index])
+
+        for _ in range(min(connections, len(ranges))):
+            threading.Thread(target=worker, daemon=True).start()
+        try:
+            out.write(first)
+            out.flush()
+            for index in range(len(ranges)):
+                with cond:
+                    while index not in results:
+                        if stop.is_set():
+                            return
+                        cond.wait(2)
+                    data = results.pop(index)
+                if isinstance(data, Exception):
+                    return
+                out.write(data)
+                out.flush()
+                slots.release()
+        except (BrokenPipeError, ConnectionResetError, OSError,
+                ValueError):
+            pass
+        finally:
+            stop.set()
+            try:
+                out.close()
+            except Exception:
+                pass
 
     def _client_gone(self):
         try:
@@ -3528,7 +3672,9 @@ class Handler(BaseHTTPRequestHandler):
                             raise ValueError("No photo was found for this link.")
                         else:
                             video_fmt, audio_fmt = choose_streams(
-                                info, str(body.get("quality") or "best"))
+                                info, str(body.get("quality") or "best"),
+                                prefer_decode=bool(
+                                    (body.get("clip") or {}).get("duration")))
                             self.stream_video(video_fmt, audio_fmt, title,
                                               body, info)
                         return
@@ -3737,7 +3883,11 @@ class Handler(BaseHTTPRequestHandler):
             fmt = choose_audio(info)
             return self.stream_audio(fmt, title, body)
         # Video / original
-        video_fmt, audio_fmt = choose_streams(info, quality)
+        video_fmt, audio_fmt = choose_streams(
+            info, quality,
+            prefer_decode=bool(clip_req or body.get("logo_data")
+                               or (body.get("brand") or {}).get("enabled")
+                               or (body.get("captions") or {}).get("burn")))
         self.stream_video(video_fmt, audio_fmt, title, body, info)
 
     def _ffmpeg_input_args(self, fmt):
@@ -3881,11 +4031,44 @@ class Handler(BaseHTTPRequestHandler):
         temp_files = []
         try:
             cmd = [ffmpeg, "-v", "error"]
-            cmd += self._ffmpeg_input_args(video_fmt)
-            audio_index = None
-            if audio_fmt:
-                cmd += self._ffmpeg_input_args(audio_fmt)
-                audio_index = 1
+            # FAST FEED (sab downloading: Direct/Doc/Bulk/Clips):
+            # ffmpeg ko video/audio parallel range connections se
+            # pipe mein do — ek plain connection CDN par throttle
+            # hoti hai. Clip seek (start/duration) par purana URL
+            # input rehta hai taake ffmpeg range-seek kar sakay.
+            feeders = []
+            fast_feed = not clip.get("duration") and not clip.get("start")
+            video_src = audio_src = None
+            if fast_feed:
+                probes = {}
+                def _probe(key, fmt):
+                    probes[key] = self._probe_range(fmt)
+                threads = [threading.Thread(
+                    target=_probe, args=("v", video_fmt), daemon=True)]
+                if audio_fmt:
+                    threads.append(threading.Thread(
+                        target=_probe, args=("a", audio_fmt), daemon=True))
+                for th in threads:
+                    th.start()
+                for th in threads:
+                    th.join(25)
+                video_src = probes.get("v")
+                audio_src = probes.get("a")
+            if fast_feed and video_src and (not audio_fmt or audio_src):
+                cmd += ["-i", "pipe:0"]
+                feeders.append((video_src, 6, "stdin"))
+                audio_index = None
+                if audio_fmt:
+                    cmd += ["-i", "pipe:3"]
+                    feeders.append((audio_src, 2, "fd3"))
+                    audio_index = 1
+            else:
+                feeders = []
+                cmd += self._ffmpeg_input_args(video_fmt)
+                audio_index = None
+                if audio_fmt:
+                    cmd += self._ffmpeg_input_args(audio_fmt)
+                    audio_index = 1
             logo_index = None
             if (logo_data.startswith("data:image/") and len(logo_data) < 2_000_000
                     and disk_has_room()):
@@ -3982,7 +4165,8 @@ class Handler(BaseHTTPRequestHandler):
             cmd += ["-max_muxing_queue_size", "8192",
                     "-map_metadata", "-1", "-map_chapters", "-1", "pipe:1"]
             self.run_ffmpeg(cmd, safe_filename(title, ext), ctype,
-                        height=video_fmt.get("height"))
+                        height=video_fmt.get("height"),
+                        feeders=feeders)
         finally:
             for path in temp_files:
                 try:
@@ -3990,19 +4174,53 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError:
                     pass
 
-    def run_ffmpeg(self, cmd, filename, content_type, height=None):
+    def run_ffmpeg(self, cmd, filename, content_type, height=None,
+                   feeders=None):
         if not _ffmpeg_slots.acquire(timeout=180):
             raise ValueError("The server is busy. Please try again "
                              "in a moment.")
         try:
             return self._run_ffmpeg_locked(cmd, filename, content_type,
-                                           height)
+                                           height, feeders=feeders)
         finally:
             _ffmpeg_slots.release()
 
-    def _run_ffmpeg_locked(self, cmd, filename, content_type, height=None):
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE)
+    def _run_ffmpeg_locked(self, cmd, filename, content_type, height=None,
+                           feeders=None):
+        feeders = feeders or []
+        stop = threading.Event()
+        audio_r = audio_w = None
+        pass_fds = ()
+        if any(kind == "fd3" for _, _, kind in feeders):
+            audio_r, audio_w = os.pipe()
+            if audio_w == 3:
+                moved = os.dup(audio_w)
+                os.close(audio_w)
+                audio_w = moved
+            # ffmpeg reads the audio input as fd 3 in the child.
+            if audio_r != 3:
+                os.dup2(audio_r, 3)
+                os.close(audio_r)
+                audio_r = 3
+            pass_fds = (3,)
+        proc = subprocess.Popen(
+            cmd, stdin=subprocess.PIPE if feeders else None,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            pass_fds=pass_fds)
+        if audio_r is not None:
+            os.close(audio_r)
+        for source, connections, kind in feeders:
+            if kind == "stdin":
+                out = proc.stdin
+            else:
+                out = os.fdopen(audio_w, "wb")
+                audio_w = None
+            threading.Thread(
+                target=self._range_pump,
+                args=(source, out, connections, stop),
+                daemon=True).start()
+        if audio_w is not None:
+            os.close(audio_w)
         try:
             import select
             ready, _, _ = select.select([proc.stdout], [], [], 30)
@@ -4010,7 +4228,7 @@ class Handler(BaseHTTPRequestHandler):
                 proc.kill()
                 raise ValueError("This download took too long to start. "
                                  "Please try again or choose another quality.")
-            first = proc.stdout.read1(65536)
+            first = proc.stdout.read1(256 << 10)
             if not first:
                 proc.wait(timeout=10)
                 try:
@@ -4026,6 +4244,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(first)
             self.pipe_stream(proc.stdout)
         finally:
+            stop.set()
             try:
                 proc.stdout.close()
             except Exception:
