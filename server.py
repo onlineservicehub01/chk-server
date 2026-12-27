@@ -2074,7 +2074,8 @@ def _normalize_media(info):
 
 
 _extract_diag = {"last_youtube": None}
-_INVIDIOUS = ["https://invidious.darkness.services",
+_INVIDIOUS = ["https://yt.chocolatemoo53.com",
+              "https://invidious.darkness.services",
               "https://inv.nadeko.net",
               "https://invidious.nerdvpn.de",
               "https://invidious.privacyredirect.com",
@@ -2113,8 +2114,25 @@ def _codec_from_type(mime, kind):
     return codec or "mp4a.40.2"
 
 
-def _invidious_info(base, vid):
-    data = _http_json("%s/api/v1/videos/%s?local=true" % (base, vid))
+def _invidious_info(base, vid, local=True):
+    # ?local=true (companion proxy) intermittently hangs >25s on
+    # uncached videos — Shorts especially — then answers in ~1s on
+    # retry once the instance has warmed its cache. One retry with
+    # a bounded timeout beats a single long hang.
+    suffix = "?local=true" if local else ""
+    last_err = None
+    data = None
+    for _attempt in range(2):
+        try:
+            data = _http_json("%s/api/v1/videos/%s%s" % (base, vid, suffix),
+                              timeout=12)
+            break
+        except Exception as err:  # noqa: BLE001
+            last_err = err
+    if data is None:
+        raise last_err
+    if data.get("error"):
+        raise ValueError("invidious error: %s" % str(data["error"])[:160])
     formats = []
     for f in data.get("formatStreams") or []:
         if f.get("url"):
@@ -2153,6 +2171,21 @@ def _invidious_info(base, vid):
                 key=lambda f: f["height"], default=formats[0])
     if not _range_ok(probe["url"]):
         raise ValueError("proxy range failed")
+    if not local:
+        # Direct googlevideo URLs are IP-bound to the instance;
+        # a 1-byte probe can pass where the real download 403s.
+        # Demand a real 256KB chunk before trusting this route.
+        try:
+            req = urllib.request.Request(probe["url"], headers={
+                "User-Agent": "Mozilla/5.0",
+                "Range": "bytes=0-262143"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                if len(resp.read(262144)) < 65536:
+                    raise ValueError("direct chunk too small")
+        except ValueError:
+            raise
+        except Exception as err:  # noqa: BLE001
+            raise ValueError("direct chunk failed: %s" % str(err)[:120])
     thumbs = data.get("videoThumbnails") or []
     return {"title": data.get("title") or "YouTube Video",
             "uploader": data.get("author") or "",
@@ -2160,7 +2193,8 @@ def _invidious_info(base, vid):
             "duration": data.get("lengthSeconds"),
             "thumbnail": thumbs[0].get("url") if thumbs else "",
             "extractor_key": "Youtube", "formats": formats,
-            "_chk_source": "invidious:" + base}
+            "_chk_source": "invidious:" + base
+            + ("" if local else ":direct")}
 
 
 def _piped_info(base, vid):
@@ -2209,18 +2243,29 @@ def _youtube_fallback_info(url):
     vid = (parse_qs(urlparse(url).query).get("v") or [""])[0]
     if not vid:
         return None
-    jobs = [(lambda b=b: _invidious_info(b, vid)) for b in _INVIDIOUS]
-    jobs += [(lambda b=b: _piped_info(b, vid)) for b in _PIPED]
+    # (delay, label, fn). Companion-proxy (local=true) routes first;
+    # direct googlevideo routes are a delayed rescue only — they are
+    # IP-bound to the instance and must not beat a proxy route.
+    jobs = [(0, b, (lambda b=b: _invidious_info(b, vid)))
+            for b in _INVIDIOUS]
+    jobs += [(0, b, (lambda b=b: _piped_info(b, vid))) for b in _PIPED]
+    jobs += [(6, b + ":direct",
+              (lambda b=b: _invidious_info(b, vid, local=False)))
+             for b in _INVIDIOUS[:2]]
     results = queue.Queue()
-    def run(fn):
+    def run(delay, label, fn):
+        if delay:
+            time.sleep(delay)
         try:
             results.put(fn())
         except Exception as err:  # noqa: BLE001
-            print("[yt-fallback] %s" % str(err)[:160], flush=True)
-    for fn in jobs:
-        threading.Thread(target=run, args=(fn,), daemon=True).start()
+            print("[yt-fallback] %s %s" % (label, str(err)[:160]),
+                  flush=True)
+    for delay, label, fn in jobs:
+        threading.Thread(target=run, args=(delay, label, fn),
+                         daemon=True).start()
     try:
-        info = results.get(timeout=25)
+        info = results.get(timeout=40)
         print("[yt-fallback] ok source=%s" % info.get("_chk_source"),
               flush=True)
         return info
