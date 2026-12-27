@@ -2023,7 +2023,7 @@ async function pumpQueue(){
    shuru se hoti aur download kabhi start hi nahi hota tha.
    Starting ko hard 60s, bytes aane ke baad stall ko 3s milta hai. */
 function downloadStallLimit(item){
- return item.phase==="streaming"?3000:item.phase==="firstbyte"?8000:180000}
+ return item.phase==="streaming"?15000:item.phase==="firstbyte"?20000:180000}
 function shouldWatchdogAbort(item,now){
  if(!item||item.paused||item.canceled)return false;
  if(typeof isOffline==="function"&&isOffline())return false;

@@ -3767,9 +3767,11 @@ class Handler(BaseHTTPRequestHandler):
                               resp.headers.get("Content-Range") or "")
             if match:
                 total = int(match.group(1))
-        if resume_from and (not total or resume_from >= total):
+        if resume_from and total and resume_from >= total:
             resp.close()
             raise ValueError("resume not possible")
+        # No-total proxy (Invidious): resume IS possible by bounded
+        # Range; rejecting it made every client retry fail live.
         if not total or total - resume_from < (8 << 20):
             # Single stream, but with an auto-resume watchdog: if the
             # upstream stalls or drops, re-request the remaining
@@ -3803,6 +3805,12 @@ class Handler(BaseHTTPRequestHandler):
             if total and resume_from + sent >= total:
                 current.close()
                 return
+            # Bounded ranges only: an open-ended Range to a no-total
+            # proxy may never EOF (keep-alive, no Content-Length),
+            # hanging the stream until the client watchdog aborts.
+            # A short bounded answer is the exact end of file.
+            expected = first_size if partial_range else None
+            received = len(first_chunk)
             attempt = 0
             while True:
                 try:
@@ -3818,12 +3826,16 @@ class Handler(BaseHTTPRequestHandler):
                         _download_gate.touch(
                             getattr(self, "_gate_ticket", None))
                         sent += len(data)
+                        received += len(data)
                     if total and resume_from + sent >= total:
                         current.close()
                         return
                     if not total and not partial_range:
                         current.close()
                         return
+                    if expected and received < expected:
+                        current.close()
+                        return  # short bounded range = exact EOF
                     raise ConnectionError("upstream ended early")
                 except (BrokenPipeError, ConnectionResetError):
                     current.close()
@@ -3835,7 +3847,11 @@ class Handler(BaseHTTPRequestHandler):
                     attempt += 1
                     time.sleep(min(1.0, 0.15 * attempt))
                     ranged = dict(headers or {})
-                    ranged["Range"] = "bytes=%d-" % (resume_from + sent)
+                    start = resume_from + sent
+                    ranged["Range"] = "bytes=%d-%d" % (
+                        start, start + first_size - 1)
+                    expected = first_size
+                    received = 0
                     try:
                         current = open_public(url, headers=ranged,
                                               timeout=30)
