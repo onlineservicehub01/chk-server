@@ -296,7 +296,90 @@ img{max-width:100%}
 @media (prefers-reduced-motion:reduce){#splash img,#splash .s-name,
  #splash .s-sub{animation:none}#splash .s-bar i{animation:none;width:100%}}
 .dl-item{padding:6px 10px!important;margin:6px 0!important}.dl-item img{width:64px!important;height:36px!important}.gate-card{background:linear-gradient(160deg,#071233,#123a9a)!important;border:2px solid gold!important;border-radius:28px!important;box-shadow:0 0 50px #ffd70066!important}.gate-card img{border-radius:50%!important;border:4px solid gold!important}.worker-fig{animation:walk 1s infinite alternate}@keyframes walk{from{transform:translateX(-4px) rotate(-3deg)}to{transform:translateX(4px) rotate(3deg)}}.office>:last-child svg{animation:walk 1s infinite alternate}@keyframes walk{from{transform:translateX(-4px)}to{transform:translateX(4px)}}.worker.active svg{animation:walk 1s infinite alternate}.stat-card{background:#0b1220!important;border:1px solid #22c55e!important}.stat-card .num{color:#22c55e!important;font-size:32px}.progress>div{background:linear-gradient(90deg,#22c55e,#facc15)!important}</style>
-<style>.gate-logos img.chk,#splash img{animation:bhZoom .6s ease both,bhGlow 1.2s ease-in-out infinite alternate}@keyframes bhZoom{from{transform:scale(.6) rotate(-6deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}@keyframes bhGlow{from{filter:drop-shadow(0 0 6px gold)}to{filter:drop-shadow(0 0 22px #3fa9ff)}}</style><style>input,select,textarea{background:#0b1e4d!important;color:#fff!important;border-color:#7ea2ea!important}input::placeholder,textarea::placeholder{color:#bcd0ff!important}.topbar{overflow:hidden}.topbar input{max-width:220px}</style><style>:root{color-scheme:dark}html,body{background:#020a2a!important}input,select,textarea{background:#0b1e4d!important;color:#fff!important;-webkit-text-fill-color:#fff!important;caret-color:#fff}input:-webkit-autofill,textarea:-webkit-autofill,select:-webkit-autofill{-webkit-box-shadow:0 0 0 1000px #0b1e4d inset!important;-webkit-text-fill-color:#fff!important}.picker-dialog{z-index:100000!important}</style></head>
+<style>.gate-logos img.chk,#splash img{animation:bhZoom .6s ease both,bhGlow 1.2s ease-in-out infinite alternate}@keyframes bhZoom{from{transform:scale(.6) rotate(-6deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}@keyframes bhGlow{from{filter:drop-shadow(0 0 6px gold)}to{filter:drop-shadow(0 0 22px #3fa9ff)}}</style><style>input,select,textarea{background:#0b1e4d!important;color:#fff!important;border-color:#7ea2ea!important}input::placeholder,textarea::placeholder{color:#bcd0ff!important}.topbar{overflow:hidden}.topbar input{max-width:220px}</style><style>:root{color-scheme:dark}html,body{background:#020a2a!important}input,select,textarea{background:#0b1e4d!important;color:#fff!important;-webkit-text-fill-color:#fff!important;caret-color:#fff}input:-webkit-autofill,textarea:-webkit-autofill,select:-webkit-autofill{-webkit-box-shadow:0 0 0 1000px #0b1e4d inset!important;-webkit-text-fill-color:#fff!important}.picker-dialog{z-index:100000!important}</style>
+<style>
+/* Dark/Light theme: default dark (existing look). Light is a full
+   professional theme, applied via html[data-theme="light"]. */
+.bk-pin{background:transparent;border:none;font-size:17px;padding:2px 6px;min-height:32px;vertical-align:middle;opacity:.55}
+.bk-pin.on{opacity:1;filter:drop-shadow(0 0 5px rgba(255,210,31,.8))}
+.bk-profile-name{cursor:pointer}
+.bk-profile-name:hover{text-decoration:underline}
+.bk-row{cursor:pointer}
+.bk-row input,.bk-row button{cursor:auto}
+.bk-row:hover{background:rgba(61,111,224,.16)}
+.bk-pinned-badge{display:inline-block;background:linear-gradient(180deg,#ffe066,#f5b301);color:#3a2a00;font-size:10.5px;font-weight:900;border-radius:999px;padding:1px 8px;margin-inline-start:6px;vertical-align:middle}
+#theme-toggle{background:rgba(61,111,224,.25);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:5px 12px;font-size:13px;min-height:34px}
+.theme-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.theme-card{border:2px solid var(--line);border-radius:14px;padding:18px 12px;text-align:center;font-size:15px}
+.theme-card .big{font-size:28px;display:block;margin-bottom:6px}
+.theme-card.sel{border-color:var(--yellow);box-shadow:0 0 0 3px rgba(255,210,31,.35)}
+html[data-theme="light"]{color-scheme:light;--line:#93b4f5;--yellow:#b45309;--pale:#fef3c7;--text:#0f1e42;--muted:#4b5b7d}
+html[data-theme="light"] body{background:radial-gradient(1100px 600px at 75% -10%,#bfdbfe 0%,transparent 60%),linear-gradient(135deg,#f4f8ff 0%,#e3edff 50%,#d7e6ff 100%)!important;color:var(--text)}
+html[data-theme="light"] #topbar{background:linear-gradient(90deg,#ffffff,#e8f0ff 60%,#dbeafe);border-bottom:1px solid var(--line)}
+html[data-theme="light"] .brand-name{color:#92400e}
+html[data-theme="light"] .top-status{color:#1d4ed8}
+html[data-theme="light"] .top-status .lic{color:#15803d}
+html[data-theme="light"] #hamburger{color:#0f1e42}
+html[data-theme="light"] #sidebar{background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(219,234,254,.75))}
+html[data-theme="light"] .side-item{color:var(--text)}
+html[data-theme="light"] .side-item:hover{background:rgba(37,99,235,.14)}
+html[data-theme="light"] .side-item.active{background:linear-gradient(90deg,#fef3c7,#fde68a);color:#713f12}
+html[data-theme="light"] .panel{background:rgba(255,255,255,.82);box-shadow:0 10px 26px rgba(30,64,175,.12)}
+html[data-theme="light"] .panel>h3{background:linear-gradient(90deg,#e8f0ff,#dbeafe);color:#92400e}
+html[data-theme="light"] .page h2,html[data-theme="light"] th{color:#92400e}
+html[data-theme="light"] td{border-bottom:1px solid rgba(37,99,235,.18)}
+html[data-theme="light"] input,html[data-theme="light"] select,html[data-theme="light"] textarea{background:#ffffff!important;color:#0f1e42!important;-webkit-text-fill-color:#0f1e42!important;caret-color:#0f1e42;border-color:#93b4f5!important}
+html[data-theme="light"] input::placeholder,html[data-theme="light"] textarea::placeholder{color:#7c8db0!important;-webkit-text-fill-color:#7c8db0!important}
+html[data-theme="light"] input:-webkit-autofill,html[data-theme="light"] textarea:-webkit-autofill,html[data-theme="light"] select:-webkit-autofill{-webkit-box-shadow:0 0 0 1000px #ffffff inset!important;-webkit-text-fill-color:#0f1e42!important}
+html[data-theme="light"] .btn-ghost{background:rgba(37,99,235,.10);color:#12306e;border:1px solid var(--line)}
+html[data-theme="light"] .gate-card{background:linear-gradient(165deg,#ffffff,#e8f0ff 60%,#dbeafe)!important;border:2px solid #f5b301!important;box-shadow:0 24px 60px rgba(30,64,175,.25)!important}
+html[data-theme="light"] .gate-card h1{color:#92400e;text-shadow:none}
+html[data-theme="light"] .gate-msg{background:rgba(245,179,1,.14);border-color:rgba(180,83,9,.5)}
+html[data-theme="light"] .gate-error{background:rgba(239,68,68,.10);color:#b91c1c}
+html[data-theme="light"] .btn-admin{color:#334155}
+html[data-theme="light"] .modal{background:linear-gradient(160deg,#ffffff,#e8f0ff);color:var(--text)}
+html[data-theme="light"] .modal h3{color:#92400e}
+html[data-theme="light"] .modal-bg{background:rgba(15,30,66,.45)}
+html[data-theme="light"] .toast,html[data-theme="light"] .undo-bar{background:#ffffff;color:#0f1e42;border:1px solid #f5b301;box-shadow:0 12px 34px rgba(30,64,175,.28)}
+html[data-theme="light"] .undo-count{color:#b45309}
+html[data-theme="light"] .undo-progress{background:rgba(15,30,66,.15)}
+html[data-theme="light"] .dl-item{background:rgba(255,255,255,.88)}
+html[data-theme="light"] .stat-card{background:linear-gradient(160deg,#ffffff,#e8f0ff)!important;border:1px solid #93b4f5!important}
+html[data-theme="light"] .stat-card .num{color:#15803d!important}
+html[data-theme="light"] .tile,html[data-theme="light"] .plan-card,html[data-theme="light"] .lang-card,html[data-theme="light"] .theme-card{background:linear-gradient(160deg,#ffffff,#e3edff);color:var(--text)}
+html[data-theme="light"] .lang-card.sel{background:linear-gradient(160deg,#fef3c7,#ffffff)}
+html[data-theme="light"] .worker,html[data-theme="light"] .lead-box,html[data-theme="light"] .statusbar{background:rgba(255,255,255,.85)}
+html[data-theme="light"] .g-status{background:linear-gradient(160deg,#ffffff,#e8f0ff)}
+html[data-theme="light"] .g-status .g-name{color:#92400e}
+html[data-theme="light"] .progress,html[data-theme="light"] .bar{background:rgba(15,30,66,.14)}
+html[data-theme="light"] .myplan{background:linear-gradient(160deg,rgba(245,179,1,.20),rgba(255,255,255,.9) 45%,#e8f0ff);box-shadow:0 14px 34px rgba(30,64,175,.16)}
+html[data-theme="light"] .count-box,html[data-theme="light"] .myplan-life,html[data-theme="light"] .myplan-start,html[data-theme="light"] .myplan-item{background:rgba(255,255,255,.88)}
+html[data-theme="light"] .myplan-start .date{color:#0f1e42}
+html[data-theme="light"] .myplan-life{color:#15803d}
+html[data-theme="light"] .about-hero,html[data-theme="light"] .about-owner,html[data-theme="light"] .about-feat{background:linear-gradient(160deg,#ffffff,#e3edff)}
+html[data-theme="light"] .about-fullname,html[data-theme="light"] .about-owner-info h3,html[data-theme="light"] .about-feat h4,html[data-theme="light"] .about-contact h3{color:#0f1e42}
+html[data-theme="light"] .about-tagline{color:#1d4ed8}
+html[data-theme="light"] .about-trust{background:linear-gradient(160deg,#ecfdf5,#ffffff)}
+html[data-theme="light"] .about-trust h4{color:#15803d}
+html[data-theme="light"] .about-contact{background:linear-gradient(160deg,#ecfdf5,#e8f0ff)}
+html[data-theme="light"] #splash{background:radial-gradient(900px 520px at 50% -10%,#bfdbfe 0%,transparent 60%),linear-gradient(160deg,#f4f8ff,#e3edff 55%,#d7e6ff)}
+html[data-theme="light"] #splash .s-name{color:#92400e}
+html[data-theme="light"] #splash .s-bar{background:rgba(15,30,66,.16)}
+html[data-theme="light"] ::-webkit-scrollbar-thumb{background:#93b4f5;border-color:#e8f0ff}
+html[data-theme="light"] ::-webkit-scrollbar-track{background:rgba(15,30,66,.06)}
+html[data-theme="light"] .bk-row:hover{background:rgba(37,99,235,.08)}
+html[data-theme="light"] #theme-toggle{background:rgba(37,99,235,.10);color:#12306e}
+html[data-theme="light"] [style*="rgba(4,18,54"]{background:#eef4ff!important}
+html[data-theme="light"] [style*="rgba(8,47,73"]{background:#e0f2fe!important}
+html[data-theme="light"] [style*="rgba(120,20,20"]{background:#fef2f2!important}
+html[data-theme="light"] [style*="color:#4ade80"]{color:#15803d!important}
+html[data-theme="light"] [style*="color:#fca5a5"],html[data-theme="light"] [style*="color:#ff7b7b"]{color:#b91c1c!important}
+html[data-theme="light"] [style*="color:#fbbf24"]{color:#b45309!important}
+html[data-theme="light"] [style*="color:#38bdf8"]{color:#0369a1!important}
+html[data-theme="light"] [style*="background:#0b1220"]{color:#e2e8f0!important}
+@media(max-width:900px){html[data-theme="light"] #sidebar{background:linear-gradient(180deg,#ffffff,#dbeafe)}}
+</style>
+</head>
 <body>
 <div id="splash" aria-hidden="true">
  <img src="/chk-logo.png?v=bh2" alt="BH BROTHER">
@@ -326,6 +409,7 @@ img{max-width:100%}
     <div class="top-status">
       <span id="net-status"></span>
       <span class="lic" id="lic-status"></span>
+      <button id="theme-toggle" type="button" aria-label="Theme">🌙</button>
     </div>
   </header>
   <div id="drawer-bg"></div>
@@ -504,7 +588,7 @@ applyLangAttrs();
 </script>
 <script>
 /* ---------------- Settings & local data ---------------- */
-const DEFAULT_SETTINGS={outputFormat:"mp4",customSeconds:60,quality:"best",concurrent:"all",sizeMode:"turbo",
+const DEFAULT_SETTINGS={theme:"dark",outputFormat:"mp4",customSeconds:60,quality:"best",concurrent:"all",sizeMode:"turbo",
  captions:{enabled:false,source:"platform",textColor:"#FFFFFF",outlineColor:"#000000",position:"bottom",font:"Arial Bold",fontSize:18},
  effects:{brightness:0,contrast:1,saturation:1,flipH:false,flipV:false,rotate:0,crop:{enabled:false,width:0,height:0,x:0,y:0}},
  brand:{enabled:false,useProfileName:true,customText:"",position:"bottom-right",opacity:0.85,logoScale:0.18,logoData:""},
@@ -545,6 +629,36 @@ window.addEventListener("wheel",e=>{const sp=Number(S.general.scrollSpeed)||3;
  e.preventDefault();
  window.scrollBy({top:e.deltaY*(sp/3),left:e.deltaX*(sp/3),behavior:S.general.smoothScroll?"smooth":"auto"})},{passive:false});
 applyScrollSettings();
+/* Dark/Light theme: har banday ki apni pasand, per-Gmail settings
+   mein mehfooz aur synced. Shared settings template mein theme
+   SHAAMIL NAHI — warna member ki pasand admin template se badal
+   jati. Default dark (purana look) hi rehta hai. */
+Object.assign(I18N.en,{theme:"Theme",themeNote:"Choose Dark or Light — your choice is saved on your account and stays on every device.",themeDark:"Dark",themeLight:"Light",themeAuto:"Auto (device)",pinProfile:"Pin favorite on top",unpinProfile:"Unpin favorite",pinned:"Pinned",clickProfileDownload:"Click to start downloading this profile"});
+Object.assign(I18N.ur,{theme:"تھیم",themeNote:"ڈارک یا لائٹ منتخب کریں — آپ کی پسند آپ کے اکاؤنٹ میں محفوظ رہے گی اور ہر ڈیوائس پر وہی رہے گی۔",themeDark:"ڈارک",themeLight:"لائٹ",themeAuto:"خودکار (ڈیوائس)",pinProfile:"پسندیدہ اوپر پن کریں",unpinProfile:"پن ہٹائیں",pinned:"پن شدہ",clickProfileDownload:"اس پروفائل کی ڈاؤن لوڈنگ شروع کرنے کے لیے کلک کریں"});
+Object.assign(I18N.roman,{theme:"Theme",themeNote:"Dark ya Light muntakhib karain — aap ki pasand aap ke account mein mehfooz rahay gi aur har device par wahi rahay gi.",themeDark:"Dark",themeLight:"Light",themeAuto:"Auto (device)",pinProfile:"Pasandeeda oopar pin karain",unpinProfile:"Pin hatain",pinned:"Pinned",clickProfileDownload:"Is profile ki downloading shuru karnay ke liye click karain"});
+function resolvedTheme(){const th=(S&&S.theme)||"dark";
+ if(th==="light"||th==="dark")return th;
+ try{return window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}catch(e){return "dark"}}
+function applyTheme(){const r=resolvedTheme();
+ document.documentElement.dataset.theme=r;
+ document.documentElement.style.colorScheme=r;
+ const meta=document.querySelector('meta[name="theme-color"]');
+ if(meta)meta.setAttribute("content",r==="light"?"#e8f0ff":"#041236");
+ const btn=document.getElementById("theme-toggle");
+ if(btn){btn.textContent=r==="light"?"☀️ "+t("themeLight"):"🌙 "+t("themeDark");
+  btn.title=t("theme");btn.setAttribute("aria-label",t("theme"))}
+ $$("[data-theme-choice]").forEach(b=>
+  b.classList.toggle("sel",b.dataset.themeChoice===((S&&S.theme)||"dark")))}
+function setTheme(v){if(!["dark","light","auto"].includes(v))v="dark";
+ S.theme=v;applyTheme();saveSettings()}
+try{window.matchMedia("(prefers-color-scheme: light)")
+ .addEventListener("change",()=>{if(S.theme==="auto")applyTheme()})}catch(e){}
+applyTheme();
+const themeToggleBtn=document.getElementById("theme-toggle");
+if(themeToggleBtn)themeToggleBtn.onclick=()=>
+ setTheme(resolvedTheme()==="light"?"dark":"light");
+window.applyTheme=applyTheme;window.setTheme=setTheme;
+
 let directProfiles=store.get("chk_new_direct",[]);       // {name,platform,url,download,clips,customSkip,videoCount,clipCount}
 let bulkProfiles=store.get("chk_new_bulk",[]);           // {name,links[],done[],daily,todayDate,todayCount,download,clips,customSkip,videoCount,clipCount,autoDaily}
 let overrides=store.get("chk_new_overrides",{});         // name -> {...}
@@ -817,7 +931,7 @@ function applyRemoteAccountState(remote){
   store.set("chk_new_direct",directProfiles);
   store.set("chk_new_overrides",overrides);store.set("chk_sync_meta",syncMeta);
   store.set("chk_new_usage",usage);store.set("chk_new_history",historyLog);
-  syncSnapshot=syncSnapshotOf();applyScrollSettings()}
+  syncSnapshot=syncSnapshotOf();applyScrollSettings();applyTheme()}
  finally{syncApplying=false}
  const changed=JSON.stringify({settings:S,
   settingsUpdatedAt:syncMeta.settingsUpdatedAt,bulkProfiles,directProfiles,
@@ -842,11 +956,11 @@ async function applySettingsTemplate(){
       (Number(syncMeta.settingsUpdatedAt)||0)>templateUpdatedAt){
     await publishSettingsTemplate();return true}
    syncApplying=true;
-   try{S=deepMergeSettings(DEFAULT_SETTINGS,tpl.settings);
+   try{const keepTheme=S.theme;S=deepMergeSettings(DEFAULT_SETTINGS,tpl.settings);S.theme=keepTheme||"dark";
     syncMeta.settingsUpdatedAt=Math.max(syncMeta.settingsUpdatedAt,
                                         templateUpdatedAt);
     store.set("chk_new_settings",S);store.set("chk_sync_meta",syncMeta);
-    syncSnapshot=syncSnapshotOf();applyScrollSettings()}
+    syncSnapshot=syncSnapshotOf();applyScrollSettings();applyTheme()}
    finally{syncApplying=false}
    if(typeof showPage==="function"&&appUnlocked)showPage(currentPage);
    return true}
@@ -856,7 +970,7 @@ async function applySettingsTemplate(){
  return false}
 async function publishSettingsTemplate(){
  if(!session||!session.main_admin||!session.token)return;
- try{const settings=syncClone(S);
+ try{const settings=syncClone(S);delete settings.theme;
   if(JSON.stringify(settings).length>1900000&&settings.brand)
    settings.brand.logoData="";
   const d=await api("/api/settings-template",{method:"POST",
@@ -885,7 +999,7 @@ async function restoreAccountSync(){
   if(!syncMeta.overridesMeta)syncMeta.overridesMeta={};
   if(!Array.isArray(syncMeta.docTombstones))syncMeta.docTombstones=[];
   if(!Array.isArray(syncMeta.docArchive))syncMeta.docArchive=[];
-  syncSnapshot=syncSnapshotOf();accountDataActive=true}
+  syncSnapshot=syncSnapshotOf();accountDataActive=true;applyTheme()}
  syncRestoredFor=email;
  try{const d=await api("/api/account-state");const remote=d&&d.state;
   if(remote&&(remote.bulkProfiles||remote.directProfiles||remote.overrides||
@@ -918,7 +1032,7 @@ function clearAccountMemory(){
  bulkProfiles=[];directProfiles=[];overrides={};
  usage={downloaded:0,failed:0,runs:0,month:"",monthCount:0,perProfile:{}};
  errorLog=[];historyLog=[];
- syncMeta={settingsUpdatedAt:0,overridesMeta:{},docTombstones:[],docArchive:[]};syncSnapshot=syncSnapshotOf();
+ syncMeta={settingsUpdatedAt:0,overridesMeta:{},docTombstones:[],docArchive:[]};syncSnapshot=syncSnapshotOf();applyTheme();
  try{if(typeof gToken!=="undefined"){gToken="";gTokenExp=0;gName="";
   gEmail="";gDocs=[];gConnected=false;gNeedsReconnect=false;
   gSyncRestored=false}
@@ -1318,7 +1432,7 @@ setInterval(()=>{
 async function enterApp(){appUnlocked=true;
  $("#gate").style.display="none";$("#app").style.display="block";
  $("#brand-sub").textContent=t("brandSub");
- $("#lic-status").textContent="✔ "+t("license")+": "+t("approved")+" — "+(isAdmin()?t("admin"):t("member"));
+ applyTheme();$("#lic-status").textContent="✔ "+t("license")+": "+t("approved")+" — "+(isAdmin()?t("admin"):t("member"));
  renderSidebar();showPage(currentPage);pingNetwork();startPresence();fetchPlanStatus();applyExtensionLink();
  /* Account state first (same settings/profiles on every device),
     then Google Docs restore, then automatic runs use merged state. */
@@ -2962,6 +3076,19 @@ PAGE_RENDER.clips=function(main){
  '<p class="muted" style="line-height:1.7">ℹ '+esc(t("autoDailyNote"))+'</p>'+
  '<p class="muted">ℹ '+esc(t("folderNote2"))+'</p></div>';
 };
+
+/* Favorite profiles: jitni marzi pin karain, koi hadd nahi.
+   Pinned hamesha oopar, apni tarteeb barqarar. Pin state profile
+   data ke saath per-Gmail synced hai (merge updatedAt se). */
+/* PIN SORT START */
+function sortPinnedProfiles(rows){
+ return rows.map((x,idx)=>({x,idx}))
+  .sort((a,b)=>((b.x.p&&b.x.p.pinned?1:0)-(a.x.p&&a.x.p.pinned?1:0))||a.idx-b.idx)
+  .map(o=>o.x)}
+function togglePinProfile(p){if(!p)return false;
+ p.pinned=!p.pinned;p.pinnedAt=p.pinned?Date.now():0;return p.pinned}
+/* PIN SORT END */
+window.__chkBulkPin={sortPinnedProfiles,togglePinProfile};
 PAGE_RENDER.bulk=function(main){
  main.innerHTML=pageHead("bulkTitle","bulkSub")+
  '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><input type="text" id="bk-search" placeholder="Search" style="flex:1;min-width:160px">'+
@@ -2974,9 +3101,9 @@ PAGE_RENDER.bulk=function(main){
  '<div id="bk-list"></div>'+
  '<p class="muted" style="line-height:1.7">ℹ '+esc(t("bulkNote"))+'</p>';
  const renderList=()=>{const q=val("bk-search").toLowerCase();
-  const rows=bulkProfiles.map((p,i)=>({p,i})).filter(x=>!q||x.p.name.toLowerCase().includes(q));
+  const rows=sortPinnedProfiles(bulkProfiles.map((p,i)=>({p,i})).filter(x=>!q||x.p.name.toLowerCase().includes(q)));
   $("#bk-list").innerHTML=rows.length?'<div class="table-wrap"><table><tr><th><input type="checkbox" id="bk-all"></th><th>'+esc(t("profile"))+'</th><th>'+esc(t("downloadCol"))+'</th><th>'+esc(t("clips"))+'</th><th>'+esc(t("customSkip"))+'</th><th>'+esc(t("videoCount"))+'</th><th>'+esc(t("clipCount"))+'</th><th>'+esc(t("daily"))+'</th><th>'+esc(t("progress"))+'</th><th></th></tr>'+
-   rows.map(({p,i})=>'<tr><td><input type="checkbox" class="bk-sel" value="'+i+'"'+((window.__bkSelectedNames||[]).includes(p.name)?" checked":"")+'></td><td><b>'+esc(p.name)+'</b><div class="muted">'+p.done.length+' / '+p.links.length+' • '+esc(t("todayCap").replace("{done}",String((normalizeProfileDay(p),p.todayCount))).replace("{cap}",String(profileDailyCap(p))))+'</div></td>'+
+   rows.map(({p,i},ri)=>'<tr class="bk-row" data-profile-row="'+i+'" title="'+esc(t("clickProfileDownload"))+'"><td><input type="checkbox" class="bk-sel" value="'+i+'"'+((window.__bkSelectedNames||[]).includes(p.name)?" checked":"")+'></td><td><button type="button" class="bk-pin'+(p.pinned?" on":"")+'" data-pin="'+i+'" aria-pressed="'+(!!p.pinned)+'" title="'+esc(t(p.pinned?"unpinProfile":"pinProfile"))+'">'+(p.pinned?"⭐":"☆")+'</button><b class="bk-profile-name" data-run-profile="'+i+'" title="'+esc(t("clickProfileDownload"))+'">'+esc(p.name)+'</b>'+(p.pinned?'<span class="bk-pinned-badge">⭐ '+esc(t("pinned"))+'</span>':"")+'<div class="muted">'+p.done.length+' / '+p.links.length+' • '+esc(t("todayCap").replace("{done}",String((normalizeProfileDay(p),p.todayCount))).replace("{cap}",String(profileDailyCap(p))))+'</div></td>'+
    '<td><input type="checkbox" data-f="download" data-i="'+i+'"'+(p.download!==false?" checked":"")+'></td>'+
    '<td><input type="checkbox" data-f="clips" data-i="'+i+'"'+(p.clips?" checked":"")+'></td>'+
    '<td><input type="checkbox" data-f="customSkip" data-i="'+i+'"'+(p.customSkip?" checked":"")+'></td>'+
@@ -2991,9 +3118,25 @@ PAGE_RENDER.bulk=function(main){
    window.__bkSelectedNames=[...kept,
     ...$$(".bk-sel").filter(c=>c.checked).map(c=>bulkProfiles[+c.value].name)]};
   $$("[data-f]").forEach(el=>el.oninput=el.onchange=()=>{const p=bulkProfiles[+el.dataset.i];const v=el.type==="checkbox"?el.checked:Number(el.value)||0;
-    const applyAll=+el.dataset.i===0&&(el.type!=="checkbox"||el.checked);
+    const applyAll=rows.length&&+el.dataset.i===rows[0].i&&(el.type!=="checkbox"||el.checked);
     (applyAll?bulkProfiles:[p]).forEach(q=>{q[el.dataset.f]=v;overrides[q.name]=overrides[q.name]||{};overrides[q.name].clips=q.clips;overrides[q.name].clipCount=q.clipCount});
     saveLocal();renderList()});
+  
+  const startProfileDownload=async idx=>{const p=bulkProfiles[idx];if(!p)return;
+    /* Sirf yehi profile, usi ki saved settings se: video/clip
+       count, clips/custom ticks overrides mein taaza kar ke.
+       No-repeat/reserved/cancel/undo engine waisa hi hai. */
+    overrides[p.name]=Object.assign({},overrides[p.name]||{},
+     {clips:!!p.clips,clipCount:p.clipCount||S.clips.perVideo,
+      customSkip:!!p.customSkip});
+    saveLocal();
+    const started=await downloadBulkToday(p,S.quality,false,{manual:true});
+    if(started)showPage("run")};
+  $$("[data-pin]").forEach(b=>b.onclick=e=>{e.stopPropagation();
+    togglePinProfile(bulkProfiles[+b.dataset.pin]);saveLocal();renderList()});
+  $$("[data-profile-row]").forEach(tr=>tr.onclick=e=>{
+    if(e.target.closest("input,button,select,textarea,a,label"))return;
+    startProfileDownload(+tr.dataset.profileRow)});
   $$("[data-today]").forEach(b=>b.onclick=async()=>{const started=await downloadBulkToday(bulkProfiles[+b.dataset.today],S.quality,false,{manual:true});if(started)showPage("run")});
   $$("[data-more]").forEach(b=>b.onclick=async()=>{const p=bulkProfiles[+b.dataset.more];
     const n=await askManualMore(p);if(!n)return;
@@ -3085,6 +3228,8 @@ PAGE_RENDER.settings=function(main){
  main.innerHTML=pageHead("settings")+
  '<div class="panel"><h3>🌐 '+esc(t("language"))+'</h3><p class="muted" style="margin-bottom:12px">'+esc(t("languageNote"))+'</p>'+
  '<div class="lang-grid">'+langCards.map(l=>'<button class="lang-card'+(LANG===l[0]?" active":"")+'" data-lang="'+l[0]+'"><span class="flag">'+l[3]+'</span><b>'+l[1]+'</b><span class="muted">'+l[2]+'</span>'+(LANG===l[0]?'<span class="lang-check">✔</span>':"")+'</button>').join("")+'</div></div>'+
+ '<div class="panel"><h3>🎨 '+esc(t("theme"))+'</h3><p class="muted" style="margin-bottom:12px">'+esc(t("themeNote"))+'</p>'+
+ '<div class="theme-cards">'+[["dark","🌙",t("themeDark")],["light","☀️",t("themeLight")],["auto","🌓",t("themeAuto")]].map(x=>'<button class="theme-card'+(((S.theme||"dark")===x[0])?" sel":"")+'" data-theme-choice="'+x[0]+'"><span class="big">'+x[1]+'</span><b>'+esc(x[2])+'</b></button>').join("")+'</div></div>'+
  '<div class="panel"><h3>'+esc(t("general"))+'</h3>'+
  checkRow("s-ask-res",t("askResolution"),g.askResolution)+
  checkRow("s-skip-dup",t("skipDuplicates"),g.skipDuplicates)+
@@ -3107,6 +3252,7 @@ PAGE_RENDER.settings=function(main){
  '<button class="btn-red big-btn" id="s-logout">🚪 '+esc(t("logout"))+'</button></div>'+
  '<div class="panel" style="margin-top:16px"><h3>'+esc(t("privacy"))+'</h3><p class="muted" style="line-height:1.6">'+esc(t("privacyNote"))+'</p></div></div>';
  $$("[data-lang]").forEach(b=>b.onclick=()=>{setLanguage(b.dataset.lang);showPage("settings");toast(t("savedOk"))});
+ $$("[data-theme-choice]").forEach(b=>b.onclick=()=>{setTheme(b.dataset.themeChoice);toast(t("savedOk"))});
  $("#s-scroll").oninput=e=>$("#s-scroll-v").textContent=e.target.value;
  $("#s-install").onclick=installApp;
  $("#s-logout").onclick=confirmLogout;
@@ -3114,9 +3260,9 @@ PAGE_RENDER.settings=function(main){
    $("#s-reset-no").onclick=closeModal;
    $("#s-reset-yes").onclick=()=>{const snap=JSON.parse(JSON.stringify(S));
      S=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-     saveSettings();applyScrollSettings();closeModal();showPage("settings");toast(t("savedOk"));
+     saveSettings();applyScrollSettings();applyTheme();closeModal();showPage("settings");toast(t("savedOk"));
      scheduleUndo(t("undoCleared")+": "+t("resetSettings"),null,
-      ()=>{S=snap;saveSettings();applyScrollSettings();showPage("settings")})}};
+      ()=>{S=snap;saveSettings();applyScrollSettings();applyTheme();showPage("settings")})}};
  $("#s-save").onclick=()=>{S.general=Object.assign({},S.general,{askResolution:chk("s-ask-res"),skipDuplicates:chk("s-skip-dup"),
    saveThumbnail:chk("s-thumbnail"),newPerProfile:Number(val("s-new"))||5,
    scrollSpeed:Number(val("s-scroll"))||3,smoothScroll:chk("s-smooth"),
