@@ -2227,26 +2227,61 @@ def _invidious_info(base, vid, local=True):
     if not formats:
         raise ValueError("no formats")
     # Prove bytes flow through the instance proxy (direct googlevideo
-    # URLs are IP-bound to the instance and 403 from Render).
-    probe = max((f for f in formats if f.get("height")),
-                key=lambda f: f["height"], default=formats[0])
-    if not _range_ok(probe["url"]):
-        raise ValueError("proxy range failed")
-    if not local:
+    # URLs are IP-bound to the instance and 403 from Render). Probe
+    # several candidates in parallel: the companion proxy can hang or
+    # fail on the uncached 1080p format while the progressive 360p
+    # (or audio) already flows — one dead format must not reject the
+    # whole instance (owner video P42h3sRU7qg, 2026-12-27).
+    progressive = [f for f in formats
+                   if f.get("vcodec") not in (None, "none")
+                   and f.get("acodec") not in (None, "none")]
+    candidates = []
+    if progressive:
+        candidates.append(min(progressive,
+                              key=lambda f: f.get("height") or 99999))
+    highest = max((f for f in formats if f.get("height")),
+                  key=lambda f: f["height"], default=None)
+    if highest and highest not in candidates:
+        candidates.append(highest)
+    audios = [f for f in formats if f.get("acodec") not in (None, "none")
+              and f.get("vcodec") in (None, "none")]
+    if audios:
+        candidates.append(audios[0])
+    if not candidates:
+        candidates = [formats[0]]
+    if local:
+        probe_results = queue.Queue()
+        def _probe(fmt):
+            if _range_ok(fmt["url"]):
+                probe_results.put(fmt)
+        for fmt in candidates:
+            threading.Thread(target=_probe, args=(fmt,),
+                             daemon=True).start()
+        try:
+            probe_results.get(timeout=12)
+        except queue.Empty:
+            raise ValueError("proxy range failed")
+    else:
         # Direct googlevideo URLs are IP-bound to the instance;
         # a 1-byte probe can pass where the real download 403s.
-        # Demand a real 256KB chunk before trusting this route.
-        try:
-            req = urllib.request.Request(probe["url"], headers={
-                "User-Agent": "Mozilla/5.0",
-                "Range": "bytes=0-262143"})
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                if len(resp.read(262144)) < 65536:
-                    raise ValueError("direct chunk too small")
-        except ValueError:
-            raise
-        except Exception as err:  # noqa: BLE001
-            raise ValueError("direct chunk failed: %s" % str(err)[:120])
+        # Demand a real 256KB chunk before trusting this route —
+        # from any candidate, smallest progressive first.
+        last_err = None
+        for probe in candidates:
+            try:
+                req = urllib.request.Request(probe["url"], headers={
+                    "User-Agent": "Mozilla/5.0",
+                    "Range": "bytes=0-262143"})
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    if len(resp.read(262144)) >= 65536:
+                        last_err = None
+                        break
+                    last_err = ValueError("direct chunk too small")
+            except Exception as err:  # noqa: BLE001
+                last_err = err
+        if last_err is not None:
+            raise ValueError("direct chunk failed: %s"
+                             % str(last_err)[:120])
     thumbs = data.get("videoThumbnails") or []
     return {"title": data.get("title") or "YouTube Video",
             "uploader": data.get("author") or "",
@@ -2307,31 +2342,47 @@ def _youtube_fallback_info(url):
     # (delay, label, fn). Companion-proxy (local=true) routes first;
     # direct googlevideo routes are a delayed rescue only — they are
     # IP-bound to the instance and must not beat a proxy route.
+    def race(jobs, timeout):
+        results = queue.Queue()
+        def run(delay, label, fn):
+            if delay:
+                time.sleep(delay)
+            try:
+                results.put(fn())
+            except Exception as err:  # noqa: BLE001
+                print("[yt-fallback] %s %s" % (label, str(err)[:160]),
+                      flush=True)
+        for delay, label, fn in jobs:
+            threading.Thread(target=run, args=(delay, label, fn),
+                             daemon=True).start()
+        try:
+            return results.get(timeout=timeout)
+        except queue.Empty:
+            return None
     jobs = [(0, b, (lambda b=b: _invidious_info(b, vid)))
             for b in _INVIDIOUS]
     jobs += [(0, b, (lambda b=b: _piped_info(b, vid))) for b in _PIPED]
     jobs += [(6, b + ":direct",
               (lambda b=b: _invidious_info(b, vid, local=False)))
              for b in _INVIDIOUS[:2]]
-    results = queue.Queue()
-    def run(delay, label, fn):
-        if delay:
-            time.sleep(delay)
-        try:
-            results.put(fn())
-        except Exception as err:  # noqa: BLE001
-            print("[yt-fallback] %s %s" % (label, str(err)[:160]),
-                  flush=True)
-    for delay, label, fn in jobs:
-        threading.Thread(target=run, args=(delay, label, fn),
-                         daemon=True).start()
-    try:
-        info = results.get(timeout=40)
+    info = race(jobs, 40)
+    if info is None:
+        # Second round, top instances only: the first round warms
+        # each instance's cache for this video (uncached companion
+        # proxy hangs >25s, then answers in ~1s), so a retry that
+        # used to need a manual owner re-click now happens here.
+        print("[yt-fallback] round1 empty, warm-cache round2",
+              flush=True)
+        retry = [(0, b, (lambda b=b: _invidious_info(b, vid)))
+                 for b in _INVIDIOUS[:2]]
+        retry += [(0, b + ":direct",
+                   (lambda b=b: _invidious_info(b, vid, local=False)))
+                  for b in _INVIDIOUS[:2]]
+        info = race(retry, 40)
+    if info is not None:
         print("[yt-fallback] ok source=%s" % info.get("_chk_source"),
               flush=True)
-        return info
-    except queue.Empty:
-        return None
+    return info
 
 
 
@@ -2543,6 +2594,28 @@ def extract_info(url, force=False, impersonate=False):
             attempts = [(None, 45)]
         info = None
         last_error = None
+        # YouTube fallback race runs IN PARALLEL with the yt-dlp
+        # client chain (6s head start for yt-dlp, which can return
+        # higher formats). Sequentially, chain (~50s worst) + race
+        # (40s) + warm-cache round (40s) could outlive the client's
+        # patience and fail a video the instances serve fine —
+        # owner video P42h3sRU7qg failed live exactly this way
+        # while both top instances answered locally in ~5s.
+        fallback_box = {}
+        fallback_cancel = threading.Event()
+        fallback_thread = None
+        if is_youtube_url(url):
+            def _fallback():
+                if fallback_cancel.wait(6):
+                    return
+                try:
+                    fallback_box["info"] = _youtube_fallback_info(url)
+                except Exception as err:  # noqa: BLE001
+                    print("[yt-fallback] error %s" % str(err)[:160],
+                          flush=True)
+            fallback_thread = threading.Thread(target=_fallback,
+                                               daemon=True)
+            fallback_thread.start()
         for client, budget in attempts:
             opts = dict(base_opts)
             if client:
@@ -2580,13 +2653,18 @@ def extract_info(url, force=False, impersonate=False):
                     candidate = entries[0]
             if candidate and _usable_media(candidate):
                 info = _normalize_media(candidate)
+                fallback_cancel.set()
                 break
             last_error = ValueError("no usable media client=%s"
                                     % (client or "default"))
             print("[extract] no-media client=%s url=%s"
                   % (client or "default", url), flush=True)
         if info is None and is_youtube_url(url):
-            info = _youtube_fallback_info(url)
+            if fallback_thread is not None:
+                fallback_thread.join(95)
+                info = fallback_box.get("info")
+            if info is None and fallback_thread is None:
+                info = _youtube_fallback_info(url)
             _extract_diag["last_youtube"] = {
                 "at": int(time.time()),
                 "ytdlp_error": str(last_error)[:200] if last_error else None,
@@ -4558,7 +4636,7 @@ class Handler(BaseHTTPRequestHandler):
                 quote(safe_filename(title + " captions", ext))})
         if kind == "audio":
             fmt = choose_audio(info)
-            return self.stream_audio(fmt, title, body)
+            return self.stream_audio(fmt, title, body, info)
         # Video / original
         video_fmt, audio_fmt = choose_streams(
             info, quality,
@@ -4586,9 +4664,36 @@ class Handler(BaseHTTPRequestHandler):
         args += ["-i", validate_public_url(fmt["url"], max_length=16384)]
         return args
 
-    def stream_audio(self, fmt, title, body):
+    def stream_audio(self, fmt, title, body, info=None):
         ffmpeg = ffmpeg_path()
         clip = body.get("clip") or {}
+        # Dead duplicate audio set guard (same as stream_video):
+        # probe chosen + alternates in parallel, use first alive.
+        pool = sorted(
+            (f for f in ((info or {}).get("formats") or [])
+             if f.get("url")
+             and f.get("acodec") not in (None, "none")
+             and f.get("vcodec") in (None, "none")),
+            key=lambda f: (
+                0 if str(f.get("acodec") or "").startswith("mp4a")
+                else 1, -(f.get("abr") or f.get("tbr") or 0)))
+        ordered = [fmt] + [f for f in pool
+                           if f["url"] != fmt.get("url")][:5]
+        if len(ordered) > 1:
+            results = {}
+            def _probe(idx, candidate):
+                results[idx] = self._probe_range(candidate)
+            threads = [threading.Thread(target=_probe, args=(i, f),
+                                        daemon=True)
+                       for i, f in enumerate(ordered)]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join(25)
+            for i, candidate in enumerate(ordered):
+                if results.get(i):
+                    fmt = candidate
+                    break
         if not ffmpeg:
             with open_public(fmt["url"], headers=fmt.get("http_headers"),
                              timeout=60) as resp:
@@ -4729,21 +4834,78 @@ class Handler(BaseHTTPRequestHandler):
             feeders = []
             fast_feed = not clip.get("duration") and not clip.get("start")
             video_src = audio_src = None
-            if fast_feed:
-                probes = {}
-                def _probe(key, fmt):
-                    probes[key] = self._probe_range(fmt)
-                threads = [threading.Thread(
-                    target=_probe, args=("v", video_fmt), daemon=True)]
-                if audio_fmt:
-                    threads.append(threading.Thread(
-                        target=_probe, args=("a", audio_fmt), daemon=True))
+            # Prove the chosen formats actually serve bytes; swap in
+            # an alternate when one is dead. Invidious can return
+            # duplicate audio sets where one 403s and the other
+            # works (darkness, owner video P42h3sRU7qg) — feeding
+            # ffmpeg the dead URL failed every quality/clip/brand
+            # combo while progressive 360p worked.
+            all_fmts = [f for f in (info.get("formats") or [])
+                        if f.get("url")]
+            def _alive(chosen, pool):
+                if chosen is None:
+                    return None, None
+                ordered = [chosen] + [f for f in pool
+                                      if f["url"] != chosen.get("url")][:5]
+                results = {}
+                def _probe(idx, fmt):
+                    results[idx] = self._probe_range(fmt)
+                threads = [threading.Thread(target=_probe,
+                                            args=(i, f), daemon=True)
+                           for i, f in enumerate(ordered)]
                 for th in threads:
                     th.start()
                 for th in threads:
                     th.join(25)
-                video_src = probes.get("v")
-                audio_src = probes.get("a")
+                for i, fmt in enumerate(ordered):
+                    if results.get(i):
+                        return fmt, results[i]
+                return chosen, None
+            video_pool = sorted(
+                (f for f in all_fmts
+                 if f.get("vcodec") not in (None, "none")
+                 and f.get("acodec") in (None, "none")
+                 and (f.get("height") or 0)
+                 <= (video_fmt.get("height") or 99999)),
+                key=lambda f: (-(f.get("height") or 0),
+                               f.get("tbr") or 1e9))
+            audio_pool = sorted(
+                (f for f in all_fmts
+                 if f.get("acodec") not in (None, "none")
+                 and f.get("vcodec") in (None, "none")),
+                key=lambda f: (
+                    0 if str(f.get("acodec") or "").startswith("mp4a")
+                    else 1, -(f.get("abr") or f.get("tbr") or 0)))
+            alive = {}
+            def _check(key, chosen, pool):
+                alive[key] = _alive(chosen, pool)
+            check_threads = [threading.Thread(
+                target=_check, args=("v", video_fmt, video_pool),
+                daemon=True)]
+            if audio_fmt:
+                check_threads.append(threading.Thread(
+                    target=_check, args=("a", audio_fmt, audio_pool),
+                    daemon=True))
+            for th in check_threads:
+                th.start()
+            for th in check_threads:
+                th.join(30)
+            video_fmt, video_src = alive.get("v", (video_fmt, None))
+            if audio_fmt:
+                audio_fmt, audio_src = alive.get("a", (audio_fmt, None))
+                if audio_src is None:
+                    # No live audio-only format: progressive (video+
+                    # audio in one file) beats a silent/failed mux.
+                    progressive = [f for f in all_fmts
+                                   if f.get("vcodec") not in (None, "none")
+                                   and f.get("acodec") not in (None, "none")]
+                    if progressive:
+                        video_fmt = max(
+                            progressive,
+                            key=lambda f: f.get("height") or 0)
+                        video_src = self._probe_range(video_fmt)
+                        audio_fmt = None
+                        audio_src = None
             if fast_feed and video_src and (not audio_fmt or audio_src):
                 cmd += ["-i", "pipe:0"]
                 feeders.append((video_src, 6, "stdin"))
@@ -4883,16 +5045,17 @@ class Handler(BaseHTTPRequestHandler):
         pass_fds = ()
         if any(kind == "fd3" for _, _, kind in feeders):
             audio_r, audio_w = os.pipe()
-            if audio_w == 3:
-                moved = os.dup(audio_w)
-                os.close(audio_w)
-                audio_w = moved
-            # ffmpeg reads the audio input as fd 3 in the child.
-            if audio_r != 3:
-                os.dup2(audio_r, 3)
-                os.close(audio_r)
-                audio_r = 3
-            pass_fds = (3,)
+            # ffmpeg reads the audio input from this exact fd in the
+            # child (cmd says pipe:3 as a placeholder). NEVER dup2
+            # onto fd 3 in the server process: fd 3 can be the
+            # listening socket or a live client connection, and
+            # clobbering it hangs/kills unrelated downloads
+            # (reproduced 2026-12-27: second download in a row died
+            # with Bad file descriptor).
+            os.set_inheritable(audio_r, True)
+            cmd = [("pipe:%d" % audio_r) if arg == "pipe:3" else arg
+                   for arg in cmd]
+            pass_fds = (audio_r,)
         proc = subprocess.Popen(
             cmd, stdin=subprocess.PIPE if feeders else None,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
