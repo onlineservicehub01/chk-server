@@ -1218,7 +1218,7 @@ function clearAccountMemory(){
  syncMeta={settingsUpdatedAt:0,settingsMeta:{},languageUpdatedAt:0,
   profileTombstones:[],overridesDeleted:{},overridesMeta:{},
   docTombstones:[],docArchive:[]};syncSnapshot=syncSnapshotOf();applyTheme();
- try{folderHandle=null;folderChoice=null}catch(e){}
+ try{folderHandle=null;folderChoice=null;folderPermDeniedAt=0;folderDeniedNoticeAt=0;autoFolderNoticeShown=false}catch(e){}
  try{if(typeof gToken!=="undefined"){gToken="";gTokenExp=0;gName="";
   gEmail="";gDocs=[];gConnected=false;gNeedsReconnect=false;
   gSyncRestored=false}
@@ -1825,7 +1825,7 @@ window.addEventListener("online",()=>{
 setInterval(()=>{ /* periodic safety: online event miss ho jaye to bhi */
  if(!isOffline()&&dlQueue.some(i=>i.status==="waiting"&&
     !i.paused&&!i.canceled))pumpQueue()},15000);
-let folderChoice=null,folderChoicePromise=null,folderPermission="unknown",anchorChain=Promise.resolve(),lastAnchorAt=0,multiDlNoticeShown=false,folderAutoFallback=false,autoFolderNoticeShown=false;
+let folderChoice=null,folderChoicePromise=null,folderPermission="unknown",anchorChain=Promise.resolve(),lastAnchorAt=0,multiDlNoticeShown=false,folderAutoFallback=false,autoFolderNoticeShown=false,folderPermRequest=null,folderPermDeniedAt=0,folderDeniedNoticeAt=0;
 function activeDownloads(){return dlQueue.filter(i=>i.status==="downloading").length}
 function setWorker(name,state){const el=document.querySelector('[data-worker="'+name+'"]');if(!el)return;
  el.className="worker "+state;const s=el.querySelector(".wstate");if(s)s.textContent=state==="working"?"●":state==="done"?"✔":state==="error"?"✖":t("ready")}
@@ -2160,7 +2160,8 @@ const folderDB={open(){return new Promise((res,rej)=>{
  async set(handle){try{const db=await this.open();
    await new Promise((res,rej)=>{const tx=db.transaction("handles","readwrite");
      tx.objectStore("handles").put(handle,this.key());
-     tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}},
+     tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+   try{store.set("chk_folder_name",handle&&handle.name||"")}catch(e){}}catch(e){}},
  key(){return "downloadFolder::"+acctKey()},
  async get(){try{const db=await this.open();
    const read=k=>new Promise((res,rej)=>{const rq=db.transaction("handles")
@@ -2182,27 +2183,63 @@ async function restoreFolderHandle(){
  if(folderHandle||!window.showDirectoryPicker)return folderHandle;
  const saved=await folderDB.get();
  if(saved){folderHandle=saved;
+   try{if(saved.name)store.set("chk_folder_name",saved.name)}catch(e){}
    try{folderPermission=await saved.queryPermission({mode:"readwrite"})}
    catch(e){folderPermission="prompt"}}
  return folderHandle}
+async function requestFolderPermission(){
+ /* Manual click gesture ke andar aik hi request: Run All ke kai
+    profiles aik saath prompt na kholain. Denied ke baad 30s
+    cooldown taake har profile par toast/prompt spam na ho;
+    Bulk ka Allow Folder Access button phir bhi foran kaam karta
+    hai. */
+ if(folderPermRequest)return folderPermRequest;
+ if(Date.now()-folderPermDeniedAt<30000)return "denied";
+ folderPermRequest=(async()=>{
+   try{folderPermission=await folderHandle.requestPermission({mode:"readwrite"})}
+   catch(e){folderPermission="denied"}
+   if(folderPermission!=="granted")folderPermDeniedAt=Date.now();
+   return folderPermission})();
+ try{return await folderPermRequest}
+ finally{folderPermRequest=null}}
 async function prepareFolderForDownload(auto){
- /* 1 CLICK = downloading start, koi izafi nahi (owner order):
-    folder pehle se granted ho to folder, warna foran Downloads
-    fallback. Folder chunna sirf Bulk ke Choose Folder button se
-    hota hai — download start kabhi folder prompt/modal par
-    nahi rukta. */
- if(folderChoice==="folder")return true;
- if(folderChoice==="downloads"&&!folderAutoFallback)return true;
+ /* Owner bug 2026-12-27: folder 1 baar choose kiya, phir bhi
+    video PC Downloads mein gayi. Wajah: refresh/reopen ke baad
+    Chrome folder permission "prompt" par wapas le jata hai, aur
+    one-click rule ne save/start par requestPermission hata diya
+    tha — chup-chaap Downloads fallback ho jata tha, aur
+    folderChoice="downloads" baad mein ijazat milne par bhi
+    folder ko rokta rehta tha.
+    Fix (one-click barqarar): manual download START ke click par,
+    folder chosen ho aur permission prompt ho to usi click mein
+    aik baar Allow manga jata hai; granted = chosen folder.
+    Downloads sirf tab jab folder chosen hi nahi, ya ijazat
+    denied ho — aur tab clear toast. Auto-resume (bina click)
+    kabhi prompt nahi kholta. Har start par permission dobara
+    check hoti hai, purana downloads faisla folder ko nahi rokta. */
  if(window.showDirectoryPicker){
    await restoreFolderHandle();
-   if(folderHandle&&await folderPermState()==="granted"){
-     folderChoice="folder";folderAutoFallback=false;updateFolderStatusUI();return true}}
+   if(folderHandle){
+     let perm=await folderPermState();
+     if(perm!=="granted"&&!auto)perm=await requestFolderPermission();
+     if(perm==="granted"){
+       folderChoice="folder";folderAutoFallback=false;
+       updateFolderStatusUI();return true}
+     folderChoice="downloads";folderAutoFallback=true;
+     if(Date.now()-folderDeniedNoticeAt>30000){
+       folderDeniedNoticeAt=Date.now();
+       toast(t("folderDeniedNote"),8000)}
+     updateFolderStatusUI();return true}}
  folderChoice="downloads";folderAutoFallback=true;
- if(!autoFolderNoticeShown){autoFolderNoticeShown=true;toast(t("autoFolderFallback"),7000)}
+ if(!autoFolderNoticeShown){autoFolderNoticeShown=true;
+   toast(t("folderStatusNone"),7000)}
  return true}
-async function ensureFolderChoice(){
- /* One-click rule: ye kabhi modal/prompt nahi kholta. */
- return prepareFolderForDownload(true)}
+async function ensureFolderChoice(auto){
+ /* downloadWithClips manual click se aata hai: chosen folder ki
+    permission prompt ho to usi click mein Allow manga jata hai.
+    Koi modal nahi, downloading 1 click mein start. Auto rasta
+    (bina click) kabhi prompt nahi kholta. */
+ return prepareFolderForDownload(!!auto)}
 async function ensureMultiDownloadNotice(count){
  /* 1 CLICK = downloading start: multi-download notice modal
     bhi izafi qadam tha, hata diya. Chrome apni multiple-
@@ -2213,12 +2250,18 @@ async function saveBlob(blob,filename,profileName,opts={}){
  const cancelCheck=opts.cancelCheck||null;
  if(cancelCheck&&cancelCheck())throw new Error("canceled");
  const finalName=ensureExt(numberedName(filename,opts.seq),blob.type);
- if(profileName&&folderChoice!=="downloads"){
+ if(profileName){
    await restoreFolderHandle();
    if(folderHandle){
-     /* Save ke waqt bhi koi permission prompt nahi: granted ho
-        to folder, warna seedha Downloads fallback. */
-     const perm=await folderPermState();
+     /* Chosen folder hamesha pehle: purana folderChoice="downloads"
+        faisla folder ko kabhi nahi rokta. Aam save par prompt
+        nahi (download minutes pehle start hua tha, gesture khatam);
+        Retry Save ke click par ijazat usi click mein mangi jati
+        hai. Ijazat na ho to Downloads, lekin clear toast ke saath
+        — chup-chaap kabhi nahi. */
+     let perm=await folderPermState();
+     if(perm!=="granted"&&opts.userGesture)
+       perm=await requestFolderPermission();
      if(perm==="granted"){
        folderChoice="folder";
        try{
@@ -2249,9 +2292,13 @@ async function saveBlob(blob,filename,profileName,opts={}){
            return {mode:"downloads",filename:dlName,path:dlName};
          }}
      }
-     folderChoice="downloads";toast(t("folderDeniedNote"),7000);updateFolderStatusUI();
-   }else if(window.showDirectoryPicker&&folderChoice===null){
-     toast(t("folderStatusNone"),6000)}
+     folderChoice="downloads";folderAutoFallback=true;
+     if(Date.now()-folderDeniedNoticeAt>30000){
+       folderDeniedNoticeAt=Date.now();
+       toast(t("folderDeniedNote"),8000)}
+     updateFolderStatusUI();
+   }else if(window.showDirectoryPicker&&!autoFolderNoticeShown){
+     autoFolderNoticeShown=true;toast(t("folderStatusNone"),6000)}
  }
  if(cancelCheck&&cancelCheck())throw new Error("canceled");
  const dlName=(profileName?safeFolderName(profileName)+" - ":"")+finalName;
@@ -2606,7 +2653,7 @@ function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
      item.status="saving";item.error="";renderQueue();
      try{
        const result=await saveBlob(pending.blob,pending.filename,pending.profileName,
-         {...pending.opts,cancelCheck:()=>item.canceled});
+         {...pending.opts,userGesture:true,cancelCheck:()=>item.canceled});
        if(item.canceled)throw new Error("canceled");
        finalizeSaved(item,result);
      }catch(saveErr){
@@ -2653,7 +2700,7 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
        {...meta,_gen:gen,title:"",batchTotal:many.length}))}
    return out}
  if(many.length===1)url=many[0];
- if(profileName&&!await ensureFolderChoice())return [];
+ if(profileName&&!await ensureFolderChoice(!!meta._auto))return [];
  if(gen!==dlGeneration)return [];
  const ov=profileName?overrides[profileName]||{}:{};
  const clipsOn=!S.originalMode&&kind==="video"&&(ov.clips!=null?ov.clips:S.clips.enabled);
@@ -2964,7 +3011,7 @@ async function downloadBulkToday(p,quality,explicitQuality,opts={}){
  links.forEach((u,idx)=>{
    const seq=p.done.length+idx+1;
    Promise.resolve(downloadWithClips(u,"video",quality||S.quality,p.name,
-     {_gen:gen,seq,profileLinks:p.links,exactParts:true,explicitQuality:!!explicitQuality,
+     {_gen:gen,_auto:auto,seq,profileLinks:p.links,exactParts:true,explicitQuality:!!explicitQuality,
       docId:p.autoRemoveDoc===false?"":(p.docId||""),docName:p.docName||"",
       docMime:p.docMime||""})).then(items=>{
      if(!(items||[]).length){release(u,true);return}
@@ -3644,6 +3691,7 @@ PAGE_RENDER.bulk=function(main){
  '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn-ghost" id="bk-download-all">⬇ '+esc(t("downloadToday"))+'</button>'+
  '<button class="btn-ghost" id="bk-add">+ '+esc(t("newBulk"))+'</button><button class="btn-ghost" id="bk-save">'+esc(t("save"))+'</button>'+
  '<button class="btn-ghost" id="bk-delete-selected">'+esc(t("remove"))+'</button><button class="btn-ghost" id="bk-folder">'+esc(t("chooseFolder"))+'</button></div>'+
+ '<div id="bk-folder-status" style="font-weight:700;margin:0 0 10px"></div>'+
  '<div id="bk-total-videos" style="font-weight:800;margin:0 0 10px"></div><div id="bk-list"></div>'+
  '<p class="muted" style="line-height:1.7">ℹ '+esc(t("bulkNote"))+'</p>';
  if(!Array.isArray(window.__bkSelectedNames))
@@ -3803,10 +3851,11 @@ PAGE_RENDER.bulk=function(main){
      let perm="denied";
      try{perm=await folderHandle.requestPermission({mode:"readwrite"})}catch(e){}
      folderPermission=perm;
-     if(perm==="granted"){folderChoice="folder";toast(t("folderChosen"));updateFolderStatusUI();return}}
+     if(perm==="granted"){folderChoice="folder";folderPermDeniedAt=0;toast(t("folderChosen"));updateFolderStatusUI();return}}
    try{folderHandle=await showDirectoryPicker({mode:"readwrite"});
      folderPermission="granted";await folderDB.set(folderHandle);
-     folderChoice="folder";toast(t("folderChosen"));updateFolderStatusUI()}catch(e){}};
+     folderChoice="folder";folderPermDeniedAt=0;toast(t("folderChosen"));updateFolderStatusUI()}catch(e){}};
+ updateFolderStatusUI();
 };
 PAGE_RENDER.settings=function(main){
  const g=S.general;
