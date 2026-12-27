@@ -668,6 +668,18 @@ let historyLog=store.get("chk_new_history",[]);
 function saveLocal(){if(typeof accountDataActive!=="undefined"&&!accountDataActive)return;
  store.set("chk_new_direct",directProfiles);store.set("chk_new_bulk",bulkProfiles);store.set("chk_new_overrides",overrides);store.set("chk_new_usage",usage);store.set("chk_new_errors",errorLog.slice(-200));store.set("chk_new_history",historyLog.slice(-500));
  if(typeof scheduleAccountSync==="function")scheduleAccountSync()}
+/* Selected Bulk profiles are SAVED per Gmail (profile.selected,
+   synced with profile data): Save today, Run All any time later —
+   selection stands after refresh/logout-login. */
+function selectedProfileNames(){
+ if(Array.isArray(window.__bkSelectedNames))return window.__bkSelectedNames;
+ return bulkProfiles.filter(p=>p.selected).map(p=>p.name)}
+function setSelectedNames(names){
+ window.__bkSelectedNames=[...new Set(names||[])];
+ const set=new Set(window.__bkSelectedNames);
+ bulkProfiles.forEach(p=>{p.selected=set.has(p.name)});
+ saveLocal();return window.__bkSelectedNames}
+window.__chkSelection={selectedProfileNames,setSelectedNames};
 
 /* ---------------- Account settings sync (all devices, same Gmail) ----
    Owner order 2026-12-27: settings/profiles applied on one device must
@@ -931,6 +943,7 @@ function applyRemoteAccountState(remote){
   store.set("chk_new_direct",directProfiles);
   store.set("chk_new_overrides",overrides);store.set("chk_sync_meta",syncMeta);
   store.set("chk_new_usage",usage);store.set("chk_new_history",historyLog);
+  window.__bkSelectedNames=undefined;
   syncSnapshot=syncSnapshotOf();applyScrollSettings();applyTheme()}
  finally{syncApplying=false}
  const changed=JSON.stringify({settings:S,
@@ -1030,6 +1043,7 @@ function clearAccountMemory(){
  clearTimeout(syncTimer);syncRestoredFor="";accountDataActive=false;
  S=deepMergeSettings(DEFAULT_SETTINGS,{});
  bulkProfiles=[];directProfiles=[];overrides={};
+ window.__bkSelectedNames=undefined;
  usage={downloaded:0,failed:0,runs:0,month:"",monthCount:0,perProfile:{}};
  errorLog=[];historyLog=[];
  syncMeta={settingsUpdatedAt:0,overridesMeta:{},docTombstones:[],docArchive:[]};syncSnapshot=syncSnapshotOf();applyTheme();
@@ -2037,11 +2051,39 @@ function restoreQueueSnapshot(snap){
   else{i.status="canceled";prepareResume(i);i.paused=true}});
  renderQueue();pumpQueue();updateRunStatus()}
 window.__undoQueue={snapshotQueue,restoreQueueSnapshot};
+/* QUEUE SUMMARY START */
+function queueSummary(q){
+ const items=Array.isArray(q)?q:[];
+ const loaded=items.reduce((a,i)=>a+(Number(i.loaded)||0),0);
+ const total=items.reduce((a,i)=>a+(Number(i.total)||0),0);
+ const done=items.filter(i=>i.status==="done").length;
+ const active=items.filter(i=>["downloading","waiting","saving","save-failed"].includes(i.status)).length;
+ const profiles=new Set(items.map(i=>i.profileName).filter(Boolean)).size;
+ const pct=total?Math.min(100,Math.round(loaded/total*100))
+  :(items.length?Math.round(done/items.length*100):0);
+ return {count:items.length,loaded,total,done,active,profiles,pct}}
+/* QUEUE SUMMARY END */
+window.__chkQueueSummary=queueSummary;
+function queueSummaryHtml(){
+ const s=queueSummary(dlQueue);
+ return '<div class="progress" style="height:18px"><div id="dl-agg-bar" style="width:'+s.pct+'%"></div></div>'+
+ '<div class="muted" id="dl-agg-text"><b>'+s.pct+'%</b> • '+fmtMB(s.loaded)+' '+t("of")+' '+fmtMB(s.total)+
+ ' • '+s.done+'/'+s.count+' '+esc(t("downloaded"))+' • '+s.active+' '+esc(t("downloading"))+
+ (s.profiles?' • '+s.profiles+' '+esc(t("profile")):"")+'</div>'}
+function updateQueueSummary(){
+ const bar=document.getElementById("dl-agg-bar"),
+  txt=document.getElementById("dl-agg-text");
+ if(!bar||!txt)return;
+ const s=queueSummary(dlQueue);
+ bar.style.width=s.pct+"%";
+ txt.innerHTML='<b>'+s.pct+'%</b> • '+fmtMB(s.loaded)+' '+t("of")+' '+fmtMB(s.total)+
+  ' • '+s.done+'/'+s.count+' '+esc(t("downloaded"))+' • '+s.active+' '+esc(t("downloading"))+
+  (s.profiles?' • '+s.profiles+' '+esc(t("profile")):"")}
 function renderQueue(){const host=$("#dl-queue");if(!host)return;
  const act=dlQueue.filter(i=>["downloading","waiting","saving","save-failed"].includes(i.status)).length;
  const done=dlQueue.filter(i=>i.status==="done").length;
  const head=dlQueue.length?'<div class="panel" style="margin-bottom:10px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><b>⬇ '+dlQueue.length+" "+esc(t("startedCount"))+" • "+act+" "+esc(t("downloading"))+" • "+done+" "+esc(t("downloaded"))+'</b><span class="muted">'+esc(t("allAtOnce"))+'</span></div>'+
-  (act?'<div class="row" style="margin-top:8px"><button class="btn-orange" data-all="pause">⏸ '+esc(t("pauseAll"))+'</button><button class="btn-green" data-all="resume">▶ '+esc(t("resumeAll"))+'</button><button class="btn-red" data-all="cancel">✖ '+esc(t("cancelAll"))+'</button></div>':"")+'</div>':"";
+  queueSummaryHtml()+(act?'<div class="row" style="margin-top:8px"><button class="btn-orange" data-all="pause">⏸ '+esc(t("pauseAll"))+'</button><button class="btn-green" data-all="resume">▶ '+esc(t("resumeAll"))+'</button><button class="btn-red" data-all="cancel">✖ '+esc(t("cancelAll"))+'</button></div>':"")+'</div>':"";
  host.innerHTML=head+dlQueue.map(itemHtml).join("");
  host.querySelectorAll("[data-all]").forEach(b=>b.onclick=()=>{
   if(b.dataset.all==="pause"){queuePaused=true;dlQueue.forEach(i=>{if(i.status==="downloading"||i.status==="waiting")i.paused=true})}
@@ -2086,7 +2128,7 @@ function itemHtml(item){
   '</div></div></div>'}
 function renderQueueItem(item){const el=document.getElementById("dl-"+item.id);
  if(el){const tmp=document.createElement("div");tmp.innerHTML=itemHtml(item);el.replaceWith(tmp.firstChild);
-  tmp.querySelectorAll;renderQueueButtons()}}
+  tmp.querySelectorAll;renderQueueButtons();updateQueueSummary()}}
 function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
  host.querySelectorAll("[data-act]").forEach(b=>b.onclick=async()=>{
    const item=dlQueue.find(i=>i.id==b.dataset.id);if(!item)return;
@@ -2159,12 +2201,15 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
  if(!duration){try{const info=await api("/api/info?url="+encodeURIComponent(url));
    duration=info.duration;meta={...meta,title:info.title||"Amazing Video You Must Watch!",author:info.author,description:info.description||"Watch this amazing video till the end! Like, share and follow for more.",thumbnail:info.thumbnail}}catch(e){toast(e.message);return[]}}
  if(!duration){toast(t("clipsProbeFail"));return[]}
- const mode=S.clips.mode==="fixed"?"seconds":"parts";
+ /* Bulk profile Clip Count = exact parts per video (3 videos x
+    2 clips = 6 parts), whatever the global clips mode is. */
+ const bulkExact=!!meta.exactParts;
+ const mode=bulkExact?"parts":(S.clips.mode==="fixed"?"seconds":"parts");
  const value=mode==="seconds"?(Number(S.clips.fixedSeconds)||60)
    :Math.max(1,Number(ov.clipCount||S.clips.perVideo)||1);
  const plan=clipPlan(duration,mode,value);
  const items=[];
- if(!S.clips.deleteOriginal)items.push({url,kind,quality,profileName,...meta});
+ if(!bulkExact&&!S.clips.deleteOriginal)items.push({url,kind,quality,profileName,...meta});
  plan.forEach((seg,i)=>{
    items.push({url,kind,quality,profileName,...meta,seq:i+1,
      title:(meta.title||"BH BROTHER")+" — "+t("partWord")+" "+String(i+1).padStart(2,"0"),
@@ -2302,16 +2347,28 @@ function renderHistory(){const host=$("#r-history");if(!host)return;
   :'<p class="muted">'+esc(t("noHistory"))+'</p>'}
 async function runProfiles(names){
  usage.runs++;lastRunAt=Math.floor(Date.now()/1000);saveLocal();setWorker("queue","working");
- const selNames=names||(window.__bkSelectedNames&&window.__bkSelectedNames.length?window.__bkSelectedNames:null);const bulks=bulkProfiles.filter(p=>p.download!==false&&(!selNames||selNames.includes(p.name)));
+ /* Saved selection stands any time later; no selection saved =
+    Run All means every ticked (Download on) profile. */
+ const saved=selectedProfileNames();
+ const selNames=names||(saved.length?saved:null);
+ const bulks=bulkProfiles.filter(p=>p.download!==false&&(!selNames||selNames.includes(p.name)));
  const directs=directProfiles.filter(p=>p.download!==false&&(!selNames||selNames.includes(p.name)));
  if(!bulks.length&&!directs.length){setWorker("queue","error");return toast(t("selectProfilesFirst"))}
- for(const p of bulks)downloadBulkToday(p,S.quality);
+ let started=0;
+ for(const p of bulks){
+   /* Exactly the saved Bulk settings for this profile. */
+   overrides[p.name]=Object.assign({},overrides[p.name]||{},
+    {clips:!!p.clips,clipCount:p.clipCount||S.clips.perVideo,
+     customSkip:!!p.customSkip});
+   started+=await downloadBulkToday(p,S.quality,false,{fromRunAll:true})}
  for(const p of directs){
    try{const d=await api("/api/profile?url="+encodeURIComponent(p.url));
      const count=p.videoCount>0?p.videoCount:S.general.newPerProfile;
      d.links.slice(0,count).forEach((l,idx)=>downloadWithClips(l.url,"video",S.quality,p.name,{title:l.title,seq:idx+1,profileLinks:d.links.map(x=>x.url)}))}
    catch(e){logError(p.name,e.message);toast(e.message)}}
- setWorker("queue","done");updateRunStatus();
+ saveLocal();renderQueue();updateQueueSummary();
+ setWorker("queue",started?"done":"error");updateRunStatus();
+ if(started)toast(t("startedCount")+": "+started);
 }
 
 function upsertBulkProfile(name,links,daily,opts={}){
@@ -2432,7 +2489,10 @@ async function downloadBulkToday(p,quality,explicitQuality,opts={}){
  /* Plan + reservation pehle, kisi await se pehle: do calls ek saath
     aa jayen to bhi daily cap kabhi cross nahi hota. */
  let plan=profileDailyPlan(p);
- let links=plan.start.length?plan.start:plan.remaining.slice(0,profileDailyCap(p));
+ /* Daily cap respected: allowance = cap - already today.
+    No silent fallback past the cap; manual extra only via the
+    owner's explicit askExtraDownload dialog below. */
+ let links=plan.start.slice();
  if(opts.manualExtra){
    /* Owner ki apni manual download: jitni kahain utni, app khud
       agli links uthaye, link select nahi karna. Daily cap se
@@ -2453,6 +2513,10 @@ async function downloadBulkToday(p,quality,explicitQuality,opts={}){
  if(!links.length){
    if(!auto){
      if(!plan.remaining.length&&!profileActiveUrls(p).size)toast(p.name+": "+t("allDone"));
+     else if(plan.allowance===0&&plan.remaining.length)
+       toast(p.name+": "+t("targetComplete").replace("{name}",p.name)
+        .replace("{done}",String(plan.doneToday))
+        .replace("{cap}",String(plan.cap)),6000);
      }
    saveLocal();return 0}
  const reservedDate=plan.today;
@@ -2473,7 +2537,7 @@ async function downloadBulkToday(p,quality,explicitQuality,opts={}){
  links.forEach((u,idx)=>{
    const seq=p.done.length+idx+1;
    Promise.resolve(downloadWithClips(u,"video",quality||S.quality,p.name,
-     {seq,profileLinks:p.links,explicitQuality:!!explicitQuality,
+     {seq,profileLinks:p.links,exactParts:true,explicitQuality:!!explicitQuality,
       docId:p.autoRemoveDoc===false?"":(p.docId||""),docName:p.docName||"",
       docMime:p.docMime||""})).then(items=>{
      const ids=(items||[]).map(i=>i.id);
@@ -3100,6 +3164,8 @@ PAGE_RENDER.bulk=function(main){
  '<button class="btn-ghost" id="bk-delete-selected">'+esc(t("remove"))+'</button><button class="btn-ghost" id="bk-folder">'+esc(t("chooseFolder"))+'</button></div>'+
  '<div id="bk-list"></div>'+
  '<p class="muted" style="line-height:1.7">ℹ '+esc(t("bulkNote"))+'</p>';
+ if(!Array.isArray(window.__bkSelectedNames))
+  window.__bkSelectedNames=bulkProfiles.filter(p=>p.selected).map(p=>p.name);
  const renderList=()=>{const q=val("bk-search").toLowerCase();
   const rows=sortPinnedProfiles(bulkProfiles.map((p,i)=>({p,i})).filter(x=>!q||x.p.name.toLowerCase().includes(q)));
   $("#bk-list").innerHTML=rows.length?'<div class="table-wrap"><table><tr><th><input type="checkbox" id="bk-all"></th><th>'+esc(t("profile"))+'</th><th>'+esc(t("downloadCol"))+'</th><th>'+esc(t("clips"))+'</th><th>'+esc(t("customSkip"))+'</th><th>'+esc(t("videoCount"))+'</th><th>'+esc(t("clipCount"))+'</th><th>'+esc(t("daily"))+'</th><th>'+esc(t("progress"))+'</th><th></th></tr>'+
@@ -3113,14 +3179,24 @@ PAGE_RENDER.bulk=function(main){
    '<td><div class="progress" style="width:90px"><div style="width:'+(p.links.length?Math.round(p.done.length/p.links.length*100):0)+'%"></div></div></td>'+
    '</tr>').join("")+'</table></div>'
    :'<p class="muted">'+esc(t("noBulk"))+'</p>';
-  $$(".bk-sel").forEach(c=>c.onchange=()=>{window.__bkSelectedNames=$$(".bk-sel").filter(x=>x.checked).map(x=>bulkProfiles[+x.value].name)});const all=$("#bk-all");if(all)all.onchange=e=>{$$(".bk-sel").forEach(c=>c.checked=e.target.checked);window.__bkSelectedNames=$$(".bk-sel").filter(x=>x.checked).map(x=>bulkProfiles[+x.value].name)};{const visible=new Set(rows.map(x=>x.p.name));
+  $$(".bk-sel").forEach(c=>c.onchange=()=>{
+   const visible=new Set(rows.map(x=>x.p.name));
    const kept=(window.__bkSelectedNames||[]).filter(n=>!visible.has(n));
-   window.__bkSelectedNames=[...kept,
-    ...$$(".bk-sel").filter(c=>c.checked).map(c=>bulkProfiles[+c.value].name)]};
+   setSelectedNames([...kept,
+    ...$$(".bk-sel").filter(x=>x.checked).map(x=>bulkProfiles[+x.value].name)])});
+  const all=$("#bk-all");if(all)all.onchange=e=>{
+   $$(".bk-sel").forEach(c=>c.checked=e.target.checked);
+   const visible=new Set(rows.map(x=>x.p.name));
+   const kept=(window.__bkSelectedNames||[]).filter(n=>!visible.has(n));
+   setSelectedNames([...kept,
+    ...$$(".bk-sel").filter(c=>c.checked).map(c=>bulkProfiles[+c.value].name)])};
   $$("[data-f]").forEach(el=>el.oninput=el.onchange=()=>{const p=bulkProfiles[+el.dataset.i];const v=el.type==="checkbox"?el.checked:Number(el.value)||0;
     const applyAll=rows.length&&+el.dataset.i===rows[0].i&&(el.type!=="checkbox"||el.checked);
-    (applyAll?bulkProfiles:[p]).forEach(q=>{q[el.dataset.f]=v;overrides[q.name]=overrides[q.name]||{};overrides[q.name].clips=q.clips;overrides[q.name].clipCount=q.clipCount});
-    saveLocal();renderList()});
+    (applyAll?bulkProfiles:[p]).forEach(q=>{q[el.dataset.f]=v;overrides[q.name]=overrides[q.name]||{};overrides[q.name].clips=q.clips;overrides[q.name].clipCount=q.clipCount;overrides[q.name].customSkip=!!q.customSkip});
+    saveLocal();
+    /* Number typing must not rerender (focus/caret loss made
+       multi-digit Video/Clip/Daily counts unreliable). */
+    if(el.type==="checkbox")renderList()});
   
   const startProfileDownload=async idx=>{const p=bulkProfiles[idx];if(!p)return;
     /* Sirf yehi profile, usi ki saved settings se: video/clip
@@ -3155,7 +3231,7 @@ PAGE_RENDER.bulk=function(main){
     scheduleUndo(t("undoDeleted")+": "+gone.name,
      ()=>{try{recordProfileRemoved(gone.name)}catch(e){}},
      ()=>{bulkProfiles.splice(Math.min(idx,bulkProfiles.length),0,gone);
-      window.__bkSelectedNames=selBefore;saveLocal();renderList()})}));
+      setSelectedNames(selBefore);renderList()})}));
   $$("[data-edit]").forEach(b=>b.onclick=()=>editBulk(+b.dataset.edit,renderList))};
  const editBulk=(idx,after)=>{const p=idx!=null?bulkProfiles[idx]:null;
   modal('<h3>'+esc(p?t("editProfile"):t("addProfile"))+'</h3>'+
@@ -3198,7 +3274,22 @@ PAGE_RENDER.bulk=function(main){
  const bkApply=$("#bk-apply");if(bkApply)bkApply.onclick=()=>{const n=Math.max(1,Number(val("bk-apply-count"))||2);const sel=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);const targets=sel.length?sel:bulkProfiles.map((_,i)=>i);targets.forEach(i=>{const p=bulkProfiles[i];p.clips=true;p.clipCount=n;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=true;overrides[p.name].clipCount=n});S.clips.enabled=true;S.clips.mode="parts";S.clips.perVideo=n;saveSettings();saveLocal();renderList();toast(t("savedOk"))};
  $("#bk-add").onclick=()=>editBulk(null,renderList);
  $("#bk-download-all").onclick=()=>{const sel=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);const targets=sel.length?sel.map(i=>bulkProfiles[i]):bulkProfiles.filter(p=>p.download!==false);targets.forEach(p=>downloadBulkToday(p,S.quality));showPage("run")};
- $("#bk-save").onclick=()=>{saveLocal();toast(t("savedOk"))};
+ $("#bk-save").onclick=()=>{
+   /* Save = settings + selection persisted per Gmail + synced now,
+      so Run All any time later uses exactly these. */
+   const visibleSel=$$(".bk-sel").filter(c=>c.checked)
+    .map(c=>bulkProfiles[+c.value].name);
+   const visibleNames=new Set($$(".bk-sel")
+    .map(c=>bulkProfiles[+c.value].name));
+   const kept=(window.__bkSelectedNames||[])
+    .filter(n=>!visibleNames.has(n));
+   setSelectedNames([...kept,...visibleSel]);
+   bulkProfiles.forEach(p=>{overrides[p.name]=Object.assign({},
+     overrides[p.name]||{},{clips:!!p.clips,
+     clipCount:p.clipCount||S.clips.perVideo,customSkip:!!p.customSkip})});
+   saveLocal();
+   if(typeof pushAccountSync==="function")pushAccountSync();
+   toast(t("savedOk"))};
  $("#bk-delete-selected").onclick=()=>{const selIdx=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);
    if(!selIdx.length)return toast(t("selectProfilesFirst"));
    confirmModal(t("confirmDelete"),()=>{
@@ -3210,7 +3301,7 @@ PAGE_RENDER.bulk=function(main){
       ()=>{try{recordProfileRemoved(gone.map(x=>x.p.name))}catch(e){}},
       ()=>{gone.forEach(x=>bulkProfiles.splice(
         Math.min(x.i,bulkProfiles.length),0,x.p));
-       window.__bkSelectedNames=selBefore;saveLocal();renderList()})})};
+       setSelectedNames(selBefore);renderList()})})};
  $("#bk-folder").onclick=async()=>{if(!window.showDirectoryPicker)return toast(t("folderNote2"),6000);
    await restoreFolderHandle();
    if(folderHandle&&await folderPermState()!=="granted"){
