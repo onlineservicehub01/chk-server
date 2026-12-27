@@ -705,9 +705,36 @@ function selectedProfileNames(){
 function setSelectedNames(names){
  window.__bkSelectedNames=[...new Set(names||[])];
  const set=new Set(window.__bkSelectedNames);
- bulkProfiles.forEach(p=>{p.selected=set.has(p.name)});
+ /* Selection IS the download set (owner 2026-12-27: 1 profile
+    select + Save + Video 3, phir bhi all pages downloading lagi).
+    Tick on = sirf wohi download, tick off = kabhi download nahi.
+    download flag bhi selection ke saath bandh diya taake Run All /
+    Start Downloading ka koi fallback unselected page na chala sake,
+    aur updatedAt stamp taake account-sync merge purani remote copy
+    se selection wapas na mita sake. */
+ bulkProfiles.forEach(p=>{const on=set.has(p.name);
+  if(p.selected!==on||p.download!==on)p.updatedAt=Date.now();
+  p.selected=on;p.download=on});
  saveLocal();return window.__bkSelectedNames}
-window.__chkSelection={selectedProfileNames,setSelectedNames};
+/* Start Downloading targets: saved selection hi chalegi; selection
+   khaali ho to sirf Download-tick walay; dono khaali hon to kuch
+   nahi (all-pages fallback kabhi nahi). */
+function bulkStartTargets(){
+ const sel=selectedProfileNames();
+ if(sel.length)return bulkProfiles.filter(p=>sel.includes(p.name));
+ return bulkProfiles.filter(p=>p.download!==false)}
+/* First/top row edit bulk-apply sirf SELECTED profiles par hota
+   hai; selection na ho ya edited row selected na ho to sirf wohi
+   row. Unselected page ki setting kabhi nahi badalti. */
+function bulkEditTargets(rows,editedIndex){
+ const sel=selectedProfileNames();
+ const edited=bulkProfiles[editedIndex];
+ if(rows&&rows.length&&editedIndex===rows[0].i&&sel.length&&
+    edited&&sel.includes(edited.name))
+  return bulkProfiles.filter(p=>sel.includes(p.name));
+ return edited?[edited]:[]}
+window.__chkSelection={selectedProfileNames,setSelectedNames,
+ bulkStartTargets,bulkEditTargets};
 
 /* ---------------- Account settings sync (all devices, same Gmail) ----
    Owner order 2026-12-27: settings/profiles applied on one device must
@@ -2784,8 +2811,12 @@ async function runProfiles(names){
     Run All means every ticked (Download on) profile. */
  const saved=selectedProfileNames();
  const selNames=names||(saved.length?saved:null);
- const bulks=bulkProfiles.filter(p=>p.download!==false&&(!selNames||selNames.includes(p.name)));
- const directs=directProfiles.filter(p=>p.download!==false&&(!selNames||selNames.includes(p.name)));
+ /* Selection ho to SIRF selected — unselected page kisi fallback
+    se kabhi nahi. Selection na ho to Download-tick walay hi. */
+ const bulks=bulkProfiles.filter(p=>selNames?
+  selNames.includes(p.name):p.download!==false);
+ const directs=directProfiles.filter(p=>selNames?
+  selNames.includes(p.name):p.download!==false);
  if(!bulks.length&&!directs.length){setWorker("queue","error");return toast(t("selectProfilesFirst"))}
  renderQueue();updateQueueSummary();
  let started=0;
@@ -3644,8 +3675,15 @@ PAGE_RENDER.bulk=function(main){
    setSelectedNames([...kept,
     ...$$(".bk-sel").filter(c=>c.checked).map(c=>bulkProfiles[+c.value].name)])};
   $$("[data-f]").forEach(el=>el.oninput=el.onchange=()=>{const p=bulkProfiles[+el.dataset.i];const v=el.type==="checkbox"?el.checked:Number(el.value)||0;
-    const applyAll=rows.length&&+el.dataset.i===rows[0].i&&(el.type!=="checkbox"||el.checked);
-    (applyAll?bulkProfiles:[p]).forEach(q=>{q[el.dataset.f]=v;overrides[q.name]=overrides[q.name]||{};overrides[q.name].clips=q.clips;overrides[q.name].clipCount=q.clipCount;overrides[q.name].customSkip=!!q.customSkip});
+    /* Bulk-apply sirf selected profiles tak; unselected kabhi nahi. */
+    const targets=(el.type!=="checkbox"||el.checked)?
+     bulkEditTargets(rows,+el.dataset.i):[p];
+    targets.forEach(q=>{q[el.dataset.f]=v;q.updatedAt=Date.now();overrides[q.name]=overrides[q.name]||{};overrides[q.name].clips=q.clips;overrides[q.name].clipCount=q.clipCount;overrides[q.name].customSkip=!!q.customSkip});
+    /* Download tick haath se badla jaye to selection bhi waisi hi
+       ho jaye, taake dono tick systems kabhi alag na hon. */
+    if(el.dataset.f==="download"&&targets.length===1&&p)
+     setSelectedNames(bulkProfiles.filter(q=>q.download!==false)
+      .map(q=>q.name));
     saveLocal();
     /* Number typing must not rerender (focus/caret loss made
        multi-digit Video/Clip/Daily counts unreliable). */
@@ -3720,13 +3758,15 @@ PAGE_RENDER.bulk=function(main){
  $("#bk-search").oninput=renderList;
  $("#bk-refresh").onclick=async()=>{if(window.refreshBulkDocs)await refreshBulkDocs();renderList()};
  $("#bk-sort").onclick=()=>{bulkProfiles.sort((a,b)=>a.name.localeCompare(b.name));saveLocal();renderList()};
- $("#bk-sel-dl").onclick=()=>{bulkProfiles.forEach(p=>p.download=true);saveLocal();renderList()};
- $("#bk-desel-dl").onclick=()=>{bulkProfiles.forEach(p=>p.download=false);saveLocal();renderList()};
+ $("#bk-sel-dl").onclick=()=>{setSelectedNames(bulkProfiles.map(p=>p.name));renderList()};
+ $("#bk-desel-dl").onclick=()=>{setSelectedNames([]);renderList()};
  $("#bk-sel-clips").onclick=()=>{bulkProfiles.forEach(p=>{p.clips=true;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=true});saveLocal();renderList()};
  $("#bk-desel-clips").onclick=()=>{bulkProfiles.forEach(p=>{p.clips=false;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=false});saveLocal();renderList()};
  const bkApply=$("#bk-apply");if(bkApply)bkApply.onclick=()=>{const n=Math.max(1,Number(val("bk-apply-count"))||2);const sel=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);const targets=sel.length?sel:bulkProfiles.map((_,i)=>i);targets.forEach(i=>{const p=bulkProfiles[i];p.clips=true;p.clipCount=n;overrides[p.name]=overrides[p.name]||{};overrides[p.name].clips=true;overrides[p.name].clipCount=n});S.clips.enabled=true;S.clips.mode="parts";S.clips.perVideo=n;saveSettings();saveLocal();renderList();toast(t("savedOk"))};
  $("#bk-add").onclick=()=>editBulk(null,renderList);
- $("#bk-download-all").onclick=()=>{const sel=$$(".bk-sel").filter(c=>c.checked).map(c=>+c.value);const targets=sel.length?sel.map(i=>bulkProfiles[i]):bulkProfiles.filter(p=>p.download!==false);targets.forEach(p=>downloadBulkToday(p,S.quality));showPage("run")};
+ $("#bk-download-all").onclick=()=>{const targets=bulkStartTargets();
+   if(!targets.length)return toast(t("selectProfilesFirst"));
+   targets.forEach(p=>downloadBulkToday(p,S.quality));showPage("run")};
  $("#bk-save").onclick=()=>{
    /* Save = settings + selection persisted per Gmail + synced now,
       so Run All any time later uses exactly these. */
