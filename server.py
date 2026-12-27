@@ -2121,8 +2121,8 @@ def _invidious_info(base, vid):
             formats.append({
                 "format_id": str(f.get("itag") or "18"), "url": f["url"],
                 "ext": f.get("container") or "mp4",
-                "height": int(re.sub(r"\D", "", f.get("qualityLabel")
-                                     or "360") or 360),
+                "height": int((re.match(r"(\d+)", f.get("qualityLabel")
+                                        or "360") or [0, 360])[1]),
                 "vcodec": "avc1", "acodec": "mp4a.40.2",
                 "tbr": (int(f["bitrate"]) / 1000 if f.get("bitrate")
                         else None)})
@@ -2135,8 +2135,9 @@ def _invidious_info(base, vid):
             "format_id": str(f.get("itag") or ""),
             "url": f["url"],
             "ext": "mp4" if "mp4" in mime else "webm",
-            "height": (int(re.sub(r"\D", "", f.get("qualityLabel") or "")
-                           or 0) or None) if is_video else None,
+            "height": (int((re.match(r"(\d+)", f.get("qualityLabel")
+                                    or "") or [0, 0])[1]) or None)
+            if is_video else None,
             "vcodec": _codec_from_type(mime, "video") if is_video else "none",
             "acodec": "none" if is_video else _codec_from_type(mime, "audio"),
             "tbr": (int(f["bitrate"]) / 1000 if f.get("bitrate") else None),
@@ -3756,7 +3757,12 @@ class Handler(BaseHTTPRequestHandler):
             resume_from, resume_from + first_size - 1)
         resp = open_public(url, headers=first_headers, timeout=30)
         total = None
-        if getattr(resp, "status", 200) == 206:
+        # Some proxies (Invidious companion) honor Range but send no
+        # total (Content-Range: bytes 0-262143/*). The body then ends
+        # at first_size and must NOT be treated as the whole file:
+        # keep fetching the next ranges until a short/416 answer.
+        partial_range = getattr(resp, "status", 200) == 206
+        if partial_range:
             match = re.search(r"/(\d+)\s*$",
                               resp.headers.get("Content-Range") or "")
             if match:
@@ -3782,12 +3788,15 @@ class Handler(BaseHTTPRequestHandler):
             if not first_chunk:
                 current.close()
                 raise ConnectionError("first byte timeout")
+            # known_length may be an estimate (tbr x duration):
+            # show it as total for progress, never as Content-Length
+            # (a wrong Content-Length truncates/hangs the client).
             self.stream_response(
                 filename, content_type,
-                (total - resume_from) if total else known_length,
+                (total - resume_from) if total else None,
                 height=height,
                 extra={"X-CHK-Resume": resume_from,
-                       "X-CHK-Total": total or ""})
+                       "X-CHK-Total": total or known_length or ""})
             self.wfile.write(first_chunk)
             _download_gate.touch(getattr(self, "_gate_ticket", None))
             sent += len(first_chunk)
@@ -3809,7 +3818,10 @@ class Handler(BaseHTTPRequestHandler):
                         _download_gate.touch(
                             getattr(self, "_gate_ticket", None))
                         sent += len(data)
-                    if not total or resume_from + sent >= total:
+                    if total and resume_from + sent >= total:
+                        current.close()
+                        return
+                    if not total and not partial_range:
                         current.close()
                         return
                     raise ConnectionError("upstream ended early")
@@ -3818,16 +3830,27 @@ class Handler(BaseHTTPRequestHandler):
                     raise
                 except Exception:
                     current.close()
-                    if not total or attempt >= 60:
+                    if attempt >= 60:
                         raise
                     attempt += 1
                     time.sleep(min(1.0, 0.15 * attempt))
                     ranged = dict(headers or {})
                     ranged["Range"] = "bytes=%d-" % (resume_from + sent)
-                    current = open_public(url, headers=ranged, timeout=30)
+                    try:
+                        current = open_public(url, headers=ranged,
+                                              timeout=30)
+                    except urllib.error.HTTPError as http_err:
+                        if http_err.code == 416 and sent:
+                            return  # exact end reached
+                        raise
                     if getattr(current, "status", 200) != 206:
                         current.close()
                         raise ValueError("resume not possible")
+                    match = re.search(
+                        r"/(\d+)\s*$",
+                        current.headers.get("Content-Range") or "")
+                    if match:
+                        total = int(match.group(1))
         ranges = [(resume_from, min(resume_from + first_size, total) - 1)]
         ranges += [(start, min(start + range_size, total) - 1)
                    for start in range(resume_from + first_size, total,
@@ -4466,9 +4489,14 @@ class Handler(BaseHTTPRequestHandler):
                         headers, page_url=info.get("webpage_url"))
                 ext = fmt.get("ext") or "mp4"
                 try:
+                    est = fmt.get("filesize") or fmt.get("filesize_approx")
+                    if not est and fmt.get("tbr") and info.get("duration"):
+                        est = int(fmt["tbr"] * 1000 / 8
+                                  * float(info["duration"]))
                     self.stream_url(fmt["url"], headers,
                                     safe_filename(title, ext), "video/mp4",
                                     height=fmt.get("height"),
+                                    known_length=est or None,
                                     resume_from=body.get("resume_from") or 0)
                 except Exception as err:  # try next format
                     if getattr(self, "_response_started", False):
