@@ -485,9 +485,11 @@ function scheduleUndo(label,commit,restore){
   done:false,expires:Date.now()+UNDO_MS,timer:null};
  e.timer=setTimeout(()=>commitUndo(e),UNDO_MS);
  undoQueue.push(e);renderUndoBar();return e}
+let undoRestoring=false;
 function undoEntry(e){if(!e||e.done)return false;e.done=true;
  clearTimeout(e.timer);undoQueue=undoQueue.filter(x=>x!==e);
- renderUndoBar();try{e.restore&&e.restore()}catch(err){}
+ renderUndoBar();undoRestoring=true;
+ try{e.restore&&e.restore()}catch(err){}finally{undoRestoring=false}
  toast(t("undoRestored"));return true}
 function commitUndo(e){if(!e||e.done)return false;e.done=true;
  clearTimeout(e.timer);undoQueue=undoQueue.filter(x=>x!==e);
@@ -1612,6 +1614,8 @@ function ensureExt(filename,mime){
  const map={"video/mp4":".mp4","video/webm":".webm","video/quicktime":".mov","audio/mpeg":".mp3","audio/mp4":".m4a","image/jpeg":".jpg","image/png":".png","image/webp":".webp","text/plain":".txt","text/csv":".csv"};
  return filename+(map[String(mime||"").split(";")[0].trim()]||".mp4")}
 function anchorSave(blob,filename){
+ /* Undo sirf cheez wapas lata hai, koi sheet/file download nahi */
+ if(typeof undoRestoring!=="undefined"&&undoRestoring)return Promise.resolve(filename);
  const job=async()=>{
    const wait=Math.max(0,800-(Date.now()-lastAnchorAt));
    if(wait)await new Promise(r=>setTimeout(r,wait));
@@ -1903,8 +1907,8 @@ async function runDownload(item){
  renderQueue();pumpQueue();updateRunStatus();
 }
 /* Undo helpers for download cancels: snapshot queue items so Undo
-   brings the same video panels back (waiting items re-queue and
-   download again; save-failed items keep their blob for Retry Save;
+   brings the same video panels back (waiting items come back PAUSED (Undo par koi file/sheet
+   download nahi hoti; Resume dabane par download hoga); save-failed items keep their blob for Retry Save;
    done items come back as done, never re-downloaded). */
 function snapshotQueue(){return dlQueue.map(i=>({item:i,status:i.status,
  pendingSave:i.pendingSave,paused:i.paused}))}
@@ -1916,7 +1920,7 @@ function restoreQueueSnapshot(snap){
   else if(x.status==="save-failed"&&x.pendingSave){
    i.status="save-failed";i.canceled=false;i.pendingSave=x.pendingSave;
    i.paused=false}
-  else{i.status="canceled";prepareResume(i)}});
+  else{i.status="canceled";prepareResume(i);i.paused=true}});
  renderQueue();pumpQueue();updateRunStatus()}
 window.__undoQueue={snapshotQueue,restoreQueueSnapshot};
 function renderQueue(){const host=$("#dl-queue");if(!host)return;
