@@ -2396,6 +2396,13 @@ def extract_info(url, force=False, impersonate=False):
                     _extract_cache.popitem(last=False)
             return fast
         if yt_dlp is None:
+            if is_youtube_url(url):
+                info = _youtube_fallback_info(url)
+                if info:
+                    info["_chk_extracted_at"] = time.time()
+                    with _extract_lock:
+                        _extract_cache[url] = (time.time(), info)
+                    return info
             raise ValueError("The download engine is not available right now.")
         base_opts = {"quiet": True, "no_warnings": True,
                      "skip_download": True, "noplaylist": True,
@@ -3712,6 +3719,13 @@ class Handler(BaseHTTPRequestHandler):
                          "attachment; filename*=UTF-8''" + quote(filename))
         if length:
             self.send_header("Content-Length", str(length))
+        else:
+            # No Content-Length + HTTP/1.1 keep-alive = client body
+            # kabhi khatam nahi hoti (server agli request ka, client
+            # EOF ka intezaar) — 0.6MB par atak kar Failed. Close hi
+            # is stream ka EOF hai.
+            self.send_header("Connection", "close")
+            self.close_connection = True
         for key, value in (extra or {}).items():
             self.send_header(key, str(value))
         self.security_headers()
@@ -3755,7 +3769,22 @@ class Handler(BaseHTTPRequestHandler):
         first_headers = dict(headers or {})
         first_headers["Range"] = "bytes=%d-%d" % (
             resume_from, resume_from + first_size - 1)
-        resp = open_public(url, headers=first_headers, timeout=30)
+        try:
+            resp = open_public(url, headers=first_headers, timeout=30)
+        except urllib.error.HTTPError as http_err:
+            if resume_from and (http_err.code == 416 or (
+                    http_err.code >= 500 and known_length
+                    and resume_from >= known_length * 0.98)):
+                # Client ke paas poori file pehle se hai (estimate
+                # total ki wajah se resume hua tha): khaali complete
+                # jawab, client apne bytes se file bana le ga.
+                self.stream_response(
+                    filename, content_type, 0, height=height,
+                    extra={"X-CHK-Resume": resume_from,
+                           "X-CHK-Total": resume_from,
+                           "X-CHK-Total-Exact": "1"})
+                return
+            raise
         total = None
         # Some proxies (Invidious companion) honor Range but send no
         # total (Content-Range: bytes 0-262143/*). The body then ends
@@ -3789,6 +3818,13 @@ class Handler(BaseHTTPRequestHandler):
             first_chunk = current.read1(1 << 20)
             if not first_chunk:
                 current.close()
+                if resume_from:
+                    self.stream_response(
+                        filename, content_type, 0, height=height,
+                        extra={"X-CHK-Resume": resume_from,
+                               "X-CHK-Total": resume_from,
+                               "X-CHK-Total-Exact": "1"})
+                    return
                 raise ConnectionError("first byte timeout")
             # known_length may be an estimate (tbr x duration):
             # show it as total for progress, never as Content-Length
@@ -3798,7 +3834,8 @@ class Handler(BaseHTTPRequestHandler):
                 (total - resume_from) if total else None,
                 height=height,
                 extra={"X-CHK-Resume": resume_from,
-                       "X-CHK-Total": total or known_length or ""})
+                       "X-CHK-Total": total or known_length or "",
+                       "X-CHK-Total-Exact": "1" if total else "0"})
             self.wfile.write(first_chunk)
             _download_gate.touch(getattr(self, "_gate_ticket", None))
             sent += len(first_chunk)
@@ -3958,7 +3995,8 @@ class Handler(BaseHTTPRequestHandler):
         self.stream_response(filename, content_type, total - resume_from,
                              height=height,
                              extra={"X-CHK-Resume": resume_from,
-                                    "X-CHK-Total": total})
+                                    "X-CHK-Total": total,
+                                    "X-CHK-Total-Exact": "1"})
         try:
             range_deadline = time.time() + 300
             for index in range(len(ranges)):
@@ -3996,11 +4034,13 @@ class Handler(BaseHTTPRequestHandler):
                 return None
             match = re.search(r"/(\d+)\s*$",
                               resp.headers.get("Content-Range") or "")
-            if not match:
-                return None
-            total = int(match.group(1))
+            # No-total proxy (Invidious companion): total None,
+            # pump bounded ranges se EOF tak jata hai. Pehle ye
+            # None return karta tha aur ffmpeg seedha proxy URL
+            # par latak jata tha (brand/clips/captions path).
+            total = int(match.group(1)) if match else None
             first = resp.read()
-            if not first or total <= len(first):
+            if not first or (total and total <= len(first)):
                 return None
             base_headers = dict(fmt.get("http_headers") or {})
             if "tiktok" in (fmt.get("url") or ""):
@@ -4024,6 +4064,41 @@ class Handler(BaseHTTPRequestHandler):
         not. Bounded memory: at most `connections` 2MB ranges held."""
         total = source["total"]
         first = source["first"]
+        if not total:
+            # Unknown total: bounded 256KB ranges, short/416 = EOF.
+            try:
+                out.write(first); out.flush()
+                start = len(first)
+                while not stop.is_set():
+                    ranged = dict(source["headers"])
+                    ranged["Range"] = "bytes=%d-%d" % (
+                        start, start + (256 << 10) - 1)
+                    try:
+                        with open_public(source["url"], headers=ranged,
+                                         timeout=30) as part:
+                            if getattr(part, "status", 200) != 206:
+                                return
+                            data = part.read()
+                    except urllib.error.HTTPError as http_err:
+                        if http_err.code == 416:
+                            return
+                        raise
+                    if not data:
+                        return
+                    out.write(data); out.flush()
+                    start += len(data)
+                    if len(data) < (256 << 10):
+                        return
+            except (BrokenPipeError, ConnectionResetError, OSError,
+                    ValueError):
+                pass
+            finally:
+                stop.set()
+                try:
+                    out.close()
+                except Exception:
+                    pass
+            return
         range_size = 2 << 20
         ranges = [(len(first), min(len(first) + range_size, total) - 1)]
         ranges += [(st, min(st + range_size, total) - 1)
@@ -4735,7 +4810,10 @@ class Handler(BaseHTTPRequestHandler):
                     pass
                 raise ValueError("This download could not be processed. "
                                  "Please try another quality or link.")
-            self.stream_response(filename, content_type, height=height)
+            self.stream_response(
+                filename, content_type, height=height,
+                extra={"X-CHK-Resume": 0, "X-CHK-Total": "",
+                       "X-CHK-Total-Exact": "0"})
             self.wfile.write(first)
             self.pipe_stream(proc.stdout)
         finally:

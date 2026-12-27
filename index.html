@@ -2395,6 +2395,11 @@ async function runDownload(item){
       parts.length=0;item.loaded=0;item.resumeOffset=0}
     item.total=totalHeader||(item.resumeOffset+
       Number(res.headers.get("Content-Length")||0));
+    /* Estimate total (tbr x duration) asal size se bara ho sakta
+       hai: sirf exact total hi completion ka mayar hai, warna
+       poori file ke baad bhi "stalled" resume loop chalta tha. */
+    item.totalExact=res.headers.get("X-CHK-Total-Exact")==="1"||
+      (!totalHeader&&!!res.headers.get("Content-Length"));
     item.actualHeight=Number(res.headers.get("X-CHK-Height")||0);
     const reader=res.body.getReader();item.reader=reader;
     let lastT=Date.now(),lastLoaded=item.loaded;
@@ -2410,7 +2415,7 @@ async function runDownload(item){
       const now=Date.now();
       if(now-lastT>750){item.speed=(item.loaded-lastLoaded)/((now-lastT)/1000);lastT=now;lastLoaded=item.loaded;if(!document.hidden)renderQueueItem(item)}
     }
-    if(item.total&&item.loaded<item.total)
+    if(item.totalExact&&item.total&&item.loaded<item.total)
       throw new Error("stalled");
     clearInterval(watchdog);break;
    }catch(e){
