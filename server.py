@@ -1648,9 +1648,19 @@ def rate_ok(bucket, ip):
 BLOCKED_HOSTS = {"localhost", "metadata.google.internal", "instance-data"}
 
 
-def validate_public_url(url):
-    """Return the URL if it is a public http(s) URL, else raise ValueError."""
-    if not url or len(str(url)) > 2048:
+def validate_public_url(url, max_length=2048):
+    """Return the URL if it is a public http(s) URL, else raise ValueError.
+
+    The 2048 cap is for links a user pastes. Server-extracted media
+    URLs are signed CDN/proxy URLs and can legitimately be longer:
+    Invidious companion URLs for YFq-ZNLBYUg measured 2049-2191
+    chars on 2026-12-27, so validating them with the user-link cap
+    made every live download fail with "Invalid link." even though
+    extraction had already proved bytes flow. Callers validating an
+    extracted media URL pass a larger max_length; every other check
+    (scheme, credentials, port, DNS/private-IP) is identical.
+    """
+    if not url or len(str(url)) > max_length:
         raise ValueError("Invalid link.")
     # Bare YouTube links pasted without a scheme (youtube.com/shorts/..,
     # www.youtube.com/.., youtu.be/..) are valid owner links, not
@@ -1684,9 +1694,16 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def open_public(url, headers=None, timeout=30, max_redirects=5):
-    """Open a public URL, re-validating every redirect hop."""
-    current = validate_public_url(url)
+def open_public(url, headers=None, timeout=30, max_redirects=5,
+                max_length=16384):
+    """Open a public URL, re-validating every redirect hop.
+
+    Callers pass server-extracted media/thumbnail/subtitle/export
+    URLs (a user-pasted link is validated with the 2048 cap before
+    it ever reaches here), so the default length allowance is the
+    signed-media-URL one. SSRF checks are unchanged.
+    """
+    current = validate_public_url(url, max_length=max_length)
     opener = urllib.request.build_opener(_NoRedirect)
     for _ in range(max_redirects + 1):
         req = urllib.request.Request(current, headers={
@@ -1700,7 +1717,8 @@ def open_public(url, headers=None, timeout=30, max_redirects=5):
                 if not location:
                     raise
                 from urllib.parse import urljoin
-                current = validate_public_url(urljoin(current, location))
+                current = validate_public_url(urljoin(current, location),
+                                              max_length=max_length)
                 continue
             raise
     raise ValueError("Too many redirects.")
@@ -4128,8 +4146,14 @@ class Handler(BaseHTTPRequestHandler):
             # par latak jata tha (brand/clips/captions path).
             total = int(match.group(1)) if match else None
             first = resp.read()
-            if not first or (total and total <= len(first)):
+            if not first:
                 return None
+            # Small file (e.g. 81KB audio): first chunk IS the whole
+            # file. Returning None here forced ffmpeg onto the direct
+            # URL, which some companion proxies 403 — the pump writes
+            # `first` and is done, so keep it as a valid source.
+            if total and total < len(first):
+                first = first[:total]
             base_headers = dict(fmt.get("http_headers") or {})
             if "tiktok" in (fmt.get("url") or ""):
                 base_headers = tiktok_headers(base_headers)
@@ -4549,9 +4573,17 @@ class Handler(BaseHTTPRequestHandler):
         headers = fmt.get("http_headers") or {}
         if "tiktok" in (fmt.get("url") or ""):
             headers = tiktok_headers(headers)
+        if not any(k.lower() == "user-agent" for k in headers):
+            # Some companion proxies 403 ffmpeg's default Lavf
+            # User-Agent while serving the same URL to a browser UA
+            # (yt.chocolatemoo53.com, verified 2026-12-27).
+            args += ["-user_agent",
+                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                     "AppleWebKit/537.36 (KHTML, like Gecko) "
+                     "Chrome/131.0.0.0 Safari/537.36"]
         if headers:
             args += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items())]
-        args += ["-i", validate_public_url(fmt["url"])]
+        args += ["-i", validate_public_url(fmt["url"], max_length=16384)]
         return args
 
     def stream_audio(self, fmt, title, body):
