@@ -80,6 +80,12 @@ h1 .tick svg,h2 .tick svg{width:22px;height:22px}
 .count-box .num{font-size:30px;font-weight:900;color:var(--yellow);line-height:1.1;font-variant-numeric:tabular-nums}
 .count-box .lbl{color:var(--muted);font-size:12px;margin-top:2px}
 .myplan-life{text-align:center;font-size:24px;font-weight:900;color:#4ade80;background:rgba(2,10,42,.72);border:1px solid rgba(74,222,128,.55);border-radius:12px;padding:16px 8px;margin-bottom:14px}
+.myplan-start{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:rgba(2,10,42,.72);border:1px solid rgba(255,210,31,.65);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.myplan-start .cal{font-size:34px;line-height:1}
+.myplan-start .lbl{color:var(--yellow);font-weight:900;font-size:13px;letter-spacing:.4px;text-transform:uppercase}
+.myplan-start .date{font-size:21px;font-weight:900;color:#fff;word-break:break-word}
+.myplan-start .note{color:var(--muted);font-size:13px;margin-top:2px}
+.myplan-start .chip{margin-inline-start:auto;background:linear-gradient(180deg,#ffe066,#f5b301);color:#3a2a00;font-weight:900;border-radius:999px;padding:6px 14px;font-size:14px;white-space:nowrap}
 .myplan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
 .myplan-item{background:rgba(4,18,54,.62);border:1px solid rgba(61,111,224,.55);border-radius:10px;padding:11px 13px;min-width:0}
 .myplan-item .k{color:var(--muted);font-size:12px;margin-bottom:3px}
@@ -967,6 +973,13 @@ function usedTodayOnDevice(){
  return historyLog.filter(h=>new Date(h.time*1000).toDateString()===today).length}
 function myPlanCardHtml(){
  return '<div class="myplan" id="my-plan-card"><div id="my-plan-body"></div></div>'}
+function planStartInfo(added,nowMs){
+ if(!added)return null;
+ const a=new Date(added*1000),n=new Date(nowMs==null?Date.now():nowMs);
+ const aDay=new Date(a.getFullYear(),a.getMonth(),a.getDate());
+ const nDay=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+ const daysAgo=Math.max(0,Math.round((nDay-aDay)/86400000));
+ return {daysAgo:daysAgo,dayNumber:daysAgo+1}}
 function renderMyPlan(){
  const host=$("#my-plan-body");if(!host)return;
  const ps=currentPlanStatus();if(!ps){host.innerHTML="";return}
@@ -987,7 +1000,6 @@ function renderMyPlan(){
  const dailyLim=lim.unlimited?null:lim.videos_per_day;
  const items=[
   [t("amountPaid"),amount,"gold"],
-  [t("startDate"),ps.added?esc(fmtPlanDT(ps.added)):"—",""],
   [t("expiryDateTime"),ps.lifetime?esc(t("lifetimeNoExpiry")):esc(fmtPlanDT(ps.expires)),""],
   [t("videosPerDay"),limVal(lim.videos_per_day),""],
   [t("profilesLimit"),limVal(lim.profiles),""],
@@ -997,6 +1009,16 @@ function renderMyPlan(){
  items.push([t("usedTodayDevice"),String(used),""]);
  if(dailyLim!=null)items.push([t("remainingToday"),String(Math.max(0,dailyLim-used)),"gold"]);
  const acctEmail=String((session&&session.email)||acctKey()||"");
+ const si=planStartInfo(ps.added);
+ const startBanner='<div class="myplan-start"><span class="cal" aria-hidden="true">📅</span><div>'+
+  '<div class="lbl">'+esc(t("subStartDate"))+'</div>'+
+  (si?'<div class="date">'+esc(fmtPlanDT(ps.added))+'</div>'+
+      '<div class="note">'+esc(t("subStartNote"))+'</div></div>'+
+      '<span class="chip">'+esc(si.daysAgo===0?t("subStartedToday"):
+        t("subDay").replace("{n}",si.dayNumber)+" • "+t("subDaysAgo").replace("{n}",si.daysAgo))+'</span>'
+     :'<div class="date">'+esc(t("subFromBeginning"))+'</div>'+
+      '<div class="note">'+esc(t("subStartNote"))+'</div></div>')+
+  '</div>';
  host.innerHTML=
   '<div class="myplan-head"><span aria-hidden="true" style="font-size:20px">💎</span>'+
   '<span class="myplan-badge">'+esc(ps.plan||"—")+'</span>'+
@@ -1004,6 +1026,7 @@ function renderMyPlan(){
   '<button class="btn-ghost" id="mp-refresh">↻ '+esc(t("refresh"))+'</button></div>'+
   '<div class="muted" style="margin-bottom:8px;font-weight:700">'+esc(t("loggedInGmail"))+': <span style="color:var(--gold,#ffd54a)">'+esc(acctEmail)+'</span></div>'+
   (isAdmin()?'<div class="myplan-life">👑 '+esc(t("youAreAdmin"))+'</div>':'<div class="myplan-life">👤 '+esc(t("youAreMember"))+'</div>')+
+  startBanner+
   middle+
   '<div class="muted" style="margin-bottom:8px;font-weight:700">'+esc(t("planLimits"))+'</div>'+
   '<div class="myplan-grid">'+items.map(x=>
@@ -2799,9 +2822,9 @@ Object.assign(I18N.roman,{autoNote:"Khudkar run sirf us waqt hota hai jab BH BRO
 Object.assign(I18N.en,{clipsTitle:"Clips — Equal Parts, No Watermark",clipsSub:"Paste one link or unlimited links. Choose how many parts to make, or how many seconds each part should be — BH BROTHER shows the exact plan first, then downloads every part. No watermark anywhere in the video.",clipsLinks:"Video Links (one per line, unlimited)",clipsFolder:"Folder / Profile Name (parts save in its Clips folder)",clipsModeParts:"How many parts?",clipsModeSeconds:"Seconds per part?",partsCount:"Number of Parts",secondsPerPart:"Seconds Per Part",checkParts:"Check Videos & Show Parts",downloadAllClips:"Download All Parts",clipsPreview:"Parts Plan",videoDuration:"Video duration",eachPart:"Each part",totalParts:"Total parts",lastPart:"Last part",partWord:"Part",secondsWord:"seconds",clipsNoWm:"✔ No watermark, no logo, no captions on clips — clean video only.",clipsNeedLink:"Please paste at least one video link.",clipsChecking:"Checking videos…",clipsReady:"Ready — check the plan, then download.",clipsProbeFail:"Could not check this link. Please check the link and try again.",clipsAllEqual:"All parts exactly equal — no part longer or shorter."});
 Object.assign(I18N.ur,{clipsTitle:"کلپس — برابر حصے، کوئی واٹر مارک نہیں",clipsSub:"ایک لنک یا لامحدود لنکس پیسٹ کریں۔ منتخب کریں کتنے حصے بنانے ہیں یا ہر حصہ کتنے سیکنڈ کا ہو — BH BROTHER پہلے مکمل منصوبہ دکھائے گا، پھر ہر حصہ ڈاؤن لوڈ کرے گا۔ ویڈیو میں کہیں بھی واٹر مارک نہیں ہوگا۔",clipsLinks:"ویڈیو لنکس (ہر سطر میں ایک، لامحدود)",clipsFolder:"فولڈر / پروفائل نام (حصے اس کے Clips فولڈر میں محفوظ ہوں گے)",clipsModeParts:"کتنے حصے بنائیں؟",clipsModeSeconds:"ہر حصہ کتنے سیکنڈ کا؟",partsCount:"حصوں کی تعداد",secondsPerPart:"ہر حصے کے سیکنڈ",checkParts:"ویڈیوز چیک کریں اور حصے دکھائیں",downloadAllClips:"تمام حصے ڈاؤن لوڈ کریں",clipsPreview:"حصوں کا منصوبہ",videoDuration:"ویڈیو کی مدت",eachPart:"ہر حصہ",totalParts:"کل حصے",lastPart:"آخری حصہ",partWord:"حصہ",secondsWord:"سیکنڈ",clipsNoWm:"✔ کلپس پر کوئی واٹر مارک، لوگو یا کیپشن نہیں — صرف صاف ویڈیو۔",clipsNeedLink:"براہ کرم کم از کم ایک ویڈیو لنک پیسٹ کریں۔",clipsChecking:"ویڈیوز چیک ہو رہی ہیں…",clipsReady:"تیار ہے — منصوبہ دیکھیں، پھر ڈاؤن لوڈ کریں۔",clipsProbeFail:"یہ لنک چیک نہیں ہو سکا۔ براہ کرم لنک دیکھ کر دوبارہ کوشش کریں۔",clipsAllEqual:"تمام حصے بالکل برابر — کوئی حصہ لمبا یا چھوٹا نہیں۔"});
 Object.assign(I18N.roman,{clipsTitle:"Clips — Barabar Hissay, Koi Watermark Nahi",clipsSub:"Aik link ya lamahdood links paste karain. Muntakhib karain kitnay hissay bananay hain ya har hissa kitnay seconds ka ho — BH BROTHER pehlay mukammal plan dikhaye ga, phir har hissa download karay ga. Video mein kahin bhi watermark nahi hoga.",clipsLinks:"Video Links (har satar mein aik, lamahdood)",clipsFolder:"Folder / Profile Naam (hissay is ke Clips folder mein mehfooz hon gay)",clipsModeParts:"Kitnay hissay banain?",clipsModeSeconds:"Har hissa kitnay seconds ka?",partsCount:"Hisson ki Tadaad",secondsPerPart:"Har hissay ke Seconds",checkParts:"Videos Check karain aur Hissay Dikhain",downloadAllClips:"Tamam Hissay Download karain",clipsPreview:"Hisson ka Plan",videoDuration:"Video ki muddat",eachPart:"Har hissa",totalParts:"Kul hissay",lastPart:"Aakhri hissa",partWord:"Hissa",secondsWord:"seconds",clipsNoWm:"✔ Clips par koi watermark, logo ya caption nahi — sirf saaf video.",clipsNeedLink:"Barah-e-karam kam az kam aik video link paste karain.",clipsChecking:"Videos check ho rahi hain…",clipsReady:"Tayyar hai — plan dekhain, phir download karain.",clipsProbeFail:"Ye link check nahi ho saka. Barah-e-karam link dekh kar dobara koshish karain.",clipsAllEqual:"Tamam hissay bilkul barabar — koi hissa lamba ya chhota nahi."});
-Object.assign(I18N.en,{myPlan:"My Plan",timeRemaining:"Time Remaining",months:"Months",hours:"Hours",minutes:"Minutes",leftWord:"left",lifetimeNoExpiry:"Lifetime — No Expiry",expiryDateTime:"Expiry Date & Time",startDate:"Start Date",amountPaid:"Amount Paid",notApplicable:"Not applicable",planLimits:"Your Plan Limit",videosPerDay:"Videos per day",profilesLimit:"Profiles",clipsPerVideo:"Clips per video",unlimitedWord:"Unlimited",usedTodayDevice:"Used today (on this device)",remainingToday:"Remaining today",bestQuality:"Best quality",loggedInGmail:"Your account is logged in with this Gmail",youAreAdmin:"You are an Admin",youAreMember:"You are a Member"});
-Object.assign(I18N.ur,{myPlan:"میرا پلان",timeRemaining:"باقی وقت",months:"مہینے",hours:"گھنٹے",minutes:"منٹ",leftWord:"باقی",lifetimeNoExpiry:"لائف ٹائم — کوئی اختتام نہیں",expiryDateTime:"ختم ہونے کی تاریخ اور وقت",startDate:"شروع کی تاریخ",amountPaid:"ادا شدہ رقم",notApplicable:"لاگو نہیں",planLimits:"آپ کے پلان کی حد",videosPerDay:"روزانہ ویڈیوز",profilesLimit:"پروفائلز",clipsPerVideo:"ہر ویڈیو کلپس",unlimitedWord:"لامحدود",usedTodayDevice:"آج استعمال شدہ (اس ڈیوائس پر)",remainingToday:"آج باقی",bestQuality:"بہترین معیار",loggedInGmail:"آپ کا اکاؤنٹ اس Gmail سے لاگ اِن ہے",youAreAdmin:"آپ ایڈمن ہیں",youAreMember:"آپ ممبر ہیں"});
-Object.assign(I18N.roman,{myPlan:"Mera Plan",timeRemaining:"Baqi Waqt",months:"Mahinay",hours:"Ghantay",minutes:"Minute",leftWord:"baqi",lifetimeNoExpiry:"Lifetime — Koi Ikhtitam Nahi",expiryDateTime:"Khatam honay ki tareekh aur waqt",startDate:"Shuru ki tareekh",amountPaid:"Ada Shuda Raqam",notApplicable:"Laagu nahi",planLimits:"Aap ke plan ki hadd",videosPerDay:"Rozana videos",profilesLimit:"Profiles",clipsPerVideo:"Har video clips",unlimitedWord:"Lamahdood",usedTodayDevice:"Aaj istemal shuda (is device par)",remainingToday:"Aaj baqi",bestQuality:"Behtareen mayar",loggedInGmail:"Aap ka account is Gmail se login hai",youAreAdmin:"Aap Admin hain",youAreMember:"Aap Member hain"});
+Object.assign(I18N.en,{myPlan:"My Plan",timeRemaining:"Time Remaining",months:"Months",hours:"Hours",minutes:"Minutes",leftWord:"left",lifetimeNoExpiry:"Lifetime — No Expiry",expiryDateTime:"Expiry Date & Time",startDate:"Start Date",amountPaid:"Amount Paid",notApplicable:"Not applicable",planLimits:"Your Plan Limit",videosPerDay:"Videos per day",profilesLimit:"Profiles",clipsPerVideo:"Clips per video",unlimitedWord:"Unlimited",usedTodayDevice:"Used today (on this device)",remainingToday:"Remaining today",bestQuality:"Best quality",loggedInGmail:"Your account is logged in with this Gmail",youAreAdmin:"You are an Admin",youAreMember:"You are a Member",subStartDate:"Subscription Start Date",subStartNote:"The day your Gmail was added and your subscription started.",subStartedToday:"Started today — Day 1",subDay:"Day {n}",subDaysAgo:"started {n} days ago",subFromBeginning:"From the beginning — Main Admin"});
+Object.assign(I18N.ur,{myPlan:"میرا پلان",timeRemaining:"باقی وقت",months:"مہینے",hours:"گھنٹے",minutes:"منٹ",leftWord:"باقی",lifetimeNoExpiry:"لائف ٹائم — کوئی اختتام نہیں",expiryDateTime:"ختم ہونے کی تاریخ اور وقت",startDate:"شروع کی تاریخ",amountPaid:"ادا شدہ رقم",notApplicable:"لاگو نہیں",planLimits:"آپ کے پلان کی حد",videosPerDay:"روزانہ ویڈیوز",profilesLimit:"پروفائلز",clipsPerVideo:"ہر ویڈیو کلپس",unlimitedWord:"لامحدود",usedTodayDevice:"آج استعمال شدہ (اس ڈیوائس پر)",remainingToday:"آج باقی",bestQuality:"بہترین معیار",loggedInGmail:"آپ کا اکاؤنٹ اس Gmail سے لاگ اِن ہے",youAreAdmin:"آپ ایڈمن ہیں",youAreMember:"آپ ممبر ہیں",subStartDate:"سبسکرپشن شروع ہونے کی تاریخ",subStartNote:"جس دن آپ کی Gmail شامل کی گئی اور آپ کی سبسکرپشن شروع ہوئی۔",subStartedToday:"آج ہی شروع ہوئی — پہلا دن",subDay:"دن {n}",subDaysAgo:"{n} دن پہلے شروع ہوئی",subFromBeginning:"شروع سے — Main Admin"});
+Object.assign(I18N.roman,{myPlan:"Mera Plan",timeRemaining:"Baqi Waqt",months:"Mahinay",hours:"Ghantay",minutes:"Minute",leftWord:"baqi",lifetimeNoExpiry:"Lifetime — Koi Ikhtitam Nahi",expiryDateTime:"Khatam honay ki tareekh aur waqt",startDate:"Shuru ki tareekh",amountPaid:"Ada Shuda Raqam",notApplicable:"Laagu nahi",planLimits:"Aap ke plan ki hadd",videosPerDay:"Rozana videos",profilesLimit:"Profiles",clipsPerVideo:"Har video clips",unlimitedWord:"Lamahdood",usedTodayDevice:"Aaj istemal shuda (is device par)",remainingToday:"Aaj baqi",bestQuality:"Behtareen mayar",loggedInGmail:"Aap ka account is Gmail se login hai",youAreAdmin:"Aap Admin hain",youAreMember:"Aap Member hain",subStartDate:"Subscription Shuru honay ki Tareekh",subStartNote:"Jis din aap ki Gmail add hui aur aap ki subscription shuru hui.",subStartedToday:"Aaj hi shuru hui — Day 1",subDay:"Day {n}",subDaysAgo:"{n} din pehlay shuru hui",subFromBeginning:"Shuru se — Main Admin"});
 Object.assign(I18N.en,{googleConnectedStatus:"Google Connected",googleNotConnected:"Google Not Connected",googleExpired:"Google Connected — Tap to Reconnect",connectAgain:"Tap to Reconnect",googleDisconnected:"Google disconnected.",googleChecking:"Checking Google connection…",googleTapReconnect:"Google is connected. Tap to reconnect to continue."});
 Object.assign(I18N.ur,{googleConnectedStatus:"گوگل کنیکٹ ہے",googleNotConnected:"گوگل کنیکٹ نہیں ہے",googleExpired:"گوگل کنیکٹ ہے — دوبارہ کنیکٹ کے لیے ٹیپ کریں",connectAgain:"دوبارہ کنیکٹ کے لیے ٹیپ کریں",googleDisconnected:"گوگل منقطع ہو گیا۔",googleChecking:"گوگل کنکشن چیک ہو رہا ہے…",googleTapReconnect:"گوگل کنیکٹ ہے۔ جاری رکھنے کے لیے دوبارہ کنیکٹ پر ٹیپ کریں۔"});
 Object.assign(I18N.roman,{googleConnectedStatus:"Google Connected Hai",googleNotConnected:"Google Connected Nahi Hai",googleExpired:"Google Connected Hai — Dobara Connect Ke Liye Tap Karain",connectAgain:"Dobara Connect Ke Liye Tap Karain",googleDisconnected:"Google disconnect ho gaya.",googleChecking:"Google connection check ho raha hai…",googleTapReconnect:"Google connected hai. Jaari rakhnay ke liye dobara connect par tap karain."});
