@@ -2413,32 +2413,6 @@ PAGE_RENDER.settings=function(main){
    S.sizeMode=chk("s-datasaver")?"small":val("s-size");S.quality=val("s-quality");
    saveSettings();applyScrollSettings();toast(t("savedOk"));if(S.general.autoRunWhileOpen)autoDailyDownloads("open")};
 };
-PAGE_RENDER.errors=function(main){
- main.innerHTML=pageHead("errorsTitle","errorsSub")+
- '<div class="row" style="margin-bottom:14px"><button class="btn-blue big-btn" id="er-copy">📋 '+esc(t("copyReport"))+'</button>'+
- '<button class="btn-cyan big-btn" id="er-diag">🩺 '+esc(t("diagnostic"))+'</button>'+
- '<button class="btn-red big-btn" id="er-clear">'+esc(t("clearErrors"))+'</button></div>'+
- '<div class="panel"><h3>'+esc(t("currentErrors"))+'</h3><div id="er-current"></div></div>'+
- '<div class="panel"><h3>'+esc(t("lastRunErrors"))+'</h3><div id="er-last"></div></div>'+
- '<div class="panel"><h3>'+esc(t("diagnostic"))+'</h3><div id="er-diag-out" class="muted">—</div></div></div>';
- const renderErr=list=>list.length?'<div class="table-wrap"><table><tr><th>'+esc(t("time"))+'</th><th>'+esc(t("profile"))+'</th><th>'+esc(t("error"))+'</th></tr>'+
-   list.slice().reverse().map(e=>'<tr><td>'+fmtDT(e.time)+'</td><td>'+esc(e.profile||"—")+'</td><td>'+esc(e.message)+'</td></tr>').join("")+'</table></div>'
-   :'<p class="muted">'+esc(t("noErrors"))+'</p>';
- $("#er-current").innerHTML=renderErr(errorLog.current);
- $("#er-last").innerHTML=renderErr(errorLog.last);
- $("#er-copy").onclick=async()=>{const text=errorLog.current.concat(errorLog.last)
-   .map(e=>fmtDT(e.time)+" | "+(e.profile||"-")+" | "+e.message).join("\n");
-   await navigator.clipboard.writeText(text||t("noErrors"));toast(t("copied"))};
- $("#er-clear").onclick=()=>{errorLog={current:[],last:[]};saveLocal();showPage("errors")};
- $("#er-diag").onclick=async()=>{const out=$("#er-diag-out");out.textContent="…";
-   const start=performance.now();
-   try{const h=await (await fetch("/api/health",{cache:"no-store"})).json();
-     const ms=Math.round(performance.now()-start);
-     out.innerHTML="✔ "+esc(t("network"))+": "+esc(t("online"))+" ("+ms+" ms)<br>✔ Google: "+(h.google_configured?"✔":"—")+
-      "<br>✔ "+esc(t("permanentStorage"))+": "+(h.permanent_storage?"✔":esc(t("localFallback")))+
-      "<br>✔ "+esc(t("license"))+": "+esc(t("approved"))}
-   catch(e){out.textContent="✖ "+t("offline")}};
-};
 
 Object.assign(I18N.en,{shareApp:"Share App",shareTitle:"Share BH BROTHER",shareSub:"Share BH BROTHER with your friends, family and team. Anyone can open the link; a plan is needed to log in — Ask Admin.",shareMsg:"BH BROTHER — Babar And Hammad — Fast Multi-Platform Downloader by Online Service Hub. Download videos, photos and posts from social platforms, all at once, without a watermark wherever the platform provides it. Plans: Ask Admin. Owner: Hammad Chaudhry.",shareNative:"Share…",shareWhatsApp:"Share on WhatsApp",shareFacebook:"Share on Facebook",shareX:"Share on X",shareTelegram:"Share on Telegram",copyShareMsg:"Copy Share Message",scanQr:"Scan to open BH BROTHER",allAtOnce:"All at once — every selected video starts downloading together",concurrentAll:"All (every selected video at once)",pauseAll:"Pause All",resumeAll:"Resume All",cancelAll:"Cancel All",startedCount:"started"});
 Object.assign(I18N.ur,{shareApp:"ایپ شیئر کریں",shareTitle:"BH BROTHER شیئر کریں",shareSub:"BH BROTHER اپنے دوستوں، خاندان اور ٹیم کے ساتھ شیئر کریں۔ لنک کوئی بھی کھول سکتا ہے؛ لاگ اِن کے لیے پلان چاہیے — ایڈمن سے پوچھیں۔",shareMsg:"BH BROTHER — آن لائن سروس ہب کا تیز ملٹی پلیٹ فارم ڈاؤن لوڈر۔ سوشل پلیٹ فارمز سے ویڈیوز، تصاویر اور پوسٹس سب ایک ساتھ ڈاؤن لوڈ کریں، جہاں پلیٹ فارم دے وہاں بغیر واٹر مارک کے۔ پلان: ایڈمن سے پوچھیں۔ مالک: حماد چوہدری۔",shareNative:"شیئر کریں…",shareWhatsApp:"واٹس ایپ پر شیئر کریں",shareFacebook:"فیس بک پر شیئر کریں",shareX:"X پر شیئر کریں",shareTelegram:"ٹیلی گرام پر شیئر کریں",copyShareMsg:"شیئر پیغام کاپی کریں",scanQr:"BH BROTHER کھولنے کے لیے اسکین کریں",allAtOnce:"سب ایک ساتھ — ہر منتخب ویڈیو ایک ساتھ ڈاؤن لوڈ شروع ہوتی ہے",concurrentAll:"سب (ہر منتخب ویڈیو ایک ساتھ)",pauseAll:"سب روکیں",resumeAll:"سب دوبارہ شروع کریں",cancelAll:"سب منسوخ کریں",startedCount:"شروع ہو گئیں"});
@@ -2867,26 +2841,66 @@ PAGE_RENDER.usage=function(main){
   a.recent.map(h=>'<tr><td>'+esc(h.title||h.url||"")+'</td><td>'+esc(h.profile||"")+'</td><td>'+fmtDT(h.time)+'</td></tr>').join("")+'</table></div>'
   :'<p class="muted">'+esc(t("noUsage"))+'</p>')+'</div></div>';
  $("#u-refresh").onclick=()=>showPage("usage");setWorker("dashboard","done")};
+function errorSummary(list,nowSec){
+ const dayStart=new Date(nowSec*1000);dayStart.setHours(0,0,0,0);
+ const todayFrom=Math.floor(dayStart.getTime()/1000);
+ const profiles=new Set(list.map(e=>e.profile||"").filter(Boolean));
+ return {total:list.length,
+  today:list.filter(e=>e.time>=todayFrom).length,
+  profiles:profiles.size,
+  last:list.length?Math.max(...list.map(e=>e.time||0)):0}}
+function filterErrors(list,q){
+ q=String(q||"").trim().toLowerCase();if(!q)return list.slice();
+ return list.filter(e=>((e.profile||"")+" "+(e.msg||"")).toLowerCase().includes(q))}
+Object.assign(I18N.en,{erTotal:"Total Errors",erToday:"Errors Today",erProfiles:"Profiles Affected",erLast:"Last Error",erSearch:"Search profile or error…",erAllGood:"All Good",erNoMatch:"No errors match your search.",erShowing:"Showing"});
+Object.assign(I18N.ur,{erTotal:"کل خرابیاں",erToday:"آج کی خرابیاں",erProfiles:"متاثرہ پروفائلز",erLast:"آخری خرابی",erSearch:"پروفائل یا خرابی تلاش کریں…",erAllGood:"سب ٹھیک ہے",erNoMatch:"آپ کی تلاش سے کوئی خرابی نہیں ملی۔",erShowing:"دکھائی جا رہی ہیں"});
+Object.assign(I18N.roman,{erTotal:"Kul Ghaltiyan",erToday:"Aaj ki Ghaltiyan",erProfiles:"Mutasira Profiles",erLast:"Aakhri Ghalti",erSearch:"Profile ya ghalti talaash karain…",erAllGood:"Sab Theek Hai",erNoMatch:"Aap ki talaash se koi ghalti nahi mili.",erShowing:"Dikhai ja rahi hain"});
 PAGE_RENDER.errors=function(main){
+ const sum=errorSummary(errorLog,Math.floor(Date.now()/1000));
+ const stat=(icon,label,val,color)=>'<div class="stat-card" style="border-top:3px solid '+color+'"><div style="font-size:22px">'+icon+'</div><div class="num" style="font-size:26px">'+val+'</div><div class="muted">'+esc(label)+'</div></div>';
+ const badgeColors=["#f59e0b","#38bdf8","#a78bfa","#34d399","#f472b6","#facc15"];
+ const badge=name=>{let h=0;for(const c of name)h=(h*31+c.charCodeAt(0))%997;
+  return '<span style="display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:800;color:#0b1220;background:'+badgeColors[h%badgeColors.length]+'">'+esc(name)+'</span>'};
+ const renderList=q=>{
+  const rows=filterErrors(errorLog,q).slice().reverse();
+  $("#er-count").textContent=rows.length+" / "+errorLog.length;
+  $("#er-list").innerHTML=rows.length?rows.map(e=>
+   '<div style="display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin-bottom:10px;background:linear-gradient(160deg,rgba(120,20,20,.35),rgba(4,18,54,.85));border:1px solid rgba(248,113,113,.45);border-left:4px solid #ef4444;border-radius:12px">'+
+   '<div style="font-size:20px;line-height:1.2">⚠️</div><div style="flex:1;min-width:0">'+
+   '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:4px">'+(e.profile?badge(e.profile):"")+
+   '<span class="muted" style="font-size:12px">🕐 '+esc(fmtDT(e.time))+'</span></div>'+
+   '<div style="word-break:break-word;line-height:1.55">'+esc(e.msg)+'</div></div></div>').join("")
+   :'<p class="muted">'+esc(errorLog.length?t("erNoMatch"):t("noErrors"))+'</p>'};
  main.innerHTML=pageHead("errorsTitle","errorsSub")+
- '<div class="row" style="margin-bottom:14px"><button class="btn-blue big-btn" id="er-copy">📋 '+esc(t("copyReport"))+'</button>'+
- '<button class="btn-cyan big-btn" id="er-diag">🩺 '+esc(t("diagnostic"))+'</button>'+
- '<button class="btn-red big-btn" id="er-clear">'+esc(t("clearErrors"))+'</button></div>'+
- '<div class="panel"><h3>'+esc(t("currentErrors"))+'</h3>'+
- (errorLog.length?'<div class="table-wrap"><table><tr><th>'+esc(t("time"))+'</th><th>'+esc(t("profile"))+'</th><th>'+esc(t("error"))+'</th></tr>'+
-  errorLog.slice().reverse().map(e=>'<tr><td>'+fmtDT(e.time)+'</td><td>'+esc(e.profile||"—")+'</td><td>'+esc(e.msg)+'</td></tr>').join("")+'</table></div>'
-  :'<p class="muted">'+esc(t("noErrors"))+'</p>')+'</div>'+
- '<div class="panel"><h3>'+esc(t("diagnostic"))+'</h3><div id="er-diag-out" class="muted">—</div></div></div>';
+ '<div class="stat-grid">'+
+  stat("⚠️",t("erTotal"),sum.total,sum.total?"#ef4444":"#22c55e")+
+  stat("📅",t("erToday"),sum.today,sum.today?"#f59e0b":"#22c55e")+
+  stat("👤",t("erProfiles"),sum.profiles,"#38bdf8")+
+  stat("🕐",t("erLast"),sum.last?esc(fmtDT(sum.last)):"—","#a78bfa")+
+ '</div>'+
+ (errorLog.length?"":'<div class="panel" style="text-align:center;padding:28px 16px;border:1px solid rgba(34,197,94,.55)"><div style="font-size:44px">✅</div><h3 style="color:#4ade80;margin:8px 0 4px">'+esc(t("erAllGood"))+'</h3><p class="muted">'+esc(t("noErrors"))+'</p></div>')+
+ '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">'+
+ '<input type="text" id="er-search" placeholder="'+esc(t("erSearch"))+'" style="flex:1;min-width:180px">'+
+ '<button class="btn-blue" id="er-copy">📋 '+esc(t("copyReport"))+'</button>'+
+ '<button class="btn-cyan" id="er-diag">🩺 '+esc(t("diagnostic"))+'</button>'+
+ '<button class="btn-red" id="er-clear">'+esc(t("clearErrors"))+'</button></div>'+
+ '<div class="panel"><h3>⚠️ '+esc(t("currentErrors"))+' <span class="muted" style="font-size:13px">('+esc(t("erShowing"))+' <span id="er-count"></span>)</span></h3><div id="er-list"></div></div>'+
+ '<div class="panel"><h3>🩺 '+esc(t("diagnostic"))+'</h3><div id="er-diag-out" class="muted">—</div></div></div>';
+ renderList("");
+ $("#er-search").oninput=e=>renderList(e.target.value);
  $("#er-copy").onclick=async()=>{await navigator.clipboard.writeText(
    errorLog.map(e=>fmtDT(e.time)+" | "+(e.profile||"-")+" | "+e.msg).join("\n")||t("noErrors"));toast(t("copied"))};
  $("#er-clear").onclick=()=>{errorLog=[];saveLocal();showPage("errors")};
  $("#er-diag").onclick=async()=>{const out=$("#er-diag-out");out.textContent="…";
+   const row=(ok,label,val)=>'<div class="row" style="justify-content:space-between;gap:10px;padding:9px 12px;margin-bottom:8px;background:rgba(4,18,54,.7);border:1px solid var(--line);border-radius:10px"><span>'+(ok?"🟢":"🔴")+' <b>'+esc(label)+'</b></span><span class="muted">'+esc(val)+'</span></div>';
    const start=performance.now();
    try{const h=await (await fetch("/api/health",{cache:"no-store"})).json();
-     out.innerHTML="✔ "+esc(t("network"))+": "+esc(t("online"))+" ("+Math.round(performance.now()-start)+" ms)<br>✔ Google: "+(h.google_configured?"✔":"—")+
-      "<br>✔ "+esc(t("permanentStorage"))+": "+(h.permanent_storage?"✔":esc(t("localFallback")))+
-      "<br>✔ "+esc(t("license"))+": "+esc(t("approved"))}
-   catch(e){out.textContent="✖ "+t("offline")}}};
+     out.innerHTML=row(true,t("network"),t("online")+" ("+Math.round(performance.now()-start)+" ms)")+
+      row(!!h.google_configured,"Google",h.google_configured?"✔":"—")+
+      row(!!h.permanent_storage,t("permanentStorage"),h.permanent_storage?"✔":t("localFallback"))+
+      row(true,t("license"),t("approved"))}
+   catch(e){out.innerHTML=row(false,t("network"),t("offline"))}};
+};
 
 /* ---------------- Google Docs ---------------- */
 /* Google connection persistence (owner rule): once connected, the app
