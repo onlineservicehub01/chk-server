@@ -1250,9 +1250,9 @@ Object.assign(I18N.roman,{connectedPlatforms:"Connected Platforms (Sirf Admin)",
 Object.assign(I18N.en,{offlineStatus:"Offline",lastSeen:"Last seen",neverSeen:"Never opened yet",liveNow:"Active now"});
 Object.assign(I18N.ur,{offlineStatus:"آف لائن",lastSeen:"آخری بار دیکھا",neverSeen:"ابھی تک نہیں کھولا",liveNow:"ابھی فعال"});
 Object.assign(I18N.roman,{offlineStatus:"Offline",lastSeen:"Aakhri baar dekha",neverSeen:"Abhi tak nahi khola",liveNow:"Abhi faal"});
-Object.assign(I18N.en,{extraCount:"How many videos?",manualDownloadNote:"Downloading is manual: click Run All Profiles or Start Downloading whenever you want. Each selected profile downloads its saved Video Count of next videos, with its saved Clip Count parts. No daily limit, nothing starts by itself.",autoStarted:"Download started: {n} videos.",autoFolderFallback:"Folder permission is not available, so files will save to Downloads with the profile name first.",todayCap:"today {done}"});
-Object.assign(I18N.ur,{extraCount:"کتنی ویڈیوز؟",manualDownloadNote:"ڈاؤن لوڈنگ دستی ہے: جب چاہیں Run All Profiles یا ڈاؤن لوڈ شروع کریں پر کلک کریں۔ ہر منتخب پروفائل اپنی محفوظ Video Count کے مطابق اگلی ویڈیوز، محفوظ Clip Count حصوں کے ساتھ ڈاؤن لوڈ کرے گا۔ کوئی روزانہ حد نہیں، کچھ خود شروع نہیں ہوتا۔",autoStarted:"ڈاؤن لوڈ شروع ہو گیا: {n} ویڈیوز۔",autoFolderFallback:"فولڈر کی اجازت دستیاب نہیں، اس لیے فائلیں پروفائل نام کے ساتھ Downloads میں محفوظ ہوں گی۔",todayCap:"آج {done}"});
-Object.assign(I18N.roman,{extraCount:"Kitni videos?",manualDownloadNote:"Downloading manual hai: jab chahain Run All Profiles ya Download Shuru karain par click karain. Har muntakhib profile apni saved Video Count ke mutabiq agli videos, saved Clip Count hisson ke saath download karay ga. Koi rozana hadd nahi, kuch khud shuru nahi hota.",autoStarted:"Download shuru ho gaya: {n} videos.",autoFolderFallback:"Folder ki ijazat dastiyab nahi, is liye files profile naam ke saath Downloads mein mehfooz hon gi.",todayCap:"aaj {done}"});
+Object.assign(I18N.en,{extraCount:"How many videos?",manualDownloadNote:"Downloading is manual: click Run All Profiles or Start Downloading whenever you want. Each selected profile downloads its saved Video Count of next videos, with its saved Clip Count parts. No daily limit, nothing starts by itself.",autoStarted:"Download started: {n} videos.",autoFolderFallback:"Folder permission is not available, so files will save to Downloads with the profile name first.",todayCap:"today {done}",videosInPage:"Videos in this page",allProfilesVideos:"All profiles",completedVideos:"Completed videos"});
+Object.assign(I18N.ur,{extraCount:"کتنی ویڈیوز؟",manualDownloadNote:"ڈاؤن لوڈنگ دستی ہے: جب چاہیں Run All Profiles یا ڈاؤن لوڈ شروع کریں پر کلک کریں۔ ہر منتخب پروفائل اپنی محفوظ Video Count کے مطابق اگلی ویڈیوز، محفوظ Clip Count حصوں کے ساتھ ڈاؤن لوڈ کرے گا۔ کوئی روزانہ حد نہیں، کچھ خود شروع نہیں ہوتا۔",autoStarted:"ڈاؤن لوڈ شروع ہو گیا: {n} ویڈیوز۔",autoFolderFallback:"فولڈر کی اجازت دستیاب نہیں، اس لیے فائلیں پروفائل نام کے ساتھ Downloads میں محفوظ ہوں گی۔",todayCap:"آج {done}",videosInPage:"اس پیج میں ویڈیوز",allProfilesVideos:"تمام پروفائلز",completedVideos:"مکمل ویڈیوز"});
+Object.assign(I18N.roman,{extraCount:"Kitni videos?",manualDownloadNote:"Downloading manual hai: jab chahain Run All Profiles ya Download Shuru karain par click karain. Har muntakhib profile apni saved Video Count ke mutabiq agli videos, saved Clip Count hisson ke saath download karay ga. Koi rozana hadd nahi, kuch khud shuru nahi hota.",autoStarted:"Download shuru ho gaya: {n} videos.",autoFolderFallback:"Folder ki ijazat dastiyab nahi, is liye files profile naam ke saath Downloads mein mehfooz hon gi.",todayCap:"aaj {done}",videosInPage:"Is page mein videos",allProfilesVideos:"Tamam profiles",completedVideos:"Mukammal videos"});
 /* ---------------- Auth ---------------- */
 let session=store.get("chk_new_session",null); // {token,role,name,plan,expires,main_admin}
 let googleClientId="",googlePickerKey="";
@@ -1950,7 +1950,7 @@ window.addEventListener("beforeunload",()=>persistQueue(true));
 document.addEventListener("visibilitychange",()=>{
  if(document.hidden)persistQueue(true)});
 function concurrentLimit(){
- if(S.concurrent==="all"||S.concurrent==null)return 6;
+ if(S.concurrent==="all"||S.concurrent==null)return Infinity;
  const n=Number(S.concurrent);
  return Number.isFinite(n)&&n>=1?n:Infinity}
 async function pumpQueue(){
@@ -2278,7 +2278,7 @@ async function runDownload(item){
       item.retryNote=t("serverRestarting");renderQueueItem(item);
       try{await res.text()}catch(e){}
       item.lastProgressAt=Date.now();
-      await new Promise(r=>setTimeout(r,3000+Math.random()*4000));
+      await new Promise(r=>setTimeout(r,1000+Math.random()*1000));
       if(item.canceled)throw new Error("canceled");
       if(isOffline()){await waitForOnline(item);
         if(item.canceled)throw new Error("canceled")}
@@ -2472,12 +2472,24 @@ function updateQueueSummary(){
  bar.style.width=s.pct+"%";
  txt.innerHTML=queueSummaryText(s);
  if(prof)prof.innerHTML=queuePerProfileHtml(s)}
+/* COMPLETED LIST START */
+function completedItems(q){return (Array.isArray(q)?q:[]).filter(i=>i.status==="done")}
+function completedListHtml(q){
+ const done=completedItems(q);
+ if(!done.length)return "";
+ return '<div class="panel" id="dl-completed" style="margin-top:10px"><b>✔ '+esc(t("completedVideos"))+': '+done.length+'</b>'+
+ done.map(i=>'<div style="display:flex;gap:6px;align-items:center;margin-top:4px;font-size:13px;line-height:1.35"><span style="color:#4ade80;font-weight:800">✔</span><span style="min-width:0"><b>'+esc(i.title||i.savedName||i.url||"")+'</b>'+
+  (i.profileName?' <span class="muted">• '+esc(i.profileName)+'</span>':"")+
+  ((i.clip&&(i.clip.part||i.clip.index))?' <span class="muted">• Part '+esc(String(i.clip.part||i.clip.index))+'</span>':"")+
+  (i.total?' <span class="muted">• '+fmtMB(i.total)+'</span>':"")+'</span></div>').join("")+'</div>'}
+/* COMPLETED LIST END */
+window.__chkCompletedList={completedItems,completedListHtml};
 function renderQueue(){const host=$("#dl-queue");if(!host)return;
  const act=dlQueue.filter(i=>["downloading","waiting","saving","save-failed"].includes(i.status)).length;
  const done=dlQueue.filter(i=>i.status==="done").length;
  const head=dlQueue.length?'<div class="panel" style="margin-bottom:10px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><b>⬇ '+dlQueue.length+" "+esc(t("startedCount"))+" • "+act+" "+esc(t("downloading"))+" • "+done+" "+esc(t("downloaded"))+'</b><span class="muted">'+esc(t("allAtOnce"))+'</span></div>'+
   queueSummaryHtml()+(act?'<div class="row" style="margin-top:8px"><button class="btn-orange" data-all="pause">⏸ '+esc(t("pauseAll"))+'</button><button class="btn-green" data-all="resume">▶ '+esc(t("resumeAll"))+'</button><button class="btn-red" data-all="cancel">✖ '+esc(t("cancelAll"))+'</button></div>':"")+'</div>':"";
- host.innerHTML=head+dlQueue.map(itemHtml).join("");
+ host.innerHTML=head+dlQueue.filter(i=>i.status!=="done").map(itemHtml).join("")+completedListHtml(dlQueue);
  host.querySelectorAll("[data-all]").forEach(b=>b.onclick=()=>{
   if(b.dataset.all==="pause"){queuePaused=true;dlQueue.forEach(i=>{if(i.status==="downloading"||i.status==="waiting")i.paused=true})}
   if(b.dataset.all==="resume"){resumeAllDownloads()}
@@ -2514,6 +2526,7 @@ function itemHtml(item){
   (item.status==="failed"||item.status==="canceled"?'<button class="btn-blue" data-act="retry" data-id="'+item.id+'">'+t("resume")+'</button>':"")+
   '</div></div></div>'}
 function renderQueueItem(item){persistQueue();
+ if(item.status==="done"){renderQueue();updateQueueSummary();return}
  const el=document.getElementById("dl-"+item.id);
  if(el){const tmp=document.createElement("div");tmp.innerHTML=itemHtml(item);el.replaceWith(tmp.firstChild);
   tmp.querySelectorAll;renderQueueButtons();updateQueueSummary()}}
@@ -3558,6 +3571,16 @@ function togglePinProfile(p){if(!p)return false;
  p.pinned=!p.pinned;p.pinnedAt=p.pinned?Date.now():0;return p.pinned}
 /* PIN SORT END */
 window.__chkBulkPin={sortPinnedProfiles,togglePinProfile};
+/* BULK VIDEO COUNTS START */
+function bulkVideoCounts(profiles){
+ const list=Array.isArray(profiles)?profiles:[];
+ let videos=0,downloaded=0;
+ for(const p of list){const total=(p.links||[]).length;
+  const done=Math.min((p.done||[]).length,total);
+  videos+=total;downloaded+=done}
+ return {profiles:list.length,videos,downloaded,remaining:videos-downloaded}}
+/* BULK VIDEO COUNTS END */
+window.__chkBulkVideoCounts=bulkVideoCounts;
 PAGE_RENDER.bulk=function(main){
  main.innerHTML=pageHead("bulkTitle","bulkSub")+
  '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><input type="text" id="bk-search" placeholder="Search" style="flex:1;min-width:160px">'+
@@ -3567,14 +3590,16 @@ PAGE_RENDER.bulk=function(main){
  '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn-ghost" id="bk-download-all">⬇ '+esc(t("downloadToday"))+'</button>'+
  '<button class="btn-ghost" id="bk-add">+ '+esc(t("newBulk"))+'</button><button class="btn-ghost" id="bk-save">'+esc(t("save"))+'</button>'+
  '<button class="btn-ghost" id="bk-delete-selected">'+esc(t("remove"))+'</button><button class="btn-ghost" id="bk-folder">'+esc(t("chooseFolder"))+'</button></div>'+
- '<div id="bk-list"></div>'+
+ '<div id="bk-total-videos" style="font-weight:800;margin:0 0 10px"></div><div id="bk-list"></div>'+
  '<p class="muted" style="line-height:1.7">ℹ '+esc(t("bulkNote"))+'</p>';
  if(!Array.isArray(window.__bkSelectedNames))
   window.__bkSelectedNames=bulkProfiles.filter(p=>p.selected).map(p=>p.name);
  const renderList=()=>{const q=val("bk-search").toLowerCase();
+  const bc=bulkVideoCounts(bulkProfiles);
+  const bt=$("#bk-total-videos");if(bt)bt.textContent="🎬 "+t("allProfilesVideos")+": "+bc.profiles+" • "+t("videosInPage")+": "+bc.videos+" • ✔ "+bc.downloaded+" • "+t("remaining")+" "+bc.remaining;
   const rows=sortPinnedProfiles(bulkProfiles.map((p,i)=>({p,i})).filter(x=>!q||x.p.name.toLowerCase().includes(q)));
   $("#bk-list").innerHTML=rows.length?'<div class="table-wrap"><table><tr><th><input type="checkbox" id="bk-all"></th><th>'+esc(t("profile"))+'</th><th>'+esc(t("downloadCol"))+'</th><th>'+esc(t("clips"))+'</th><th>'+esc(t("customSkip"))+'</th><th>'+esc(t("videoCount"))+'</th><th>'+esc(t("clipCount"))+'</th><th>'+esc(t("daily"))+'</th><th>'+esc(t("progress"))+'</th><th></th></tr>'+
-   rows.map(({p,i},ri)=>'<tr class="bk-row" data-profile-row="'+i+'" title="'+esc(t("clickProfileDownload"))+'"><td><input type="checkbox" class="bk-sel" value="'+i+'"'+((window.__bkSelectedNames||[]).includes(p.name)?" checked":"")+'></td><td><button type="button" class="bk-pin'+(p.pinned?" on":"")+'" data-pin="'+i+'" aria-pressed="'+(!!p.pinned)+'" title="'+esc(t(p.pinned?"unpinProfile":"pinProfile"))+'">'+(p.pinned?"⭐":"☆")+'</button><b class="bk-profile-name" data-run-profile="'+i+'" title="'+esc(t("clickProfileDownload"))+'">'+esc(p.name)+'</b>'+(p.pinned?'<span class="bk-pinned-badge">⭐ '+esc(t("pinned"))+'</span>':"")+'<div class="muted">'+p.done.length+' / '+p.links.length+' • '+esc(t("todayCap").replace("{done}",String((normalizeProfileDay(p),p.todayCount))))+'</div></td>'+
+   rows.map(({p,i},ri)=>'<tr class="bk-row" data-profile-row="'+i+'" title="'+esc(t("clickProfileDownload"))+'"><td><input type="checkbox" class="bk-sel" value="'+i+'"'+((window.__bkSelectedNames||[]).includes(p.name)?" checked":"")+'></td><td><button type="button" class="bk-pin'+(p.pinned?" on":"")+'" data-pin="'+i+'" aria-pressed="'+(!!p.pinned)+'" title="'+esc(t(p.pinned?"unpinProfile":"pinProfile"))+'">'+(p.pinned?"⭐":"☆")+'</button><b class="bk-profile-name" data-run-profile="'+i+'" title="'+esc(t("clickProfileDownload"))+'">'+esc(p.name)+'</b>'+(p.pinned?'<span class="bk-pinned-badge">⭐ '+esc(t("pinned"))+'</span>':"")+'<div style="font-weight:800;margin-top:3px">🎬 '+esc(t("videosInPage"))+': '+p.links.length+' <span class="muted" style="font-weight:600">• ✔ '+Math.min(p.done.length,p.links.length)+' • '+esc(t("remaining"))+' '+Math.max(0,p.links.length-p.done.length)+' • '+esc(t("todayCap").replace("{done}",String((normalizeProfileDay(p),p.todayCount))))+'</span></div></td>'+
    '<td><input type="checkbox" data-f="download" data-i="'+i+'"'+(p.download!==false?" checked":"")+'></td>'+
    '<td><input type="checkbox" data-f="clips" data-i="'+i+'"'+(p.clips?" checked":"")+'></td>'+
    '<td><input type="checkbox" data-f="customSkip" data-i="'+i+'"'+(p.customSkip?" checked":"")+'></td>'+
