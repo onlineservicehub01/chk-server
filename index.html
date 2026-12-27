@@ -436,7 +436,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const ACCOUNT_KEYS=new Set(["chk_new_direct","chk_new_bulk",
  "chk_new_overrides","chk_new_usage","chk_new_errors",
  "chk_new_history","chk_new_settings","chk_settings_migrated_v2",
- "chk_new_language","chk_sync_meta"]);
+ "chk_new_language","chk_sync_meta","chk_dl_queue"]);
 function acctKey(){try{return (localStorage.getItem("chk_acct_email")||
  "guest").toLowerCase()}catch(e){return "guest"}}
 const loadedAcct=acctKey();
@@ -545,9 +545,9 @@ function t(k){const d=LANG==="ur"?I18N.ur:LANG==="roman"?I18N.roman:I18N.en;retu
    call cancel, data wapas); local deletes snapshot se restore
    hote hain. Har delete ki apni entry hai — doosra delete pehle
    wale ko khatam nahi karta, dono alag alag undo ho saktay hain. */
-Object.assign(I18N.en,{undo:"Undo",undoDeleted:"Deleted",undoCancelled:"Cancelled",undoCleared:"Cleared",undoRestored:"Restored \u2714"});
-Object.assign(I18N.ur,{undo:"\u0648\u0627\u067e\u0633 \u0644\u0627\u0626\u06cc\u06ba",undoDeleted:"\u062d\u0630\u0641 \u06c1\u0648 \u06af\u06cc\u0627",undoCancelled:"\u0645\u0646\u0633\u0648\u062e \u06c1\u0648 \u06af\u06cc\u0627",undoCleared:"\u0635\u0627\u0641 \u06c1\u0648 \u06af\u06cc\u0627",undoRestored:"\u0648\u0627\u067e\u0633 \u0622 \u06af\u06cc\u0627 \u2714"});
-Object.assign(I18N.roman,{undo:"Wapas Lain",undoDeleted:"Hazf ho gaya",undoCancelled:"Mansookh ho gaya",undoCleared:"Saaf ho gaya",undoRestored:"Wapas aa gaya \u2714"});
+Object.assign(I18N.en,{undo:"Undo",undoDeleted:"Deleted",undoCancelled:"Cancelled",undoCleared:"Cleared",undoRestored:"Restored \u2714",queueResumed:"Downloading resumed automatically",netOffline:"Internet off — paused here, will resume automatically"});
+Object.assign(I18N.ur,{undo:"\u0648\u0627\u067e\u0633 \u0644\u0627\u0626\u06cc\u06ba",undoDeleted:"\u062d\u0630\u0641 \u06c1\u0648 \u06af\u06cc\u0627",undoCancelled:"\u0645\u0646\u0633\u0648\u062e \u06c1\u0648 \u06af\u06cc\u0627",undoCleared:"\u0635\u0627\u0641 \u06c1\u0648 \u06af\u06cc\u0627",undoRestored:"\u0648\u0627\u067e\u0633 \u0622 \u06af\u06cc\u0627 \u2714",queueResumed:"\u0688\u0627\u0624\u0646 \u0644\u0648\u0688\u0646\u06af \u062e\u0648\u062f\u06a9\u0627\u0631 \u062f\u0648\u0628\u0627\u0631\u06c1 \u0634\u0631\u0648\u0639 \u06c1\u0648 \u06af\u0626\u06cc",netOffline:"\u0627\u0646\u0679\u0631\u0646\u06cc\u0679 \u0628\u0646\u062f \u06c1\u06d2 \u2014 \u06cc\u06c1\u06cc\u06ba \u0631\u06a9\u06cc \u06c1\u06d2\u060c \u062e\u0648\u062f\u06a9\u0627\u0631 \u062f\u0648\u0628\u0627\u0631\u06c1 \u0634\u0631\u0648\u0639 \u06c1\u0648\u06af\u06cc"});
+Object.assign(I18N.roman,{undo:"Wapas Lain",undoDeleted:"Hazf ho gaya",undoCancelled:"Mansookh ho gaya",undoCleared:"Saaf ho gaya",undoRestored:"Wapas aa gaya \u2714",queueResumed:"Downloading khudkar dobara shuru ho gayi",netOffline:"Internet band hai — yahin ruki hai, khudkar dobara shuru hogi"});
 const UNDO_MS=5000;let undoQueue=[],undoSeq=0,undoTick=null;
 function renderUndoBar(){
  let host=document.getElementById("undo-root");
@@ -1161,6 +1161,10 @@ async function restoreAccountSync(){
    Namespaced localStorage of the old account is left untouched and
    only ever reloaded for that same Gmail. */
 function clearAccountMemory(){
+ /* Logout/session-dead: queue is SAVED for this Gmail first (never
+    deleted), in-memory downloads stop, and login with the same
+    Gmail auto-resumes them. Another Gmail never sees this queue. */
+ try{if(typeof suspendQueueForLogout==="function")suspendQueueForLogout()}catch(e){}
  clearTimeout(syncTimer);syncRestoredFor="";accountDataActive=false;
  S=deepMergeSettings(DEFAULT_SETTINGS,{});
  bulkProfiles=[];directProfiles=[];overrides={};
@@ -1598,6 +1602,9 @@ async function enterApp(){appUnlocked=true;
  /* Account state first (same settings/profiles on every device),
     then Google Docs restore, then automatic runs use merged state. */
  if(window.restoreAccountSync)await restoreAccountSync();
+ /* Refresh/reopen/login: saved queue of THIS Gmail auto-resumes
+    by itself, no click needed. Completed items are not repeated. */
+ if(window.restoreDownloadQueue)restoreDownloadQueue();
  if(window.restoreGoogleSync)restoreGoogleSync();maybeAutoRun();if(window.flushAllDocRemovals)setTimeout(flushAllDocRemovals,3000);
  if(window.recSettingsReset)recSettingsReset();
  if(window.recordAppOpen)recordAppOpen();
@@ -1735,6 +1742,45 @@ function startVersionWatch(){let lastCheck=0;
 
 /* ---------------- Download manager ---------------- */
 let dlQueue=[],dlSeq=0,queuePaused=false,runActive=false,lastRunAt=0,folderHandle=null;
+/* dlGeneration: Cancel All / Fresh Start / logout bump it. Every
+   async enqueue path (clip probe, Run All loop, folder prompt)
+   captures the generation at start; if it changed while awaiting,
+   that path drops its items instead of restarting downloading
+   after the owner cancelled everything. */
+let dlGeneration=0,queuePersistTimer=null,queuePersistAt=0;
+/* Internet band ho to downloading wahin rukti hai jahan thi —
+   partial progress/state mehfooz, koi item lost/finished nahi.
+   Internet wapas aate hi khud resume (user ko Resume nahi dabana),
+   exact loaded byte se jahan server/source Range support karay,
+   warna wohi item khud restart, completed items repeat nahi. */
+let netOffline=(typeof navigator!=="undefined"&&navigator.onLine===false);
+function isOffline(){return netOffline||
+ (typeof navigator!=="undefined"&&navigator.onLine===false)}
+async function waitForOnline(item){
+ if(!isOffline())return;
+ item.offlineHeld=true;item.retryNote=t("netOffline");
+ item.lastProgressAt=Date.now();renderQueueItem(item);persistQueue(true);
+ while(isOffline()&&!item.canceled&&
+       (item.gen==null||item.gen===dlGeneration)){
+  await new Promise(r=>{
+   const done=()=>{window.removeEventListener("online",done);
+     clearTimeout(tm);r()};
+   const tm=setTimeout(done,3000);
+   window.addEventListener("online",done)});
+  item.lastProgressAt=Date.now()}
+ item.offlineHeld=false;
+ if(!item.canceled)item.retryNote=""}
+window.addEventListener("offline",()=>{
+ netOffline=true;persistQueue(true);renderQueue();updateRunStatus()});
+window.addEventListener("online",()=>{
+ netOffline=false;
+ /* Sirf offline-held/waiting items khud resume; user ki apni
+    Pause ki hui items paused hi rehti hain. */
+ dlQueue.forEach(i=>{if(i.offlineHeld)i.lastProgressAt=Date.now()});
+ renderQueue();pumpQueue();updateRunStatus()});
+setInterval(()=>{ /* periodic safety: online event miss ho jaye to bhi */
+ if(!isOffline()&&dlQueue.some(i=>i.status==="waiting"&&
+    !i.paused&&!i.canceled))pumpQueue()},15000);
 let folderChoice=null,folderChoicePromise=null,folderPermission="unknown",anchorChain=Promise.resolve(),lastAnchorAt=0,multiDlNoticeShown=false,folderAutoFallback=false,autoFolderNoticeShown=false;
 function activeDownloads(){return dlQueue.filter(i=>i.status==="downloading").length}
 function setWorker(name,state){const el=document.querySelector('[data-worker="'+name+'"]');if(!el)return;
@@ -1772,14 +1818,143 @@ function buildDownloadBody(item){
  }
  return body;
 }
-function enqueue(items){for(const it of items){it.id=++dlSeq;it.status="waiting";it.loaded=0;it.total=0;it.paused=false;it.canceled=false;it.controller=new AbortController();dlQueue.push(it)}
+function enqueue(items,gen){
+ if(gen!=null&&gen!==dlGeneration)return []; /* cancelled while preparing */
+ for(const it of items){it.id=++dlSeq;it.status="waiting";it.loaded=it.loaded||0;it.total=it.total||0;it.paused=!!it.paused;it.canceled=false;it.gen=dlGeneration;it.controller=new AbortController();dlQueue.push(it)}
  try{recordDownloadStarted(items.length)}catch(e){}
- startQueueWatchdog();renderQueue();pumpQueue()}
+ persistQueue(true);
+ startQueueWatchdog();renderQueue();pumpQueue();
+ return items}
+/* QUEUE PERSIST START */
+/* Pure queue serialize/restore/cancel core (node-tested). Owner
+   rules: refresh/logout/anything must not lose downloading; the
+   queue is saved continuously per Gmail and auto-resumes on
+   refresh/reopen/login with the same Gmail. Completed (done) and
+   owner-cancelled items are never persisted/restored. A save-failed
+   blob cannot survive a refresh, so it re-downloads automatically.
+   Partial items keep loaded bytes for server Range resume; if the
+   server cannot resume that stream it restarts clean (existing
+   runDownload logic). */
+function serializeQueueItems(items){
+ const out=[];
+ for(const i of (Array.isArray(items)?items:[])){
+  if(!i||!i.url||i.canceled)continue;
+  if(!["waiting","downloading","saving","save-failed","failed"].includes(i.status))continue;
+  out.push({url:i.url,kind:i.kind||"video",quality:i.quality||"",
+   explicitQuality:!!i.explicitQuality,profileName:i.profileName||"",
+   title:i.title||"",author:i.author||"",
+   description:String(i.description||"").slice(0,500),
+   thumbnail:i.thumbnail||"",seq:i.seq||0,clip:i.clip||null,
+   docId:i.docId||"",docName:i.docName||"",docMime:i.docMime||"",
+   profileLinks:(Array.isArray(i.profileLinks)&&i.profileLinks.length<=200)?i.profileLinks:null,
+   loaded:Number(i.loaded)||0,total:Number(i.total)||0,
+   paused:!!i.paused,status:i.status,filename:i.filename||"",
+   force:!!i.force,batchTotal:i.batchTotal||0,duration:i.duration||0});
+  if(out.length>=1000)break}
+ return out}
+function restoreQueueItems(saved,isDone){
+ const out=[],seen=new Set();
+ for(const i of (Array.isArray(saved)?saved:[])){
+  if(!i||!i.url)continue;
+  if(!i.clip&&typeof isDone==="function"&&isDone(i))continue;
+  const key=(i.profileName||"")+"|"+i.url+"|"+(i.kind||"video")+"|"+
+   (i.clip?(i.clip.start+":"+i.clip.duration):"");
+  if(seen.has(key))continue;seen.add(key);
+  out.push({...i,status:"waiting",canceled:false,paused:!!i.paused,
+   loaded:i.status==="save-failed"?0:(Number(i.loaded)||0),
+   total:Number(i.total)||0,pendingSave:null,running:false,
+   error:"",speed:0,retryNote:"",routeAttempt:0,restored:true})}
+ return out}
+function cancelQueueItems(items){
+ let n=0;
+ for(const i of (Array.isArray(items)?items:[])){
+  if(!i)continue;n++;
+  i.canceled=true;i.paused=false;i.pendingSave=null;i.speed=0;
+  try{i.controller&&i.controller.abort()}catch(e){}
+  try{if(i.reader)i.reader.cancel()}catch(e){}}
+ return n}
+/* QUEUE PERSIST END */
+function persistQueue(force){
+ const now=Date.now();
+ if(!force){
+  if(now-queuePersistAt<2000){
+   if(!queuePersistTimer)queuePersistTimer=setTimeout(()=>{
+    queuePersistTimer=null;persistQueue(true)},2100);
+   return}
+ }
+ queuePersistAt=now;
+ try{
+  if(acctKey()==="guest")return;
+  if(typeof accountDataActive!=="undefined"&&!accountDataActive)return;
+  store.set("chk_dl_queue",{v:1,savedAt:now,
+   items:serializeQueueItems(dlQueue)})}catch(e){}}
+function restoreDownloadQueue(){
+ try{
+  if(dlQueue.length||acctKey()==="guest")return 0;
+  const data=store.get("chk_dl_queue",null);
+  const saved=data&&Array.isArray(data.items)?data.items:[];
+  if(!saved.length)return 0;
+  const items=restoreQueueItems(saved,i=>{
+   const p=bulkProfiles.find(x=>x.name===i.profileName);
+   return !!(p&&Array.isArray(p.done)&&p.done.includes(i.url))});
+  if(!items.length){persistQueue(true);return 0}
+  for(const it of items){
+   it.id=++dlSeq;it.gen=dlGeneration;
+   it.controller=new AbortController();dlQueue.push(it);
+   if(it.profileName){try{reservedSet(
+     bulkProfiles.find(x=>x.name===it.profileName)||{name:it.profileName})
+     .add(it.url)}catch(e){}}}
+  startQueueWatchdog();renderQueue();updateRunStatus();
+  const go=()=>{queuePaused=false;pumpQueue();updateRunStatus()};
+  /* Auto-resume must never prompt: granted folder if already
+     allowed, otherwise Downloads fallback (existing auto rule). */
+  try{Promise.resolve(prepareFolderForDownload(true)).then(go,go)}
+  catch(e){go()}
+  const live=items.filter(i=>!i.paused).length;
+  if(live)toast(t("queueResumed")+": "+live,5000);
+  return items.length;
+ }catch(e){return 0}}
+window.restoreDownloadQueue=restoreDownloadQueue;
+function suspendQueueForLogout(){
+ /* Save first, then stop in-memory work. Persisted queue stays
+    under this Gmail's namespaced key; login resumes it. */
+ persistQueue(true);
+ dlGeneration++;
+ cancelQueueItems(dlQueue);
+ dlQueue.length=0;queuePaused=false;
+ try{bulkReserved.clear()}catch(e){}
+ renderQueue();updateRunStatus()}
+function cancelAllDownloads(undoKind){
+ /* ONE click stops EVERYTHING: generation bump kills every async
+    path still preparing items, all fetches/readers abort, queued
+    saves check canceled and never write, queue + reserved clear,
+    persisted queue clears so refresh cannot resurrect it. */
+ dlGeneration++;
+ const snap=snapshotQueue();
+ const reservedSnap=new Map([...bulkReserved].map(([k,v])=>[k,new Set(v)]));
+ const n=cancelQueueItems(dlQueue);
+ dlQueue.length=0;bulkReserved.clear();queuePaused=false;
+ persistQueue(true);
+ setAllWorkers("");
+ if(snap.length)scheduleUndo(
+  t(undoKind==="cleared"?"undoCleared":"undoCancelled")+" ("+snap.length+")",null,
+  ()=>{bulkReserved.clear();
+   reservedSnap.forEach((v,k)=>bulkReserved.set(k,v));
+   restoreQueueSnapshot(snap)});
+ renderQueue();updateRunStatus();
+ return n}
+window.__chkQueuePersist={serializeQueueItems,restoreQueueItems,
+ cancelQueueItems,persistQueue,restoreDownloadQueue,cancelAllDownloads};
+window.addEventListener("pagehide",()=>persistQueue(true));
+window.addEventListener("beforeunload",()=>persistQueue(true));
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden)persistQueue(true)});
 function concurrentLimit(){
  if(S.concurrent==="all"||S.concurrent==null)return 6;
  const n=Number(S.concurrent);
  return Number.isFinite(n)&&n>=1?n:Infinity}
 async function pumpQueue(){
+ if(isOffline()){updateRunStatus();return 0}
  /* ALL-AT-ONCE: every selected item starts immediately. No 2-at-a-time
     gate. Only an explicit user-chosen numeric limit in Settings caps
     starts; default is "all". Server queues fairly if busy. */
@@ -1787,7 +1962,8 @@ async function pumpQueue(){
  let started=0;
  for(const item of dlQueue){
   if(queuePaused)break;
-  if(item.status!=="waiting"||item.paused)continue;
+  if(item.status!=="waiting"||item.paused||item.canceled)continue;
+  if(item.gen!=null&&item.gen!==dlGeneration)continue;
   if(activeDownloads()>=limit)break;
   runDownload(item);started++;
  }
@@ -1803,11 +1979,12 @@ function downloadStallLimit(item){
  return item.phase==="streaming"?3000:item.phase==="firstbyte"?8000:60000}
 function shouldWatchdogAbort(item,now){
  if(!item||item.paused||item.canceled)return false;
+ if(typeof isOffline==="function"&&isOffline())return false;
  return (now-(item.lastProgressAt||now))>downloadStallLimit(item)}
 function prepareResume(item){
  /* Resume hamesha restart karay: paused khulay, failed/canceled
     dobara waiting, stuck downloading abort ho kar auto-resume. */
- item.paused=false;
+ item.paused=false;item.gen=dlGeneration;
  if(item.status==="failed"||item.status==="canceled"){
    item.status="waiting";item.canceled=false;item.loaded=0;
    item.speed=0;item.error="";item.force=true;item.routeAttempt=0;item.retryNote="";
@@ -1830,6 +2007,7 @@ function startQueueWatchdog(){
  setInterval(()=>{
    const now=Date.now();
    for(const item of dlQueue){
+     if(isOffline())item.lastProgressAt=now;
      if(item.status==="downloading"&&shouldWatchdogAbort(item,now)){
        item.watchdogAbort=true;
        try{item.controller&&item.controller.abort()}catch(e){}}
@@ -1838,7 +2016,7 @@ function startQueueWatchdog(){
        /* Save atak jaye to hamesha ke liye stuck nahi: Retry Save. */
        item.status="save-failed";
        item.error=t("saveFailed");renderQueue()}}
-   if(!queuePaused)pumpQueue();
+   if(!queuePaused&&!isOffline())pumpQueue();
  },5000)}
 window.__chkQueue={downloadStallLimit,shouldWatchdogAbort,prepareResume,
  resumeAllDownloads,startQueueWatchdog,pumpQueue};
@@ -1872,13 +2050,20 @@ async function uniqueFileHandle(dir,filename){
    catch(e){return {handle:await dir.getFileHandle(candidate,{create:true}),name:candidate}}}
  return {handle:await dir.getFileHandle(filename,{create:true}),name:filename}}
 let dirWriteChain=Promise.resolve();
-async function writeToDir(dir,filename,blob,overwrite){
+async function writeToDir(dir,filename,blob,overwrite,cancelCheck){
  /* Folder writes aik aik kar ke: aik saath kai saves aik hi
-    folder/file par takra kar fail ho jate thay. */
+    folder/file par takra kar fail ho jate thay. Cancel All ke
+    baad queued save kabhi file nahi likhta. */
  const job=async()=>{
+  if(cancelCheck&&cancelCheck())throw new Error("canceled");
   const got=overwrite?{handle:await dir.getFileHandle(filename,{create:true}),name:filename}
     :await uniqueFileHandle(dir,filename);
-  try{const w=await got.handle.createWritable();await w.write(blob);await w.close()}
+  try{const w=await got.handle.createWritable();await w.write(blob);
+   if(cancelCheck&&cancelCheck()){
+     try{await w.abort()}catch(x){}
+     try{await dir.removeEntry(got.name)}catch(x){}
+     throw new Error("canceled")}
+   await w.close()}
   catch(e){try{await dir.removeEntry(got.name)}catch(x){}throw e}
   return got.name};
  const run=dirWriteChain.then(job,job);
@@ -1888,10 +2073,13 @@ function ensureExt(filename,mime){
  if(/\.[A-Za-z0-9]{2,5}$/.test(filename))return filename;
  const map={"video/mp4":".mp4","video/webm":".webm","video/quicktime":".mov","audio/mpeg":".mp3","audio/mp4":".m4a","image/jpeg":".jpg","image/png":".png","image/webp":".webp","text/plain":".txt","text/csv":".csv"};
  return filename+(map[String(mime||"").split(";")[0].trim()]||".mp4")}
-function anchorSave(blob,filename){
- /* Undo sirf cheez wapas lata hai, koi sheet/file download nahi */
+function anchorSave(blob,filename,cancelCheck){
+ /* Undo sirf cheez wapas lata hai, koi sheet/file download nahi.
+    Cancel All ke baad queued anchor save bhi file nahi deta. */
  if(typeof undoRestoring!=="undefined"&&undoRestoring)return Promise.resolve(filename);
+ if(cancelCheck&&cancelCheck())return Promise.resolve(filename);
  const job=async()=>{
+   if(cancelCheck&&cancelCheck())return filename;
    const wait=Math.max(0,800-(Date.now()-lastAnchorAt));
    if(wait)await new Promise(r=>setTimeout(r,wait));
    lastAnchorAt=Date.now();
@@ -2021,6 +2209,8 @@ async function ensureMultiDownloadNotice(count){
  })}
 restoreFolderHandle();
 async function saveBlob(blob,filename,profileName,opts={}){
+ const cancelCheck=opts.cancelCheck||null;
+ if(cancelCheck&&cancelCheck())throw new Error("canceled");
  const finalName=ensureExt(numberedName(filename,opts.seq),blob.type);
  if(profileName&&folderChoice!=="downloads"){
    await restoreFolderHandle();
@@ -2035,9 +2225,9 @@ async function saveBlob(blob,filename,profileName,opts={}){
          const dir=await folderHandle.getDirectoryHandle(safeFolderName(profileName),{create:true});
          if(opts.profileLinks&&opts.profileLinks.length){
            try{await writeToDir(dir,"profile links.txt",
-             new Blob([opts.profileLinks.join("\n")+"\n"],{type:"text/plain"}),true)}catch(e){}}
+             new Blob([opts.profileLinks.join("\n")+"\n"],{type:"text/plain"}),true,cancelCheck)}catch(e){}}
          const target=opts.isClip?await dir.getDirectoryHandle("Clips",{create:true}):dir;
-         const actual=await writeToDir(target,finalName,blob,false);
+         const actual=await writeToDir(target,finalName,blob,false,cancelCheck);
          updateFolderStatusUI();
          return {mode:"folder",filename:actual,
            path:safeFolderName(profileName)+(opts.isClip?"/Clips":"")+"/"+actual};
@@ -2046,13 +2236,15 @@ async function saveBlob(blob,filename,profileName,opts={}){
             video device mein lazmi save ho: pehle root folder mein
             chhota saaf naam, phir Downloads fallback. Download
             mukammal video kabhi Retry Save par na atke. */
+         if(cancelCheck&&cancelCheck())throw new Error("canceled");
          try{
-           const actual=await writeToDir(folderHandle,safeFileName(finalName),blob,false);
+           const actual=await writeToDir(folderHandle,safeFileName(finalName),blob,false,cancelCheck);
            toast("Saved in chosen folder: "+actual,7000);
            return {mode:"folder",filename:actual,path:actual};
          }catch(e2){
+           if(cancelCheck&&cancelCheck())throw new Error("canceled");
            const dlName=(profileName?safeFolderName(profileName)+" - ":"")+safeFileName(finalName);
-           await anchorSave(blob,dlName);
+           await anchorSave(blob,dlName,cancelCheck);
            toast("Folder not found — saved to Downloads: "+dlName,8000);
            return {mode:"downloads",filename:dlName,path:dlName};
          }}
@@ -2061,11 +2253,14 @@ async function saveBlob(blob,filename,profileName,opts={}){
    }else if(window.showDirectoryPicker&&folderChoice===null){
      toast(t("folderStatusNone"),6000)}
  }
+ if(cancelCheck&&cancelCheck())throw new Error("canceled");
  const dlName=(profileName?safeFolderName(profileName)+" - ":"")+finalName;
- await anchorSave(blob,dlName);
+ await anchorSave(blob,dlName,cancelCheck);
+ if(cancelCheck&&cancelCheck())throw new Error("canceled");
  return {mode:"downloads",filename:dlName,path:dlName};
 }
 function finalizeSaved(item,result){
+ if(item.canceled)return false; /* Cancel All ke baad koi save count nahi */
  item.savedMode=result.mode;item.savedPath=result.path;item.savedName=result.filename;
  if(result.mode!=="downloads")item.pendingSave=null;
  item.error="";item.status="done";
@@ -2073,7 +2268,14 @@ function finalizeSaved(item,result){
    bumpUsage(true,item.profileName);
    historyLog.push({time:Math.floor(Date.now()/1000),url:item.url,kind:item.kind,title:item.title||item.filename,profile:item.profileName||""});
    try{recordDownloadDone(item.profileName||"")}catch(e){}
+   /* Restored-after-refresh items have no watcher callback left:
+      mark the Bulk profile done here so it never repeats. */
+   if(item.profileName&&!item.clip){
+     const bp=bulkProfiles.find(x=>x.name===item.profileName);
+     if(bp&&Array.isArray(bp.done)&&!bp.done.includes(item.url)){
+       bp.done.push(item.url);bp.updatedAt=Date.now()}}
    saveLocal();if(item.onDone)item.onDone(true)}
+ persistQueue(true);
  setWorker("download","done");if(item.clip)setWorker("clip","done");
  if(item.docId&&!item.clip&&window.queueDocRemoval)
    queueDocRemoval(item.docId,item.docName,item.docMime,item.url);
@@ -2081,7 +2283,8 @@ function finalizeSaved(item,result){
  while(kept.length>8){const old=kept.shift();if(old!==item)old.pendingSave=null}
 }
 async function runDownload(item){
- if(item.running)return;
+ if(item.running||item.canceled)return;
+ if(item.gen!=null&&item.gen!==dlGeneration)return;
  item.running=true;
  item.status="downloading";item.phase="starting";
  item.startedAt=Date.now();item.lastProgressAt=Date.now();
@@ -2097,13 +2300,16 @@ async function runDownload(item){
      nahi hoti thi aur download start hi nahi hota tha. */
   let resumeAttempt=0,loadedAtAttemptStart=item.loaded||0;
   for(;;resumeAttempt++){
+   if(isOffline()){await waitForOnline(item);
+     if(item.canceled)throw new Error("canceled")}
    item.resumeOffset=item.loaded||0;
    loadedAtAttemptStart=item.loaded||0;
    item.phase="starting";
    item.controller=new AbortController();
    item.lastProgressAt=Date.now();item.watchdogAbort=false;
    const watchdog=setInterval(()=>{
-     if(item.paused||item.canceled){item.lastProgressAt=Date.now();return}
+     if(item.paused||item.canceled||isOffline()){
+       item.lastProgressAt=Date.now();return}
      if(shouldWatchdogAbort(item,Date.now())){
        item.watchdogAbort=true;try{item.controller.abort()}catch(e){}}
    },500);
@@ -2118,6 +2324,8 @@ async function runDownload(item){
       item.lastProgressAt=Date.now();
       await new Promise(r=>setTimeout(r,3000+Math.random()*4000));
       if(item.canceled)throw new Error("canceled");
+      if(isOffline()){await waitForOnline(item);
+        if(item.canceled)throw new Error("canceled")}
     }
     if(!res.ok){let msg=t("wrongTry");try{msg=(await res.json()).error||msg}catch(e){}throw new Error(msg)}
     item.phase="firstbyte";item.lastProgressAt=Date.now();renderQueueItem(item);
@@ -2132,7 +2340,8 @@ async function runDownload(item){
     item.total=totalHeader||(item.resumeOffset+
       Number(res.headers.get("Content-Length")||0));
     item.actualHeight=Number(res.headers.get("X-CHK-Height")||0);
-    const reader=res.body.getReader();let lastT=Date.now(),lastLoaded=item.loaded;
+    const reader=res.body.getReader();item.reader=reader;
+    let lastT=Date.now(),lastLoaded=item.loaded;
     while(true){
       while(item.paused&&!item.canceled){
         item.lastProgressAt=Date.now();
@@ -2151,6 +2360,13 @@ async function runDownload(item){
    }catch(e){
     clearInterval(watchdog);
     if(item.canceled||e.message==="canceled")throw e;
+    if(isOffline()){
+      /* Internet gaya: wahin ruko, partial bytes mehfooz, attempt
+         count nahi jalega. Internet aate hi exact loaded byte se
+         khud resume; server Range na de to wohi item restart. */
+      await waitForOnline(item);
+      if(item.canceled)throw new Error("canceled");
+      resumeAttempt--;continue}
     const retryable=item.watchdogAbort||e.message==="stalled"||
       e.name==="AbortError"||e instanceof TypeError;
     if((item.loaded||0)>loadedAtAttemptStart){resumeAttempt=0;item.routeAttempt=0}
@@ -2166,23 +2382,29 @@ async function runDownload(item){
     if(item.canceled)throw new Error("canceled");
    }
   }
+  if(item.canceled)throw new Error("canceled");
   const blob=new Blob(parts,{type:res.headers.get("Content-Type")||"application/octet-stream"});
   item.total=item.total||blob.size;
   item.pendingSave={blob,filename:item.filename,profileName:item.profileName,
     opts:{seq:item.seq,profileLinks:item.profileLinks,isClip:!!item.clip}};
   item.status="saving";item.savingSince=Date.now();renderQueue();
+  persistQueue(true);
   try{
-    const result=await saveBlob(blob,item.filename,item.profileName,item.pendingSave.opts);
+    const result=await saveBlob(blob,item.filename,item.profileName,
+      {...item.pendingSave.opts,cancelCheck:()=>item.canceled});
+    if(item.canceled)throw new Error("canceled");
     finalizeSaved(item,result);
-    if(S.general.saveThumbnail&&item.thumbnail&&item.kind==="video"&&!item.clip){
+    if(!item.canceled&&S.general.saveThumbnail&&item.thumbnail&&item.kind==="video"&&!item.clip){
       try{const tr=await fetch(item.thumbnail);
-        if(tr.ok){const tb=await tr.blob();
-          await saveBlob(tb,(item.title||"BH BROTHER")+" thumbnail.jpg",item.profileName,{seq:item.seq})}}
+        if(tr.ok&&!item.canceled){const tb=await tr.blob();
+          await saveBlob(tb,(item.title||"BH BROTHER")+" thumbnail.jpg",item.profileName,{seq:item.seq,cancelCheck:()=>item.canceled})}}
       catch(e){}}
   }catch(saveErr){
-    item.status="save-failed";item.error=saveErr.message;
-    logError(item.profileName,saveErr.message+" — "+item.url);
-    setWorker("download","error");
+    if(item.canceled||saveErr.message==="canceled"){
+      item.status="canceled";item.pendingSave=null}
+    else{item.status="save-failed";item.error=saveErr.message;
+      logError(item.profileName,saveErr.message+" — "+item.url);
+      setWorker("download","error")}
   }
  }catch(e){
   if(item.canceled||e.message==="canceled"||e.name==="AbortError"){item.status="canceled"}
@@ -2190,7 +2412,8 @@ async function runDownload(item){
     logError(item.profileName,e.message+" — "+item.url);setWorker("download","error");
     if(item.onDone)item.onDone(false)}
  }
- item.running=false;item.phase="";
+ item.running=false;item.phase="";item.reader=null;
+ persistQueue(true);
  renderQueue();pumpQueue();updateRunStatus();
 }
 /* Undo helpers for download cancels: snapshot queue items so Undo
@@ -2201,13 +2424,14 @@ function snapshotQueue(){return dlQueue.map(i=>({item:i,status:i.status,
  pendingSave:i.pendingSave,paused:i.paused}))}
 function restoreQueueSnapshot(snap){
  dlQueue=snap.map(x=>x.item);
- snap.forEach(x=>{const i=x.item;
+ snap.forEach(x=>{const i=x.item;i.gen=dlGeneration;
   if(x.status==="done"||x.status==="failed"){i.status=x.status;
    i.pendingSave=x.pendingSave;i.paused=false}
   else if(x.status==="save-failed"&&x.pendingSave){
    i.status="save-failed";i.canceled=false;i.pendingSave=x.pendingSave;
    i.paused=false}
   else{i.status="canceled";prepareResume(i);i.paused=true}});
+ persistQueue(true);
  renderQueue();pumpQueue();updateRunStatus()}
 window.__undoQueue={snapshotQueue,restoreQueueSnapshot};
 /* QUEUE SUMMARY START */
@@ -2301,13 +2525,7 @@ function renderQueue(){const host=$("#dl-queue");if(!host)return;
  host.querySelectorAll("[data-all]").forEach(b=>b.onclick=()=>{
   if(b.dataset.all==="pause"){queuePaused=true;dlQueue.forEach(i=>{if(i.status==="downloading"||i.status==="waiting")i.paused=true})}
   if(b.dataset.all==="resume"){resumeAllDownloads()}
-  if(b.dataset.all==="cancel"){const snap=snapshotQueue();
-   const reservedSnap=new Map([...bulkReserved].map(([k,v])=>[k,new Set(v)]));
-   dlQueue.forEach(i=>{i.canceled=true;i.paused=false;i.pendingSave=null;try{i.controller&&i.controller.abort()}catch(e){}});dlQueue.length=0;bulkReserved.clear();
-   if(snap.length)scheduleUndo(t("undoCancelled")+" ("+snap.length+")",null,
-    ()=>{bulkReserved.clear();
-     reservedSnap.forEach((v,k)=>bulkReserved.set(k,v));
-     restoreQueueSnapshot(snap)})}
+  if(b.dataset.all==="cancel"){cancelAllDownloads()}
   renderQueue();updateRunStatus()});
  renderQueueButtons()}
 function itemHtml(item){
@@ -2339,7 +2557,8 @@ function itemHtml(item){
   (item.status==="done"&&item.pendingSave?'<button class="btn-blue" data-act="retry-save" data-id="'+item.id+'">💾 '+esc(t("saveAgain"))+'</button>':"")+
   (item.status==="failed"||item.status==="canceled"?'<button class="btn-blue" data-act="retry" data-id="'+item.id+'">'+t("resume")+'</button>':"")+
   '</div></div></div>'}
-function renderQueueItem(item){const el=document.getElementById("dl-"+item.id);
+function renderQueueItem(item){persistQueue();
+ const el=document.getElementById("dl-"+item.id);
  if(el){const tmp=document.createElement("div");tmp.innerHTML=itemHtml(item);el.replaceWith(tmp.firstChild);
   tmp.querySelectorAll;renderQueueButtons();updateQueueSummary()}}
 function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
@@ -2358,6 +2577,7 @@ function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
       try{item.controller&&item.controller.abort()}catch(e){}
       if(item.status==="waiting"){item.status="canceled";renderQueue();pumpQueue()}
       else renderQueue()}
+     persistQueue(true);
      scheduleUndo(label,null,()=>{
       if(!dlQueue.includes(item))dlQueue.push(item);
       restoreQueueSnapshot(dlQueue.map(i=>i===item?snap:
@@ -2366,9 +2586,15 @@ function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
      const pending=item.pendingSave;
      item.status="saving";item.error="";renderQueue();
      try{
-       const result=await saveBlob(pending.blob,pending.filename,pending.profileName,pending.opts);
+       const result=await saveBlob(pending.blob,pending.filename,pending.profileName,
+         {...pending.opts,cancelCheck:()=>item.canceled});
+       if(item.canceled)throw new Error("canceled");
        finalizeSaved(item,result);
-     }catch(saveErr){item.status="save-failed";item.error=saveErr.message;
+     }catch(saveErr){
+       if(item.canceled||saveErr.message==="canceled"){
+         item.status="canceled";item.pendingSave=null;persistQueue(true);
+         renderQueue();pumpQueue();updateRunStatus();return}
+       item.status="save-failed";item.error=saveErr.message;
        logError(item.profileName,saveErr.message+" — "+item.url);setWorker("download","error")}
      renderQueue();pumpQueue();updateRunStatus()}
    if(b.dataset.act==="retry"){queuePaused=false;prepareResume(item);renderQueue();pumpQueue()}})}
@@ -2398,21 +2624,26 @@ function splitLinks(text){
  return [...new Set(found.map(u=>u.replace(/[.,;]+$/,"")))]}
 window.splitLinks=splitLinks;
 async function downloadWithClips(url,kind,quality,profileName,meta={}){
+ const gen=meta._gen!=null?meta._gen:dlGeneration;
  const many=splitLinks(url);
  if(many.length>1){
    const out=[];
-   for(const u of many)
+   for(const u of many){
+     if(gen!==dlGeneration)break; /* Cancel All: baqi links nahi */
      out.push(...await downloadWithClips(u,kind,quality,profileName,
-       {...meta,title:"",batchTotal:many.length}));
+       {...meta,_gen:gen,title:"",batchTotal:many.length}))}
    return out}
  if(many.length===1)url=many[0];
  if(profileName&&!await ensureFolderChoice())return [];
+ if(gen!==dlGeneration)return [];
  const ov=profileName?overrides[profileName]||{}:{};
  const clipsOn=!S.originalMode&&kind==="video"&&(ov.clips!=null?ov.clips:S.clips.enabled);
- if(!clipsOn){const items=[{url,kind,quality,profileName,...meta}];enqueue(items);return items}
+ if(!clipsOn){const items=[{url,kind,quality,profileName,...meta}];
+   return enqueue(items,gen)}
  let duration=meta.duration;
  if(!duration){try{const info=await api("/api/info?url="+encodeURIComponent(url));
    duration=info.duration;meta={...meta,title:info.title||"Amazing Video You Must Watch!",author:info.author,description:info.description||"Watch this amazing video till the end! Like, share and follow for more.",thumbnail:info.thumbnail}}catch(e){toast(e.message);return[]}}
+ if(gen!==dlGeneration)return [];
  if(!duration){toast(t("clipsProbeFail"));return[]}
  /* Bulk profile Clip Count = exact parts per video (3 videos x
     2 clips = 6 parts), whatever the global clips mode is. */
@@ -2428,8 +2659,7 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
      title:(meta.title||"BH BROTHER")+" — "+t("partWord")+" "+String(i+1).padStart(2,"0"),
      clip:{start:seg.start,duration:seg.duration,no_watermark:true,
        ratio:S.clips.ratio==="original"?"":S.clips.ratio}})});
- enqueue(items);
- return items;
+ return enqueue(items,gen);
 }
 function askResolution(cb){
  if(preferredQuality&&(EXT_QUALITIES.includes(preferredQuality)||preferredQuality==="best")){
@@ -2479,11 +2709,8 @@ PAGE_RENDER.run=function(main){
    setAllWorkers("error");toast(t("stopped"));updateRunStatus()};
  $("#r-resume").onclick=()=>{setWorker("download","working");
    toast(t("resumed"));resumeAllDownloads()};
- $("#r-fresh").onclick=()=>{const snap=snapshotQueue();
-   dlQueue.forEach(i=>{i.canceled=true;i.paused=false;try{i.controller&&i.controller.abort()}catch(e){}});
-   dlQueue=[];queuePaused=false;setAllWorkers("");renderQueue();updateRunStatus();toast(t("freshDone"));
-   if(snap.length)scheduleUndo(t("undoCleared")+" ("+snap.length+")",null,
-    ()=>restoreQueueSnapshot(snap))};
+ $("#r-fresh").onclick=()=>{cancelAllDownloads("cleared");
+   toast(t("freshDone"))};
  $("#r-clear-history").onclick=()=>{if(!historyLog.length)return;
   const gone=historyLog;historyLog=[];saveLocal();renderHistory();
   scheduleUndo(t("undoCleared")+" ("+gone.length+")",null,
@@ -2559,6 +2786,7 @@ function renderHistory(){const host=$("#r-history");if(!host)return;
   historyLog.slice(-30).reverse().map(h=>'<tr><td>'+fmtDT(h.time)+'</td><td>'+esc(h.title||h.url)+'</td><td>'+esc(h.kind)+'</td><td>'+esc(h.profile||"")+'</td></tr>').join("")+'</table></div>'
   :'<p class="muted">'+esc(t("noHistory"))+'</p>'}
 async function runProfiles(names){
+ const gen=dlGeneration;
  usage.runs++;lastRunAt=Math.floor(Date.now()/1000);saveLocal();setWorker("queue","working");
  /* Saved selection stands any time later; no selection saved =
     Run All means every ticked (Download on) profile. */
@@ -2569,15 +2797,18 @@ async function runProfiles(names){
  if(!bulks.length&&!directs.length){setWorker("queue","error");return toast(t("selectProfilesFirst"))}
  let started=0;
  for(const p of bulks){
+   if(gen!==dlGeneration)break; /* Cancel All: agla profile nahi */
    /* Exactly the saved Bulk settings for this profile. */
    overrides[p.name]=Object.assign({},overrides[p.name]||{},
     {clips:!!p.clips,clipCount:p.clipCount||S.clips.perVideo,
      customSkip:!!p.customSkip});
-   started+=await downloadBulkToday(p,S.quality,false,{fromRunAll:true})}
+   started+=await downloadBulkToday(p,S.quality,false,{fromRunAll:true,_gen:gen})}
  for(const p of directs){
+   if(gen!==dlGeneration)break;
    try{const d=await api("/api/profile?url="+encodeURIComponent(p.url));
+     if(gen!==dlGeneration)break;
      const count=p.videoCount>0?p.videoCount:S.general.newPerProfile;
-     d.links.slice(0,count).forEach((l,idx)=>downloadWithClips(l.url,"video",S.quality,p.name,{title:l.title,seq:idx+1,profileLinks:d.links.map(x=>x.url)}))}
+     d.links.slice(0,count).forEach((l,idx)=>downloadWithClips(l.url,"video",S.quality,p.name,{_gen:gen,title:l.title,seq:idx+1,profileLinks:d.links.map(x=>x.url)}))}
    catch(e){logError(p.name,e.message);toast(e.message)}}
  saveLocal();renderQueue();updateQueueSummary();
  setWorker("queue",started?"done":"error");updateRunStatus();
@@ -2681,6 +2912,7 @@ function askManualMore(p){
     finish(Math.max(0,Math.min(plan.remaining.length,n)))};
  })}
 async function downloadBulkToday(p,quality,explicitQuality,opts={}){
+ const gen=opts._gen!=null?opts._gen:dlGeneration;
  const auto=!!opts.auto;
  /* Plan + reservation pehle, kisi await se pehle: do calls ek saath
     aa jayen to bhi daily cap kabhi cross nahi hota. */
@@ -2716,20 +2948,24 @@ async function downloadBulkToday(p,quality,explicitQuality,opts={}){
    saveLocal()};
  if(!await prepareFolderForDownload(auto)){
    links.forEach(u=>release(u,true));return 0}
+ if(gen!==dlGeneration){links.forEach(u=>release(u,true));return 0}
  if(!auto&&folderChoice==="downloads"&&!await ensureMultiDownloadNotice(links.length)){
    links.forEach(u=>release(u,true));return 0}
+ if(gen!==dlGeneration){links.forEach(u=>release(u,true));return 0}
  if(p.docId&&p.autoRemoveDoc!==false&&!docIsWritable(p.docId)&&!auto)
    toast(t("docRemoveNeedsSelect"),7000);
  links.forEach((u,idx)=>{
    const seq=p.done.length+idx+1;
    Promise.resolve(downloadWithClips(u,"video",quality||S.quality,p.name,
-     {seq,profileLinks:p.links,exactParts:true,explicitQuality:!!explicitQuality,
+     {_gen:gen,seq,profileLinks:p.links,exactParts:true,explicitQuality:!!explicitQuality,
       docId:p.autoRemoveDoc===false?"":(p.docId||""),docName:p.docName||"",
       docMime:p.docMime||""})).then(items=>{
-     const ids=(items||[]).map(i=>i.id);
-     if(!ids.length){release(u,true);return}
+     if(!(items||[]).length){release(u,true);return}
      const watcher=setInterval(()=>{
-       const mine=dlQueue.filter(i=>ids.includes(i.id));
+       /* Item refs, not dlQueue lookup: Cancel All empties the
+          queue, and the watcher must still see canceled status
+          and release the reservation instead of leaking forever. */
+       const mine=items;
        if(mine.length&&mine.every(i=>["done","failed","canceled"].includes(i.status))){
          clearInterval(watcher);
          if(mine.some(i=>i.status==="done")){
