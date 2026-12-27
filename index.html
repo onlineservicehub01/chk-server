@@ -636,6 +636,9 @@ applyScrollSettings();
 Object.assign(I18N.en,{theme:"Theme",themeNote:"Choose Dark or Light — your choice is saved on your account and stays on every device.",themeDark:"Dark",themeLight:"Light",themeAuto:"Auto (device)",pinProfile:"Pin favorite on top",unpinProfile:"Unpin favorite",pinned:"Pinned",clickProfileDownload:"Click to start downloading this profile"});
 Object.assign(I18N.ur,{theme:"تھیم",themeNote:"ڈارک یا لائٹ منتخب کریں — آپ کی پسند آپ کے اکاؤنٹ میں محفوظ رہے گی اور ہر ڈیوائس پر وہی رہے گی۔",themeDark:"ڈارک",themeLight:"لائٹ",themeAuto:"خودکار (ڈیوائس)",pinProfile:"پسندیدہ اوپر پن کریں",unpinProfile:"پن ہٹائیں",pinned:"پن شدہ",clickProfileDownload:"اس پروفائل کی ڈاؤن لوڈنگ شروع کرنے کے لیے کلک کریں"});
 Object.assign(I18N.roman,{theme:"Theme",themeNote:"Dark ya Light muntakhib karain — aap ki pasand aap ke account mein mehfooz rahay gi aur har device par wahi rahay gi.",themeDark:"Dark",themeLight:"Light",themeAuto:"Auto (device)",pinProfile:"Pasandeeda oopar pin karain",unpinProfile:"Pin hatain",pinned:"Pinned",clickProfileDownload:"Is profile ki downloading shuru karnay ke liye click karain"});
+Object.assign(I18N.en,{aggProfiles:"Profiles",aggVideos:"Videos",aggParts:"Parts",aggCompleted:"Completed",aggRunning:"Running",aggWaiting:"Waiting",aggFailed:"Failed",aggPerProfile:"Per-Profile Progress",aggNoProfile:"Direct / No Profile",aggStateDone:"Completed ✔",aggStateRunning:"Downloading…",aggStateWaiting:"Waiting",aggStateFailed:"Failed"});
+Object.assign(I18N.ur,{aggProfiles:"پروفائلز",aggVideos:"ویڈیوز",aggParts:"حصے",aggCompleted:"مکمل",aggRunning:"چل رہی ہیں",aggWaiting:"انتظار میں",aggFailed:"ناکام",aggPerProfile:"ہر پروفائل کی پیش رفت",aggNoProfile:"ڈائریکٹ / کوئی پروفائل نہیں",aggStateDone:"مکمل ✔",aggStateRunning:"ڈاؤن لوڈ ہو رہی ہے…",aggStateWaiting:"انتظار میں",aggStateFailed:"ناکام"});
+Object.assign(I18N.roman,{aggProfiles:"Profiles",aggVideos:"Videos",aggParts:"Parts",aggCompleted:"Mukammal",aggRunning:"Chal rahi hain",aggWaiting:"Intezar mein",aggFailed:"Nakaam",aggPerProfile:"Har Profile ki Progress",aggNoProfile:"Direct / Koi Profile Nahi",aggStateDone:"Mukammal ✔",aggStateRunning:"Download ho rahi hai…",aggStateWaiting:"Intezar mein",aggStateFailed:"Nakaam"});
 function resolvedTheme(){const th=(S&&S.theme)||"dark";
  if(th==="light"||th==="dark")return th;
  try{return window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}catch(e){return "dark"}}
@@ -2056,29 +2059,83 @@ function queueSummary(q){
  const items=Array.isArray(q)?q:[];
  const loaded=items.reduce((a,i)=>a+(Number(i.loaded)||0),0);
  const total=items.reduce((a,i)=>a+(Number(i.total)||0),0);
- const done=items.filter(i=>i.status==="done").length;
+ const isDone=i=>i.status==="done";
+ const isRunning=i=>i.status==="downloading"||i.status==="saving";
+ const isWaiting=i=>i.status==="waiting";
+ const isFailed=i=>i.status==="failed"||i.status==="save-failed";
+ const done=items.filter(isDone).length;
+ const running=items.filter(isRunning).length;
+ const waiting=items.filter(isWaiting).length;
+ const failed=items.filter(isFailed).length;
  const active=items.filter(i=>["downloading","waiting","saving","save-failed"].includes(i.status)).length;
- const profiles=new Set(items.map(i=>i.profileName).filter(Boolean)).size;
+ const parts=items.filter(i=>i.clip).length;
+ const videoKeys=new Set(items.map(i=>(i.profileName||"")+"|"+(i.url||i.id)));
+ const videos=videoKeys.size;
+ const byProfile=new Map();
+ for(const i of items){
+  const name=i.profileName||"";
+  if(!byProfile.has(name))byProfile.set(name,{name,total:0,done:0,running:0,waiting:0,failed:0,
+   parts:0,loaded:0,totalBytes:0,videoKeys:new Set()});
+  const r=byProfile.get(name);
+  r.total++;r.loaded+=Number(i.loaded)||0;r.totalBytes+=Number(i.total)||0;
+  r.videoKeys.add(i.url||i.id);
+  if(i.clip)r.parts++;
+  if(isDone(i))r.done++;else if(isRunning(i))r.running++;
+  else if(isWaiting(i))r.waiting++;else if(isFailed(i))r.failed++;
+ }
+ const perProfile=[...byProfile.values()].map(r=>({
+  name:r.name,total:r.total,done:r.done,running:r.running,waiting:r.waiting,
+  failed:r.failed,parts:r.parts,videos:r.videoKeys.size,
+  loaded:r.loaded,totalBytes:r.totalBytes,
+  pct:r.totalBytes?Math.min(100,Math.round(r.loaded/r.totalBytes*100))
+   :(r.total?Math.round(r.done/r.total*100):0),
+  state:r.total&&r.done===r.total?"done"
+   :(r.running||r.waiting)?"running":r.failed?"failed":"waiting"}));
+ const profiles=perProfile.filter(r=>r.name).length;
  const pct=total?Math.min(100,Math.round(loaded/total*100))
   :(items.length?Math.round(done/items.length*100):0);
- return {count:items.length,loaded,total,done,active,profiles,pct}}
+ return {count:items.length,loaded,total,done,active,running,waiting,failed,
+  profiles,videos,parts,pct,perProfile}}
 /* QUEUE SUMMARY END */
 window.__chkQueueSummary=queueSummary;
+function queueSummaryText(s){
+ return '<b>'+s.pct+'%</b> • '+fmtMB(s.loaded)+' '+t("of")+' '+fmtMB(s.total)+
+ ' • '+s.profiles+' '+esc(t("aggProfiles"))+
+ ' • '+s.videos+' '+esc(t("aggVideos"))+
+ (s.parts?' • '+s.parts+' '+esc(t("aggParts")):"")+
+ ' • ✔ '+s.done+'/'+s.count+' '+esc(t("aggCompleted"))+
+ ' • ⬇ '+s.running+' '+esc(t("aggRunning"))+
+ (s.waiting?' • ⏳ '+s.waiting+' '+esc(t("aggWaiting")):"")+
+ (s.failed?' • ✖ '+s.failed+' '+esc(t("aggFailed")):"")}
+function queuePerProfileHtml(s){
+ if(!s.perProfile.length)return "";
+ const stateLabel={done:t("aggStateDone"),running:t("aggStateRunning"),
+  waiting:t("aggStateWaiting"),failed:t("aggStateFailed")};
+ /* Compact one-small-panel setup: one tight line per profile. */
+ return '<div style="margin-top:5px;font-size:12px;line-height:1.35">'+
+  '<b>'+esc(t("aggPerProfile"))+'</b>'+
+ s.perProfile.map(r=>'<div style="display:flex;align-items:center;gap:6px;margin-top:3px;flex-wrap:wrap">'+
+  '<span style="min-width:0"><b>'+esc(r.name||t("aggNoProfile"))+'</b> '+r.done+'/'+r.total+' '+
+  esc(r.parts?t("aggParts"):t("aggVideos"))+
+  (r.parts?' ('+r.videos+' '+esc(t("aggVideos"))+')':"")+'</span>'+
+  '<span class="progress" style="flex:1;min-width:60px;height:7px;margin:0"><span style="display:block;height:100%;background:linear-gradient(90deg,#22c55e,#facc15);width:'+r.pct+'%"></span></span>'+
+  '<span class="muted">'+r.pct+'% • '+esc(stateLabel[r.state])+
+  (r.running?' • ⬇'+r.running:"")+(r.waiting?' • ⏳'+r.waiting:"")+
+  (r.failed?' • ✖'+r.failed:"")+'</span></div>').join("")+'</div>'}
 function queueSummaryHtml(){
  const s=queueSummary(dlQueue);
- return '<div class="progress" style="height:18px"><div id="dl-agg-bar" style="width:'+s.pct+'%"></div></div>'+
- '<div class="muted" id="dl-agg-text"><b>'+s.pct+'%</b> • '+fmtMB(s.loaded)+' '+t("of")+' '+fmtMB(s.total)+
- ' • '+s.done+'/'+s.count+' '+esc(t("downloaded"))+' • '+s.active+' '+esc(t("downloading"))+
- (s.profiles?' • '+s.profiles+' '+esc(t("profile")):"")+'</div>'}
+ return '<div class="progress" style="height:12px;margin:5px 0 3px"><div id="dl-agg-bar" style="width:'+s.pct+'%"></div></div>'+
+ '<div class="muted" id="dl-agg-text" style="font-size:12px;line-height:1.35">'+queueSummaryText(s)+'</div>'+
+ '<div id="dl-agg-profiles">'+queuePerProfileHtml(s)+'</div>'}
 function updateQueueSummary(){
  const bar=document.getElementById("dl-agg-bar"),
-  txt=document.getElementById("dl-agg-text");
+  txt=document.getElementById("dl-agg-text"),
+  prof=document.getElementById("dl-agg-profiles");
  if(!bar||!txt)return;
  const s=queueSummary(dlQueue);
  bar.style.width=s.pct+"%";
- txt.innerHTML='<b>'+s.pct+'%</b> • '+fmtMB(s.loaded)+' '+t("of")+' '+fmtMB(s.total)+
-  ' • '+s.done+'/'+s.count+' '+esc(t("downloaded"))+' • '+s.active+' '+esc(t("downloading"))+
-  (s.profiles?' • '+s.profiles+' '+esc(t("profile")):"")}
+ txt.innerHTML=queueSummaryText(s);
+ if(prof)prof.innerHTML=queuePerProfileHtml(s)}
 function renderQueue(){const host=$("#dl-queue");if(!host)return;
  const act=dlQueue.filter(i=>["downloading","waiting","saving","save-failed"].includes(i.status)).length;
  const done=dlQueue.filter(i=>i.status==="done").length;
