@@ -2166,27 +2166,101 @@ PAGE_RENDER.output=function(main){
    else if(prevSize==="original")S.originalMode=false;
    saveSettings();toast(t("savedOk"))};
 };
+/* ---------------- Captions page (high-level upgrade) ---------------- */
+Object.assign(I18N.en,{capWhat:"What are Captions?",capWhatText:"Captions are the spoken words of the video, written on the video itself — like subtitles. Viewers can read what is being said, even with the sound off.",capOnText:"ON: the words are written (burned) into every downloaded video.",capOffText:"OFF: videos download normally, with no words written on them.",capStep1:"1) Captions ON / OFF + Source",capStep2:"2) Ready-Made Styles (one tap)",capStep3:"3) Your Own Style",capStep4:"4) Download Captions File Only",capPreview:"Live Preview",capPreviewNote:"This is how the words will look on your video. Change anything and see it here at once.",capSample:"This is how your captions will look!",capOn:"CAPTIONS ON",capOff:"CAPTIONS OFF",capPlatformExplain:"Uses the subtitles the platform already has for the video (YouTube/TikTok etc.). Best quality when available.",capAutoExplain:"BH BROTHER makes captions automatically from the voice. Use this when the platform has no subtitles.",capPresetClassic:"Classic White",capPresetYellow:"Yellow Bold",capPresetNeon:"Neon Glow",capPresetMinimal:"Clean Minimal",capPresetNote:"Tap a style and it is applied at once. You can still change colors, font and size below.",capFileExplain:"This downloads ONLY the captions as a separate text file (.srt/.vtt) — no video. Paste a video link and press the button.",capSaveNote:"Press Save Settings so your captions style is used for every download, on every device.",capSizeSmall:"Small",capSizeBig:"Big"});
+Object.assign(I18N.ur,{capWhat:"کیپشنز کیا ہیں؟",capWhatText:"کیپشنز ویڈیو میں بولی گئی باتیں ہیں جو ویڈیو پر ہی لکھی جاتی ہیں — سب ٹائٹلز کی طرح۔ دیکھنے والے پڑھ سکتے ہیں کہ کیا کہا جا رہا ہے، آواز بند ہو تب بھی۔",capOnText:"آن: الفاظ ہر ڈاؤن لوڈ شدہ ویڈیو میں لکھ دیے جاتے ہیں۔",capOffText:"آف: ویڈیوز عام طریقے سے ڈاؤن لوڈ ہوتی ہیں، ان پر کوئی الفاظ نہیں لکھے جاتے۔",capStep1:"1) کیپشنز آن / آف + ماخذ",capStep2:"2) تیار اسٹائلز (ایک ٹیپ)",capStep3:"3) آپ کا اپنا اسٹائل",capStep4:"4) صرف کیپشن فائل ڈاؤن لوڈ کریں",capPreview:"لائیو پری ویو",capPreviewNote:"الفاظ آپ کی ویڈیو پر ایسے نظر آئیں گے۔ کچھ بھی بدلیں اور فوراً یہاں دیکھیں۔",capSample:"آپ کے کیپشنز ایسے نظر آئیں گے!",capOn:"کیپشنز آن",capOff:"کیپشنز آف",capPlatformExplain:"پلیٹ فارم کے پاس ویڈیو کے جو سب ٹائٹلز پہلے سے ہیں وہی استعمال ہوتے ہیں (یوٹیوب/ٹک ٹاک وغیرہ)۔ دستیاب ہوں تو بہترین معیار۔",capAutoExplain:"BH BROTHER آواز سے خودکار کیپشنز بناتا ہے۔ جب پلیٹ فارم کے پاس سب ٹائٹلز نہ ہوں تو یہ استعمال کریں۔",capPresetClassic:"کلاسک سفید",capPresetYellow:"پیلا بولڈ",capPresetNeon:"نیون چمک",capPresetMinimal:"صاف سادہ",capPresetNote:"کسی اسٹائل پر ٹیپ کریں، فوراً لگ جائے گا۔ نیچے رنگ، فونٹ اور سائز پھر بھی بدل سکتے ہیں۔",capFileExplain:"اس سے صرف کیپشنز الگ ٹیکسٹ فائل (.srt/.vtt) میں ڈاؤن لوڈ ہوتے ہیں — ویڈیو نہیں۔ ویڈیو لنک لگائیں اور بٹن دبائیں۔",capSaveNote:"Save Settings دبائیں تاکہ آپ کا کیپشن اسٹائل ہر ڈاؤن لوڈ میں، ہر ڈیوائس پر استعمال ہو۔",capSizeSmall:"چھوٹا",capSizeBig:"بڑا"});
+Object.assign(I18N.roman,{capWhat:"Captions kya hain?",capWhatText:"Captions video mein boli gayi baatein hain jo video par hi likhi jati hain — subtitles ki tarah. Dekhnay walay parh saktay hain ke kya kaha ja raha hai, awaz band ho tab bhi.",capOnText:"ON: alfaaz har download shuda video mein likh diye jatay hain.",capOffText:"OFF: videos aam tareeqay se download hoti hain, un par koi alfaaz nahi likhay jatay.",capStep1:"1) Captions ON / OFF + Source",capStep2:"2) Tayyar Styles (aik tap)",capStep3:"3) Aap ka Apna Style",capStep4:"4) Sirf Captions File Download karain",capPreview:"Live Preview",capPreviewNote:"Alfaaz aap ki video par aisay nazar aain gay. Kuch bhi badlain aur foran yahan dekhain.",capSample:"Aap ke captions aisay nazar aain gay!",capOn:"CAPTIONS ON",capOff:"CAPTIONS OFF",capPlatformExplain:"Platform ke paas video ke jo subtitles pehlay se hain wohi istemal hotay hain (YouTube/TikTok waghera). Dastiyab hon to behtareen mayaar.",capAutoExplain:"BH BROTHER awaz se khudkar captions banata hai. Jab platform ke paas subtitles na hon to ye istemal karain.",capPresetClassic:"Classic Safed",capPresetYellow:"Peela Bold",capPresetNeon:"Neon Chamak",capPresetMinimal:"Saaf Saada",capPresetNote:"Kisi style par tap karain, foran lag jaye ga. Neechay rang, font aur size phir bhi badal saktay hain.",capFileExplain:"Is se sirf captions alag text file (.srt/.vtt) mein download hotay hain — video nahi. Video link lagain aur button dabain.",capSaveNote:"Save Settings dabain taake aap ka caption style har download mein, har device par istemal ho.",capSizeSmall:"Chhota",capSizeBig:"Bara"});
+const CAPTION_PRESETS=[
+ {id:"classic",labelKey:"capPresetClassic",textColor:"#FFFFFF",outlineColor:"#000000",font:"Arial Bold",fontSize:20},
+ {id:"yellow",labelKey:"capPresetYellow",textColor:"#FFE600",outlineColor:"#000000",font:"Arial Bold",fontSize:22},
+ {id:"neon",labelKey:"capPresetNeon",textColor:"#00F5FF",outlineColor:"#7C3AED",font:"Verdana",fontSize:20},
+ {id:"minimal",labelKey:"capPresetMinimal",textColor:"#FFFFFF",outlineColor:"#333333",font:"Arial",fontSize:16}];
+function applyCaptionPreset(c,preset){return{enabled:c.enabled,source:c.source,position:c.position,
+ textColor:preset.textColor,outlineColor:preset.outlineColor,font:preset.font,fontSize:preset.fontSize}}
+function captionPreviewStyle(c){
+ const bold=c.font==="Arial Bold";
+ const family=c.font==="Arial Bold"?"Arial":(c.font||"Arial");
+ const size=Math.max(10,Math.min(48,Number(c.fontSize)||18));
+ const o=c.outlineColor||"#000000";
+ return{color:c.textColor||"#FFFFFF",fontFamily:family+",sans-serif",fontWeight:bold?800:600,
+  fontSize:Math.round(size*0.9)+"px",lineHeight:"1.25",textAlign:"center",
+  textShadow:"2px 2px 0 "+o+",-2px 2px 0 "+o+",2px -2px 0 "+o+",-2px -2px 0 "+o+",0 2px 0 "+o+",0 -2px 0 "+o+",2px 0 0 "+o+",-2px 0 0 "+o,
+  position:c.position==="top"?"top":c.position==="middle"?"middle":"bottom"}}
 PAGE_RENDER.captions=function(main){
  const c=S.captions;
+ const srcCard=(v,title,explain)=>'<label style="flex:1 1 220px;cursor:pointer;border:2px solid '+(c.source===v?"#22c55e":"var(--line)")+';border-radius:12px;padding:12px;background:rgba(4,18,54,.5)" data-cap-src-card="'+v+'">'+
+  '<input type="radio" name="c-source-radio" value="'+v+'"'+(c.source===v?" checked":"")+'> <b>'+esc(title)+'</b>'+
+  '<div class="muted" style="margin-top:6px">'+esc(explain)+'</div></label>';
  main.innerHTML=pageHead("captionsTitle")+
- '<div class="panel"><h3>'+esc(t("captionSettings"))+'</h3>'+
- checkRow("c-enabled",t("enableCaptions"),c.enabled)+
- field(t("captionSource"),sel("c-source",[["platform",t("platformSubs")],["auto",t("autoCaptions")]],c.source))+
+ '<div class="panel" style="border-top:3px solid #facc15"><h3>💬 '+esc(t("capWhat"))+'</h3>'+
+ '<p style="line-height:1.6;margin:6px 0">'+esc(t("capWhatText"))+'</p>'+
+ '<div class="row" style="gap:10px;margin-top:8px">'+
+ '<div style="flex:1 1 220px;border:1px solid #22c55e;border-radius:10px;padding:10px">✅ '+esc(t("capOnText"))+'</div>'+
+ '<div style="flex:1 1 220px;border:1px solid var(--line);border-radius:10px;padding:10px">⏸ '+esc(t("capOffText"))+'</div></div></div>'+
+ '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">'+
+ '<div class="panel" style="flex:0 1 300px;min-width:240px;text-align:center"><h3>📱 '+esc(t("capPreview"))+'</h3>'+
+ '<div id="c-preview" style="position:relative;width:100%;max-width:260px;aspect-ratio:9/16;margin:10px auto;border-radius:18px;overflow:hidden;border:3px solid #1e3a8a;background:linear-gradient(165deg,#0ea5e9 0%,#1d4ed8 45%,#312e81 100%)">'+
+ '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:54px;opacity:.85">▶️</div>'+
+ '<div id="c-badge" style="position:absolute;top:10px;inset-inline-start:10px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800"></div>'+
+ '<div id="c-sample" style="position:absolute;left:8px;right:8px;padding:6px 8px;border-radius:8px">'+esc(t("capSample"))+'</div></div>'+
+ '<p class="muted">'+esc(t("capPreviewNote"))+'</p></div>'+
+ '<div style="flex:1 1 340px;min-width:280px">'+
+ '<div class="panel"><h3>'+esc(t("capStep1"))+'</h3>'+
+ '<label class="check" style="font-size:17px;font-weight:800"><input type="checkbox" id="c-enabled"'+(c.enabled?" checked":"")+'> '+esc(t("enableCaptions"))+'</label>'+
+ '<div class="row" style="gap:10px;margin-top:12px;align-items:stretch">'+
+ srcCard("platform","🌐 "+t("platformSubs"),t("capPlatformExplain"))+
+ srcCard("auto","🤖 "+t("autoCaptions"),t("capAutoExplain"))+'</div></div>'+
+ '<div class="panel"><h3>🎨 '+esc(t("capStep2"))+'</h3><p class="muted">'+esc(t("capPresetNote"))+'</p>'+
+ '<div class="row" style="gap:10px;margin-top:10px">'+CAPTION_PRESETS.map(p=>
+  '<button class="btn-ghost" data-cap-preset="'+p.id+'" style="flex:1 1 130px;padding:14px 8px;border-radius:12px"><span style="display:block;font-size:16px;margin-bottom:6px;color:'+p.textColor+';font-family:'+(p.font==="Arial Bold"?"Arial":p.font)+';font-weight:'+(p.font==="Arial Bold"?800:600)+';text-shadow:1px 1px 0 '+p.outlineColor+',-1px 1px 0 '+p.outlineColor+',1px -1px 0 '+p.outlineColor+',-1px -1px 0 '+p.outlineColor+'">Aa '+esc(t(p.labelKey))+'</span><span class="muted">'+esc(t(p.labelKey))+'</span></button>').join("")+'</div></div>'+
+ '<div class="panel"><h3>✏️ '+esc(t("capStep3"))+'</h3>'+
  field(t("textColor"),'<input type="color" id="c-text" value="'+esc(c.textColor)+'"> <span id="c-text-hex">'+esc(c.textColor)+'</span>')+
  field(t("outlineColor"),'<input type="color" id="c-outline" value="'+esc(c.outlineColor)+'"> <span id="c-outline-hex">'+esc(c.outlineColor)+'</span>')+
- field(t("captionPosition"),sel("c-pos",[["bottom",t("bottom")],["top",t("top")],["middle",t("middle")]],c.position))+
+ field(t("captionPosition"),sel("c-pos",[["bottom","⬇ "+t("bottom")],["top","⬆ "+t("top")],["middle","↕ "+t("middle")]],c.position))+
  field(t("font"),sel("c-font",[["Arial Bold","Arial Bold"],["Arial","Arial"],["Verdana","Verdana"],["Tahoma","Tahoma"]],c.font),t("fontNote"))+
- field(t("fontSize"),num("c-size",c.fontSize,10,48),t("sizeNote2"))+'</div>'+
- '<div class="row"><button class="btn-pale big-btn" id="c-save">💾 '+esc(t("saveSettings"))+'</button>'+
- '<button class="btn-blue big-btn" id="c-file">⬇ '+esc(t("downloadCaptionsFile"))+'</button></div>'+
- '<div class="panel" style="margin-top:16px"><input type="text" id="c-url" placeholder="'+esc(t("pasteLink"))+'" style="width:100%"></div></div>';
- $("#c-text").oninput=e=>$("#c-text-hex").textContent=e.target.value.toUpperCase();
- $("#c-outline").oninput=e=>$("#c-outline-hex").textContent=e.target.value.toUpperCase();
- $("#c-save").onclick=()=>{S.captions={enabled:chk("c-enabled"),source:val("c-source"),
+ field(t("fontSize"),'<span class="muted">'+esc(t("capSizeSmall"))+'</span> <input type="range" id="c-size-range" min="10" max="48" step="1" value="'+esc(c.fontSize)+'" style="vertical-align:middle"> <span class="muted">'+esc(t("capSizeBig"))+'</span> '+num("c-size",c.fontSize,10,48),t("sizeNote2"))+'</div>'+
+ '<button class="btn-pale big-btn" id="c-save" style="width:100%;font-size:18px;padding:14px">💾 '+esc(t("saveSettings"))+'</button>'+
+ '<p class="muted" style="margin-top:8px">'+esc(t("capSaveNote"))+'</p>'+
+ '<div class="panel" style="margin-top:16px"><h3>⬇ '+esc(t("capStep4"))+'</h3>'+
+ '<p class="muted">'+esc(t("capFileExplain"))+'</p>'+
+ '<input type="text" id="c-url" placeholder="'+esc(t("pasteLink"))+'" style="width:100%;margin:10px 0">'+
+ '<button class="btn-blue big-btn" id="c-file" style="width:100%">⬇ '+esc(t("downloadCaptionsFile"))+'</button></div>'+
+ '</div></div></div>';
+ const readForm=()=>({enabled:chk("c-enabled"),
+   source:(document.querySelector("[name=c-source-radio]:checked")||{}).value||"platform",
    textColor:val("c-text"),outlineColor:val("c-outline"),position:val("c-pos"),
-   font:val("c-font"),fontSize:Number(val("c-size"))||18};saveSettings();toast(t("savedOk"))};
+   font:val("c-font"),fontSize:Number(val("c-size"))||18});
+ const refresh=()=>{const cur=readForm();const st=captionPreviewStyle(cur);const sample=$("#c-sample");const badge=$("#c-badge");
+   Object.assign(sample.style,{color:st.color,fontFamily:st.fontFamily,fontWeight:st.fontWeight,
+     fontSize:st.fontSize,lineHeight:st.lineHeight,textAlign:st.textAlign,textShadow:st.textShadow,
+     top:st.position==="top"?"44px":st.position==="middle"?"50%":"auto",
+     bottom:st.position==="bottom"?"18px":"auto",
+     transform:st.position==="middle"?"translateY(-50%)":"none",
+     opacity:cur.enabled?"1":"0.25"});
+   badge.textContent=cur.enabled?"● "+t("capOn"):"○ "+t("capOff");
+   badge.style.background=cur.enabled?"#22c55e":"rgba(0,0,0,.55)";
+   badge.style.color=cur.enabled?"#052e16":"#fff";
+   document.querySelectorAll("[data-cap-src-card]").forEach(card=>{
+     card.style.borderColor=card.getAttribute("data-cap-src-card")===cur.source?"#22c55e":"var(--line)"})};
+ ["c-enabled","c-text","c-outline","c-pos","c-font","c-size"].forEach(id=>{
+   document.getElementById(id).addEventListener("input",refresh);
+   document.getElementById(id).addEventListener("change",refresh)});
+ document.querySelectorAll("[name=c-source-radio]").forEach(r=>r.addEventListener("change",refresh));
+ $("#c-text").oninput=e=>{$("#c-text-hex").textContent=e.target.value.toUpperCase();refresh()};
+ $("#c-outline").oninput=e=>{$("#c-outline-hex").textContent=e.target.value.toUpperCase();refresh()};
+ $("#c-size-range").oninput=e=>{$("#c-size").value=e.target.value;refresh()};
+ $("#c-size").addEventListener("input",e=>{$("#c-size-range").value=e.target.value});
+ document.querySelectorAll("[data-cap-preset]").forEach(btn=>btn.onclick=()=>{
+   const p=CAPTION_PRESETS.find(x=>x.id===btn.getAttribute("data-cap-preset"));if(!p)return;
+   const next=applyCaptionPreset(readForm(),p);
+   $("#c-text").value=next.textColor;$("#c-text-hex").textContent=next.textColor.toUpperCase();
+   $("#c-outline").value=next.outlineColor;$("#c-outline-hex").textContent=next.outlineColor.toUpperCase();
+   $("#c-font").value=next.font;$("#c-size").value=next.fontSize;$("#c-size-range").value=next.fontSize;
+   refresh()});
+ $("#c-save").onclick=()=>{S.captions=readForm();saveSettings();toast(t("savedOk"))};
  $("#c-file").onclick=()=>{const url=val("c-url").trim();if(!url)return toast(t("enterLink"));
    enqueue([{url,kind:"captions",quality:"best",profileName:""}]);showPage("run")};
+ refresh();
 };
 PAGE_RENDER.effects=function(main){
  const e=S.effects;
