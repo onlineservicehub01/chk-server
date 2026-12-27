@@ -2032,6 +2032,160 @@ def _usable_media(info):
     return False
 
 
+_extract_diag = {"last_youtube": None}
+_INVIDIOUS = ["https://invidious.darkness.services",
+              "https://inv.nadeko.net",
+              "https://invidious.nerdvpn.de",
+              "https://invidious.privacyredirect.com",
+              "https://inv.tux.pizza",
+              "https://invidious.reallyaweso.me"]
+_PIPED = ["https://pipedapi.kavin.rocks",
+          "https://api.piped.private.coffee",
+          "https://pipedapi.leptons.xyz",
+          "https://pipedapi.drgns.space"]
+
+
+def _http_json(url, timeout=10):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                      "AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+        "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read(4_000_000).decode("utf-8", "replace"))
+
+
+def _range_ok(url):
+    try:
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "Mozilla/5.0", "Range": "bytes=0-0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status in (200, 206) and bool(resp.read(1))
+    except Exception:
+        return False
+
+
+def _codec_from_type(mime, kind):
+    m = re.search(r'codecs="([^"]+)"', mime or "")
+    codec = (m.group(1).split(",")[0].strip() if m else "")
+    if kind == "video":
+        return codec or "avc1"
+    return codec or "mp4a.40.2"
+
+
+def _invidious_info(base, vid):
+    data = _http_json("%s/api/v1/videos/%s?local=true" % (base, vid))
+    formats = []
+    for f in data.get("formatStreams") or []:
+        if f.get("url"):
+            formats.append({
+                "format_id": str(f.get("itag") or "18"), "url": f["url"],
+                "ext": f.get("container") or "mp4",
+                "height": int(re.sub(r"\D", "", f.get("qualityLabel")
+                                     or "360") or 360),
+                "vcodec": "avc1", "acodec": "mp4a.40.2",
+                "tbr": (int(f["bitrate"]) / 1000 if f.get("bitrate")
+                        else None)})
+    for f in data.get("adaptiveFormats") or []:
+        mime = f.get("type") or ""
+        if not f.get("url") or ("video" not in mime and "audio" not in mime):
+            continue
+        is_video = "video" in mime
+        formats.append({
+            "format_id": str(f.get("itag") or ""),
+            "url": f["url"],
+            "ext": "mp4" if "mp4" in mime else "webm",
+            "height": (int(re.sub(r"\D", "", f.get("qualityLabel") or "")
+                           or 0) or None) if is_video else None,
+            "vcodec": _codec_from_type(mime, "video") if is_video else "none",
+            "acodec": "none" if is_video else _codec_from_type(mime, "audio"),
+            "tbr": (int(f["bitrate"]) / 1000 if f.get("bitrate") else None),
+            "abr": (int(f["bitrate"]) / 1000
+                    if f.get("bitrate") and not is_video else None),
+            "filesize": int(f["clen"]) if str(f.get("clen") or "").isdigit()
+            else None})
+    if not formats:
+        raise ValueError("no formats")
+    # Prove bytes flow through the instance proxy (direct googlevideo
+    # URLs are IP-bound to the instance and 403 from Render).
+    probe = max((f for f in formats if f.get("height")),
+                key=lambda f: f["height"], default=formats[0])
+    if not _range_ok(probe["url"]):
+        raise ValueError("proxy range failed")
+    thumbs = data.get("videoThumbnails") or []
+    return {"title": data.get("title") or "YouTube Video",
+            "uploader": data.get("author") or "",
+            "description": data.get("description") or "",
+            "duration": data.get("lengthSeconds"),
+            "thumbnail": thumbs[0].get("url") if thumbs else "",
+            "extractor_key": "Youtube", "formats": formats,
+            "_chk_source": "invidious:" + base}
+
+
+def _piped_info(base, vid):
+    data = _http_json("%s/streams/%s" % (base, vid))
+    formats = []
+    for f in data.get("videoStreams") or []:
+        if f.get("url") and not f.get("videoOnly"):
+            formats.append({"format_id": str(f.get("itag") or ""),
+                            "url": f["url"], "ext": "mp4",
+                            "height": f.get("height"), "vcodec": "avc1",
+                            "acodec": "mp4a.40.2",
+                            "tbr": (f.get("bitrate") or 0) / 1000 or None})
+        elif f.get("url"):
+            formats.append({"format_id": str(f.get("itag") or ""),
+                            "url": f["url"],
+                            "ext": "mp4" if "mp4" in (f.get("mimeType") or "")
+                            else "webm", "height": f.get("height"),
+                            "vcodec": _codec_from_type(f.get("mimeType"),
+                                                       "video"),
+                            "acodec": "none",
+                            "tbr": (f.get("bitrate") or 0) / 1000 or None})
+    for f in data.get("audioStreams") or []:
+        if f.get("url"):
+            formats.append({"format_id": str(f.get("itag") or ""),
+                            "url": f["url"], "ext": "m4a", "height": None,
+                            "vcodec": "none",
+                            "acodec": _codec_from_type(f.get("mimeType"),
+                                                       "audio"),
+                            "abr": (f.get("bitrate") or 0) / 1000 or None,
+                            "tbr": (f.get("bitrate") or 0) / 1000 or None})
+    if not formats or not _range_ok(formats[0]["url"]):
+        raise ValueError("no usable piped stream")
+    return {"title": data.get("title") or "YouTube Video",
+            "uploader": data.get("uploader") or "",
+            "description": data.get("description") or "",
+            "duration": data.get("duration"),
+            "thumbnail": data.get("thumbnailUrl") or "",
+            "extractor_key": "Youtube", "formats": formats,
+            "_chk_source": "piped:" + base}
+
+
+def _youtube_fallback_info(url):
+    """Render's datacenter IP can bot-check EVERY yt-dlp client.
+    Public Invidious/Piped instances extract from their own IP and
+    proxy the bytes; race them, first proven-bytes result wins."""
+    vid = (parse_qs(urlparse(url).query).get("v") or [""])[0]
+    if not vid:
+        return None
+    jobs = [(lambda b=b: _invidious_info(b, vid)) for b in _INVIDIOUS]
+    jobs += [(lambda b=b: _piped_info(b, vid)) for b in _PIPED]
+    results = queue.Queue()
+    def run(fn):
+        try:
+            results.put(fn())
+        except Exception as err:  # noqa: BLE001
+            print("[yt-fallback] %s" % str(err)[:160], flush=True)
+    for fn in jobs:
+        threading.Thread(target=run, args=(fn,), daemon=True).start()
+    try:
+        info = results.get(timeout=25)
+        print("[yt-fallback] ok source=%s" % info.get("_chk_source"),
+              flush=True)
+        return info
+    except queue.Empty:
+        return None
+
+
 def extract_info(url, force=False, impersonate=False):
     """One cached yt-dlp extraction per link (30 minutes, singleflight)."""
     url = canonical_youtube_url(validate_public_url(url))
@@ -2082,9 +2236,12 @@ def extract_info(url, force=False, impersonate=False):
         # return full heights (1080p there, 2160p on BBB) with
         # streamable bytes; android_vr only 360p and can 403.
         if is_youtube_url(url):
-            attempts = [(None, 30), ("android_embedded", 25),
-                        ("mediaconnect", 20), ("android_vr", 20),
-                        ("tv", 15), ("android", 15)]
+            # Short budgets, best clients first: worst case ~50s,
+            # then the Invidious/Piped fallback (~25s) — well under
+            # the client's 180s starting watchdog. The old chain
+            # could burn 125s before failing.
+            attempts = [("android_embedded", 12), ("mediaconnect", 12),
+                        (None, 10), ("android_vr", 8), ("tv", 8)]
         else:
             attempts = [(None, 45)]
         info = None
@@ -2131,6 +2288,12 @@ def extract_info(url, force=False, impersonate=False):
                                     % (client or "default"))
             print("[extract] no-media client=%s url=%s"
                   % (client or "default", url), flush=True)
+        if info is None and is_youtube_url(url):
+            info = _youtube_fallback_info(url)
+            _extract_diag["last_youtube"] = {
+                "at": int(time.time()),
+                "ytdlp_error": str(last_error)[:200] if last_error else None,
+                "fallback": info.get("_chk_source") if info else "failed"}
         if info is None:
             if isinstance(last_error, TimeoutError) \
                     and len(attempts) == 1:
@@ -2834,7 +2997,10 @@ class Handler(BaseHTTPRequestHandler):
                 {"ok": True, "app": "CHK", "api": 1,
                  "permanent_storage": bool(DATABASE_URL),
                  "google_configured": bool(GOOGLE_CLIENT_ID),
-                 "downloads": _download_gate.stats()},
+                 "downloads": _download_gate.stats(),
+                 "youtube_extract": _extract_diag.get("last_youtube"),
+                 "js_runtime": next((r for r in ("deno", "node")
+                                     if shutil.which(r)), None)},
                 extra={"Cache-Control": "public, max-age=2"})
         if path == "/api/version" and method == "GET":
             return self.send_json({"build": build_id(), "api": 1},
