@@ -198,6 +198,9 @@ def _db_init(conn):
                         "connected BOOLEAN DEFAULT FALSE, "
                         "name TEXT DEFAULT '', docs JSONB DEFAULT '[]', "
                         "profiles JSONB DEFAULT '[]', updated BIGINT)")
+            # Google account email (renewal hint only, never a token)
+            cur.execute("ALTER TABLE chk_gdocs ADD COLUMN IF NOT EXISTS "
+                        "gemail TEXT DEFAULT ''")
             # Account settings sync: one JSON state blob per Gmail
             # (settings + bulk/direct profiles + overrides). The row
             # key is ALWAYS the authenticated session email; a client
@@ -601,6 +604,7 @@ def _clean_gdocs_state(body):
                 "daily": max(1, min(1000, int(pr.get("daily") or 3)))})
     return {"connected": bool(body.get("connected")),
             "name": str(body.get("name") or "")[:200],
+            "email": str(body.get("email") or "")[:200],
             "docs": docs, "profiles": profiles,
             "updated": int(time.time())}
 
@@ -611,14 +615,14 @@ def store_gdocs_get(email):
         return None
     if DATABASE_URL:
         with _Db() as conn, conn.cursor() as cur:
-            cur.execute("SELECT connected,name,docs,profiles,updated "
+            cur.execute("SELECT connected,name,docs,profiles,updated,gemail "
                         "FROM chk_gdocs WHERE email=%s", (email,))
             row = cur.fetchone()
             if not row:
                 return None
             return {"connected": bool(row[0]), "name": row[1] or "",
                     "docs": row[2] or [], "profiles": row[3] or [],
-                    "updated": row[4] or 0}
+                    "updated": row[4] or 0, "email": row[5] or ""}
     return data_read(lambda d: d["gdocs"].get(email))
 
 
@@ -626,19 +630,21 @@ def store_gdocs_set(email, body):
     email = (email or "").strip().lower()
     state = _clean_gdocs_state(body or {})
     if not state["connected"]:
-        state["docs"], state["profiles"], state["name"] = [], [], ""
+        state["docs"], state["profiles"], state["name"], state["email"] = [], [], "", ""
     if DATABASE_URL:
         import json as _json
         with _Db() as conn, conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO chk_gdocs VALUES (%s,%s,%s,%s::jsonb,"
-                "%s::jsonb,%s) ON CONFLICT (email) DO UPDATE SET "
+                "INSERT INTO chk_gdocs (email,connected,name,docs,"
+                "profiles,updated,gemail) VALUES (%s,%s,%s,%s::jsonb,"
+                "%s::jsonb,%s,%s) ON CONFLICT (email) DO UPDATE SET "
                 "connected=EXCLUDED.connected,name=EXCLUDED.name,"
                 "docs=EXCLUDED.docs,profiles=EXCLUDED.profiles,"
-                "updated=EXCLUDED.updated",
+                "updated=EXCLUDED.updated,gemail=EXCLUDED.gemail",
                 (email, state["connected"], state["name"],
                  _json.dumps(state["docs"]),
-                 _json.dumps(state["profiles"]), state["updated"]))
+                 _json.dumps(state["profiles"]), state["updated"],
+                 state["email"]))
             conn.commit()
         return state
     def save(data):

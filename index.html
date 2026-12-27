@@ -121,7 +121,7 @@ h1 .tick svg,h2 .tick svg{width:22px;height:22px}
 .g-status .g-dot{width:12px;height:12px;border-radius:50%;flex:0 0 12px;background:#94a3b8;box-shadow:0 0 0 3px rgba(148,163,184,.25)}
 .g-status.on{border-color:#22c55e}.g-status.on .g-dot{background:#22c55e;box-shadow:0 0 10px #22c55e;animation:gpulse 1.6s ease-in-out infinite}
 .g-status.off{border-color:#ef4444}.g-status.off .g-dot{background:#ef4444;box-shadow:0 0 8px rgba(239,68,68,.8)}
-.g-status.reconnect{border-color:#22c55e}.g-status.reconnect .g-dot{background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.85);animation:gpulse 1.6s ease-in-out infinite}
+.g-status.reconnect{border-color:#22c55e}.g-status.reconnect .g-dot{background:#22c55e;box-shadow:0 0 10px #22c55e;animation:gpulse 1.6s ease-in-out infinite}
 .g-status .g-name{color:var(--yellow);font-weight:800;word-break:break-word}
 .g-status button{padding:8px 14px;font-size:13.5px;border-radius:999px}
 @keyframes gpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
@@ -4129,9 +4129,9 @@ Object.assign(I18N.roman,{yourRecord:"Aap ka Record",recordSub:"Is Gmail account
 Object.assign(I18N.en,{recDocsLoaded:"Docs/Sheets Loaded",recLinksLoaded:"Links Loaded",recActiveDays:"Active Days",recLastLogin:"Last Login",recChart14:"Activity — Last 14 Days",recByKind:"Records by Type",recToday:"Today",recYesterday:"Yesterday",recRangeAll:"All Time",recRange7:"Last 7 Days",recRange30:"Last 30 Days",recCopyReport:"Copy Record Report",recDownloadReport:"Download Record (.txt)",recGenerated:"Generated",recOpensToday:"App Opened Today",recKindAppOpen:"App Opened",recKindSettingsChanged:"Settings Changed",recKindProfileAdded:"Profile Added",recKindProfileRemoved:"Profile Removed"});
 Object.assign(I18N.ur,{recDocsLoaded:"Docs/Sheets لوڈ ہوئے",recLinksLoaded:"لنکس لوڈ ہوئے",recActiveDays:"فعال دن",recLastLogin:"آخری لاگ اِن",recChart14:"سرگرمی — آخری 14 دن",recByKind:"قسم کے حساب سے ریکارڈز",recToday:"آج",recYesterday:"کل",recRangeAll:"تمام وقت",recRange7:"آخری 7 دن",recRange30:"آخری 30 دن",recCopyReport:"ریکارڈ رپورٹ کاپی کریں",recDownloadReport:"ریکارڈ ڈاؤن لوڈ کریں (.txt)",recGenerated:"تیار ہوئی",recOpensToday:"آج ایپ کتنی بار کھلی",recKindAppOpen:"ایپ کھلی",recKindSettingsChanged:"سیٹنگز بدلیں",recKindProfileAdded:"پروفائل شامل ہوا",recKindProfileRemoved:"پروفائل حذف ہوا"});
 Object.assign(I18N.roman,{recDocsLoaded:"Docs/Sheets Load Hue",recLinksLoaded:"Links Load Hue",recActiveDays:"Active Din",recLastLogin:"Aakhri Login",recChart14:"Activity — Aakhri 14 Din",recByKind:"Qisam ke hisaab se Records",recToday:"Aaj",recYesterday:"Kal",recRangeAll:"Tamam Waqt",recRange7:"Aakhri 7 Din",recRange30:"Aakhri 30 Din",recCopyReport:"Record Report Copy karain",recDownloadReport:"Record Download karain (.txt)",recGenerated:"Tayyar hui",recOpensToday:"Aaj App Kitni Baar Khuli",recKindAppOpen:"App Khuli",recKindSettingsChanged:"Settings Badleen",recKindProfileAdded:"Profile Shaamil Hua",recKindProfileRemoved:"Profile Hazf Hua"});
-Object.assign(I18N.en,{googleConnectedStatus:"Google Connected",googleNotConnected:"Google Not Connected",googleExpired:"Google Connected — Tap to Reconnect",connectAgain:"Tap to Reconnect",googleDisconnected:"Google disconnected.",googleChecking:"Checking Google connection…",googleTapReconnect:"Google is connected. Tap to reconnect to continue."});
-Object.assign(I18N.ur,{googleConnectedStatus:"گوگل کنیکٹ ہے",googleNotConnected:"گوگل کنیکٹ نہیں ہے",googleExpired:"گوگل کنیکٹ ہے — دوبارہ کنیکٹ کے لیے ٹیپ کریں",connectAgain:"دوبارہ کنیکٹ کے لیے ٹیپ کریں",googleDisconnected:"گوگل منقطع ہو گیا۔",googleChecking:"گوگل کنکشن چیک ہو رہا ہے…",googleTapReconnect:"گوگل کنیکٹ ہے۔ جاری رکھنے کے لیے دوبارہ کنیکٹ پر ٹیپ کریں۔"});
-Object.assign(I18N.roman,{googleConnectedStatus:"Google Connected Hai",googleNotConnected:"Google Connected Nahi Hai",googleExpired:"Google Connected Hai — Dobara Connect Ke Liye Tap Karain",connectAgain:"Dobara Connect Ke Liye Tap Karain",googleDisconnected:"Google disconnect ho gaya.",googleChecking:"Google connection check ho raha hai…",googleTapReconnect:"Google connected hai. Jaari rakhnay ke liye dobara connect par tap karain."});
+Object.assign(I18N.en,{googleConnectedStatus:"Google Connected",googleNotConnected:"Google Not Connected",googleExpired:"Google Connected — Tap to Reconnect",connectAgain:"Tap to Reconnect",googleDisconnected:"Google disconnected.",googleChecking:"Checking Google connection…",googleTapReconnect:"Google is connected. Tap to reconnect to continue.",googleRenewing:"Renewing…"});
+Object.assign(I18N.ur,{googleConnectedStatus:"گوگل کنیکٹ ہے",googleNotConnected:"گوگل کنیکٹ نہیں ہے",googleExpired:"گوگل کنیکٹ ہے — دوبارہ کنیکٹ کے لیے ٹیپ کریں",connectAgain:"دوبارہ کنیکٹ کے لیے ٹیپ کریں",googleDisconnected:"گوگل منقطع ہو گیا۔",googleChecking:"گوگل کنکشن چیک ہو رہا ہے…",googleTapReconnect:"گوگل کنیکٹ ہے۔ جاری رکھنے کے لیے دوبارہ کنیکٹ پر ٹیپ کریں۔",googleRenewing:"تجدید ہو رہی ہے…"});
+Object.assign(I18N.roman,{googleConnectedStatus:"Google Connected Hai",googleNotConnected:"Google Connected Nahi Hai",googleExpired:"Google Connected Hai — Dobara Connect Ke Liye Tap Karain",connectAgain:"Dobara Connect Ke Liye Tap Karain",googleDisconnected:"Google disconnect ho gaya.",googleChecking:"Google connection check ho raha hai…",googleTapReconnect:"Google connected hai. Jaari rakhnay ke liye dobara connect par tap karain.",googleRenewing:"Renew ho raha hai…"});
 
 Object.assign(I18N.en,{multiDlTitle:"Allow Multiple Downloads",multiDlSteps:"These files will save to the Downloads folder one by one. When Chrome asks \"Download multiple files?\" you must click Allow — if you do not, Chrome will save only the first file and block the rest. After clicking Allow, every file will save. Each file below shows Saved or Save Failed, and any blocked file has a Save Again button.",continueBtn:"Continue Download",saveAgain:"Save Again",anchorSavedHint:"Not in Downloads? Chrome may have blocked it — click Save Again."});
 Object.assign(I18N.ur,{multiDlTitle:"متعدد ڈاؤن لوڈز کی اجازت دیں",multiDlSteps:"یہ فائلیں ایک ایک کر کے Downloads فولڈر میں محفوظ ہوں گی۔ جب Chrome پوچھے \"Download multiple files?\" تو Allow ضرور دبائیں — نہ دبایا تو Chrome صرف پہلی فائل محفوظ کرے گا اور باقی روک دے گا۔ Allow دبانے کے بعد ہر فائل محفوظ ہوگی۔ نیچے ہر فائل پر محفوظ یا ناکام لکھا آئے گا، اور رکی ہوئی فائل پر دوبارہ محفوظ کریں کا بٹن ہوگا۔",continueBtn:"ڈاؤن لوڈ جاری رکھیں",saveAgain:"دوبارہ محفوظ کریں",anchorSavedHint:"Downloads میں نہیں ہے؟ Chrome نے روکا ہوگا — دوبارہ محفوظ کریں دبائیں۔"});
@@ -4336,7 +4336,8 @@ const gStore={get(k){try{return sessionStorage.getItem(k+"::"+acctKey())||""}cat
 let gConnected=gLocalGet("chk_g_connected")==="1";
 let gToken=gStore.get("chk_g_token")||gLocalGet("chk_g_token"),gTokenExp=Number(gStore.get("chk_g_exp")||gLocalGet("chk_g_exp"))||0,gEmail=gLocalGet("chk_g_email"),
  gName=gLocalGet("chk_g_name"),gChecking=false,gLastValidate=0,
- gNeedsReconnect=false,gSilentRenewAt=0,gRenewTimer=null;
+ gNeedsReconnect=false,gSilentRenewAt=0,gRenewTimer=null,
+ gRenewPromise=null,gRenewFails=0,gRenewFailAt=0;
 function saveGoogleSession(forceClear){gStore.set("chk_g_token",gToken);
  gStore.set("chk_g_exp",gTokenExp?String(gTokenExp):"");
  gLocalSet("chk_g_token",gToken);
@@ -4360,14 +4361,14 @@ function gProfilesForSync(){try{return (bulkProfiles||[])
 function pushGoogleSync(){clearTimeout(gSyncTimer);
  gSyncTimer=setTimeout(async()=>{if(!session||!session.token||!appUnlocked)return;
   try{await api("/api/gdocs-state",{method:"POST",body:JSON.stringify({
-   connected:gConnected,name:gConnected?gName:"",
+   connected:gConnected,name:gConnected?gName:"",email:gConnected?gEmail:"",
    docs:gConnected?gDocs:[],profiles:gConnected?gProfilesForSync():[]})});
    gLocalSet("chk_g_sync_at",String(Math.floor(Date.now()/1000)))}
   catch(e){}},800)}
 async function restoreGoogleSync(){if(gSyncRestored)return;gSyncRestored=true;
  try{const d=await api("/api/gdocs-state");const st=d&&d.state;
   if(st&&st.connected){
-   gConnected=true;if(st.name)gName=st.name;
+   gConnected=true;if(st.name)gName=st.name;if(st.email&&!gEmail)gEmail=st.email;
    for(const doc of (st.docs||[]))
     if(doc&&doc.id&&!gDocs.some(x=>x.id===doc.id))gDocs.push(doc);
    let addedProfile=false;
@@ -4395,7 +4396,11 @@ async function restoreGoogleSync(){if(gSyncRestored)return;gSyncRestored=true;
    pushGoogleSync();return}
   if(st&&!st.connected&&gConnected){
    const localAt=Number(gLocalGet("chk_g_connected_at"))||0;
-   if((st.updated||0)>=localAt){
+   /* Legacy connection (no local timestamp): a stale server
+      "disconnected" record must never disconnect this device.
+      Only an explicit Disconnect NEWER than a known local
+      connect time disconnects here. */
+   if(localAt&&(st.updated||0)>localAt){
     gToken="";gTokenExp=0;gName="";gEmail="";gDocs=[];
     gAccessibleDocs=[];gDocsNextPage="";
     if(window.removeDocProfilesWithTombstones)
@@ -4417,7 +4422,8 @@ function googleStatusHtml(){const st=googleState();
   '<button class="btn-red" data-gact="disconnect">'+esc(t("disconnectGoogle"))+'</button>';
  if(st==="reconnect")return'<span class="g-dot" aria-hidden="true"></span><span>✔ '+esc(t("googleConnectedStatus"))+'</span>'+
   (gName?'<span class="g-name">'+esc(gName)+'</span>':"")+
-  '<button class="btn-cyan" data-gact="connect">🔗 '+esc(t("connectAgain"))+'</button>'+
+  (gRenewPromise?'<span class="muted">'+esc(t("googleRenewing"))+'</span>':
+   gRenewFailAt?'<button class="btn-cyan" data-gact="connect">🔗 '+esc(t("connectAgain"))+'</button>':"")+
   '<button class="btn-ghost" data-gact="disconnect">'+esc(t("disconnectGoogle"))+'</button>';
  return'<span class="g-dot" aria-hidden="true"></span><span>✖ '+esc(t("googleNotConnected"))+'</span>'+
   '<button class="btn-cyan" data-gact="connect">🔗 '+esc(t("connectGoogle"))+'</button>'}
@@ -4428,22 +4434,54 @@ function markGoogleExpired(){/* token expired/rejected: connection, name and
  if(gTokenExp>Date.now())gTokenExp=Date.now();
  gNeedsReconnect=true;saveGoogleSession();updateGoogleStatusUI();
  silentRenewGoogle().catch(()=>{})}
-function scheduleGoogleRenewal(){clearTimeout(gRenewTimer)}
-async function silentRenewGoogle(){
- /* NEVER popup: GIS token client prompt:"none" par bhi visible
-    "One moment please..." popup kholta hai. Silent renewal band;
-    token expire ho to in-app "Tap to Reconnect" dikhta hai aur
-    renewal sirf user ke explicit tap / Docs action par hota hai.
-    Page open/tap/focus par popup kabhi nahi aayega. */
- if(googleTokenValid())return true;
- if(gConnected){gNeedsReconnect=true;updateGoogleStatusUI()}
- return false}
+function scheduleGoogleRenewal(){clearTimeout(gRenewTimer);
+ if(!gConnected)return;
+ /* Renew 5 minutes BEFORE the ~1h token expires, so the user
+    never sees a disconnect. Already expired: try soon (the
+    cooldown in silentRenewGoogle prevents popup storms). */
+ let delay=gTokenExp?gTokenExp-Date.now()-5*60*1000:0;
+ if(delay<5000)delay=5000;
+ if(delay>55*60*1000)delay=55*60*1000;
+ gRenewTimer=setTimeout(()=>{silentRenewGoogle().catch(()=>{})},delay)}
+async function silentRenewGoogle(force){
+ /* Background renewal: GIS prompt:"none" + account hint. When the
+    Google account is signed in and consent already granted, this
+    returns a fresh token with no consent screen and no white bar
+    (Google iframes stay hidden by the iframe guard). It can fail
+    without a user gesture (popup blocked / signed out of Google):
+    then the connection STAYS Connected, retries back off, and the
+    next user action (Refresh / Reconnect tap) renews interactively
+    in that same click. Only explicit Disconnect disconnects. */
+ if(googleTokenValid()){gNeedsReconnect=false;return true}
+ if(!gConnected)return false;
+ if(gRenewPromise)return gRenewPromise;
+ const now=Date.now();
+ if(!force&&gRenewFailAt){
+  const backoff=Math.min(10*60*1000,60000*Math.pow(2,Math.min(gRenewFails-1,4)));
+  if(now-gRenewFailAt<backoff)return false}
+ gSilentRenewAt=now;gNeedsReconnect=true;updateGoogleStatusUI();
+ gRenewPromise=(async()=>{
+  try{
+   await Promise.race([connectGoogle({silent:true,noRefresh:true}),
+    new Promise((_,rej)=>setTimeout(()=>rej(new Error("renew-timeout")),20000))]);
+   if(!googleTokenValid())throw new Error("renew-no-token");
+   gRenewFails=0;gRenewFailAt=0;gNeedsReconnect=false;
+   saveGoogleSession();updateGoogleStatusUI();scheduleGoogleRenewal();
+   return true;
+  }catch(e){
+   gRenewFails++;gRenewFailAt=Date.now();gNeedsReconnect=true;
+   updateGoogleStatusUI();scheduleGoogleRenewal();
+   return false;
+  }finally{gRenewPromise=null;updateGoogleStatusUI()}
+ })();
+ return gRenewPromise}
 async function ensureGoogleToken(){if(googleTokenValid())return true;
- if(gConnected&&await silentRenewGoogle())return true;
+ if(gConnected&&await silentRenewGoogle(true))return true;
  if(gConnected){gNeedsReconnect=true;updateGoogleStatusUI();
   throw new Error(t("googleTapReconnect"))}
  throw new Error(t("googleNotConnected"))}
 window.addEventListener("focus",()=>{if(gConnected&&!googleTokenValid())silentRenewGoogle().catch(()=>{})});
+window.addEventListener("online",()=>{if(gConnected&&!googleTokenValid())silentRenewGoogle(true).catch(()=>{})});
 document.addEventListener("visibilitychange",()=>{
  if(document.visibilityState==="visible"&&gConnected&&!googleTokenValid())
   silentRenewGoogle().catch(()=>{})});
@@ -4453,7 +4491,8 @@ async function fetchGoogleName(){const r=await fetch("https://openidconnect.goog
  if(!r.ok)return false;
  const d=await r.json();gName=d.name||gName;gEmail=d.email||gEmail;saveGoogleSession();return true}
 async function validateGoogleConnection(){updateGoogleStatusUI();
- if(gConnected&&!googleTokenValid()){return}
+ if(gConnected&&!googleTokenValid()){
+  scheduleGoogleRenewal();silentRenewGoogle().catch(()=>{});return}
  if(googleState()!=="on")return;
  if(Date.now()-gLastValidate<60000&&gName)return;
  gLastValidate=Date.now();gChecking=true;updateGoogleStatusUI();
@@ -4469,7 +4508,7 @@ function disconnectGoogle(){
  if(gToken&&window.google&&google.accounts&&google.accounts.oauth2)
   try{google.accounts.oauth2.revoke(gToken,()=>{})}catch(e){}
  gToken="";gTokenExp=0;gName="";gEmail="";gConnected=false;gNeedsReconnect=false;
- clearGoogleDocLists();
+ gRenewFails=0;gRenewFailAt=0;clearGoogleDocLists();
  /* Old account Doc names leave Bulk Profiles too; manual profiles stay. */
  if(window.removeDocProfilesWithTombstones)removeDocProfilesWithTombstones();
  saveLocal();
@@ -4486,8 +4525,10 @@ async function googleConnectFlow(){setWorker("docs","working");
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gact]");if(!b)return;
  if(b.dataset.gact==="disconnect"){disconnectGoogle();toast(t("googleDisconnected"))}
  else googleConnectFlow()});
-setInterval(()=>{if($("[data-gstatus]"))updateGoogleStatusUI()},20000);
-function connectGoogle(opts){const silent=!!(opts&&opts.silent);
+setInterval(()=>{if($("[data-gstatus]"))updateGoogleStatusUI();
+ if(gConnected&&!googleTokenValid())silentRenewGoogle().catch(()=>{})},20000);
+if(gConnected)scheduleGoogleRenewal();
+function connectGoogle(opts){const silent=!!(opts&&opts.silent),noRefresh=!!(opts&&opts.noRefresh);
  return new Promise(async(resolve,reject)=>{
  const cid=await ensureGoogleConfig();
  if(!cid)return reject(new Error(t("googleNotConfigured")));
@@ -4495,6 +4536,7 @@ function connectGoogle(opts){const silent=!!(opts&&opts.silent);
    setTimeout(()=>{clearInterval(c);r()},8000)});
  await wait();
  if(!(window.google&&google.accounts&&google.accounts.oauth2))return reject(new Error(t("wrongTry")));
+ let settled=false;const done=(fn,v)=>{if(!settled){settled=true;fn(v)}};
  const client=google.accounts.oauth2.initTokenClient({client_id:cid,
   scope:"openid profile https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/spreadsheets",
   callback:async resp=>{if(resp&&resp.access_token){
@@ -4506,6 +4548,11 @@ function connectGoogle(opts){const silent=!!(opts&&opts.silent);
        connected, old account Docs/profiles must not persist or sync. */
     try{await fetchGoogleName()}catch(e){}
     const newEmail=String(gEmail||"").trim().toLowerCase();
+    if(silent&&prevEmail&&newEmail&&prevEmail!==newEmail){
+     /* Silent renewal must never switch accounts or clear Docs. */
+     gToken="";gTokenExp=0;gEmail=prevEmail;
+     saveGoogleSession();updateGoogleStatusUI();
+     return done(reject,new Error(t("googleTapReconnect")))}
     if(prevEmail&&newEmail&&prevEmail!==newEmail){
      clearGoogleDocLists();
      if(window.removeDocProfilesWithTombstones)
@@ -4517,10 +4564,10 @@ function connectGoogle(opts){const silent=!!(opts&&opts.silent);
      "Google Docs connected: "+(gName||"")+
      (gEmail?" <"+gEmail+">":""))}catch(e){}
     /* New account Docs/Sheets + links appear by themselves. */
-    try{if(window.refreshBulkDocs)await refreshBulkDocs()}catch(e){}
-    updateGoogleStatusUI();resolve()}
-   else reject(new Error(silent?t("googleTapReconnect"):t("wrongTry")))},
-  error_callback:()=>reject(new Error(silent?t("googleTapReconnect"):t("wrongTry")))});
+    if(!noRefresh)try{if(window.refreshBulkDocs)await refreshBulkDocs()}catch(e){}
+    updateGoogleStatusUI();done(resolve)}
+   else done(reject,new Error(silent?t("googleTapReconnect"):t("wrongTry")))},
+  error_callback:()=>done(reject,new Error(silent?t("googleTapReconnect"):t("wrongTry")))});
  /* silent: prompt "none" renews without any popup when Google allows;
     interactive connect keeps the normal account/consent flow. */
  client.requestAccessToken(silent?{prompt:"none",...(gEmail?{hint:gEmail}:{})}:{prompt:"consent"})})}
@@ -4529,7 +4576,7 @@ async function googleAuthedFetch(url,opts){await ensureGoogleToken();
   headers:{...((opts&&opts.headers)||{}),Authorization:"Bearer "+gToken}});
  if(r.status===401){/* token rejected: silent renew + one retry, never disconnect */
   gTokenExp=Date.now();gSilentRenewAt=0;
-  if(await silentRenewGoogle()){
+  if(await silentRenewGoogle(true)){
    r=await fetch(url,{...(opts||{}),
     headers:{...((opts&&opts.headers)||{}),Authorization:"Bearer "+gToken}})}
   if(r.status===401){markGoogleExpired();
@@ -4750,9 +4797,14 @@ window.queueDocRemoval=queueDocRemoval;window.flushAllDocRemovals=flushAllDocRem
 window.flushDocRemovals=flushDocRemovals;
 window.removeLinksFromDocText=removeLinksFromDocText;
 
-async function loadAccessibleDocs(more,quiet){
+async function loadAccessibleDocs(more,quiet,userAction){
  if(gDocsLoading||!gConnected)return null;
- if(!googleTokenValid()&&!(await silentRenewGoogle()))return null;
+ if(!googleTokenValid()&&!(await silentRenewGoogle(!!userAction))){
+  /* User clicked Refresh/Select: renew interactively in the same
+     click; Docs/profiles are kept either way. Background loads
+     never popup. */
+  if(userAction){try{await connectGoogle({noRefresh:true})}catch(e){return null}}
+  else return null}
  if(!more){/* fresh load: never append to a stale/old-account list */
   gAccessibleDocs=[];gDocsNextPage=""}
  gDocsLoading=true;
@@ -4784,6 +4836,8 @@ window.loadAccessibleDocs=loadAccessibleDocs;
    A Doc with no links still gets a profile so its name is visible. */
 async function refreshBulkDocs(){
  if(!gConnected){toast(t("googleNotConnected"));return null}
+ if(!googleTokenValid()&&!(await silentRenewGoogle(true))){
+  try{await connectGoogle({noRefresh:true})}catch(e){toast(t("docsLoadFailed"),7000);return null}}
  const files=await loadAccessibleDocs(false,true);
  if(files===null){toast(t("docsLoadFailed"),7000);return null}
  let linksTotal=0,failed=0;
@@ -4960,9 +5014,9 @@ PAGE_RENDER.docs=function(main){
  renderDocs();showLinks();updateGoogleStatusUI();validateGoogleConnection();
  loadAccessibleDocs(false);
  $("#gd-search").oninput=renderDocs;
- $("#gd-refresh-list").onclick=()=>loadAccessibleDocs(false);
+ $("#gd-refresh-list").onclick=()=>loadAccessibleDocs(false,false,true);
  $("#gd-more").onclick=()=>loadAccessibleDocs(true);
- $("#gd-select").onclick=async()=>{await loadAccessibleDocs(false);const l=$("#gd-list");if(l)l.scrollIntoView({behavior:"smooth"})};
+ $("#gd-select").onclick=async()=>{await loadAccessibleDocs(false,false,true);const l=$("#gd-list");if(l)l.scrollIntoView({behavior:"smooth"})};
  $("#gd-select-all").onclick=()=>{
    (window.__gdVisibleDocs||[]).forEach(d=>gSelectedDocIds.add(d.id));renderDocs()};
  $("#gd-deselect").onclick=()=>{gSelectedDocIds.clear();renderDocs()};
