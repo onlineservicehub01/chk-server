@@ -198,6 +198,20 @@ def _db_init(conn):
                         "connected BOOLEAN DEFAULT FALSE, "
                         "name TEXT DEFAULT '', docs JSONB DEFAULT '[]', "
                         "profiles JSONB DEFAULT '[]', updated BIGINT)")
+            # Account settings sync: one JSON state blob per Gmail
+            # (settings + bulk/direct profiles + overrides). The row
+            # key is ALWAYS the authenticated session email; a client
+            # can never read/write another account's row. Passwords,
+            # tokens and Google credentials are never stored here.
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_account_state ("
+                        "email TEXT PRIMARY KEY, "
+                        "state JSONB DEFAULT '{}', updated BIGINT)")
+            # Shared settings template: main-admin settings applied to
+            # EVERY account (admin + member). Settings only — never
+            # profiles, done lists or credentials.
+            cur.execute("CREATE TABLE IF NOT EXISTS chk_settings_template ("
+                        "id INTEGER PRIMARY KEY, settings JSONB DEFAULT '{}', "
+                        "updated BIGINT, updated_by TEXT DEFAULT '')")
             cur.execute("CREATE TABLE IF NOT EXISTS chk_records ("
                         "id TEXT PRIMARY KEY, time BIGINT, event TEXT, "
                         "role TEXT, name TEXT, email TEXT, device TEXT, "
@@ -287,6 +301,8 @@ def _defaults(data):
     data.setdefault("locked", {})
     data.setdefault("presence", {})
     data.setdefault("gdocs", {})
+    data.setdefault("account_state", {})
+    data.setdefault("settings_template", None)
     data.setdefault("member_sessions", {})
     if not data.get("seed_admin_mudasir"):
         data["seed_admin_mudasir"] = True
@@ -617,6 +633,148 @@ def store_gdocs_set(email, body):
     def save(data):
         data["gdocs"][email] = state
         return state
+    return data_update(save)
+
+
+ACCOUNT_STATE_MAX_BYTES = 2_000_000
+_ACCOUNT_STATE_SECRET_KEYS = ("password", "passwd", "token", "credential",
+                              "secret", "authorization", "cookie")
+
+
+def _strip_state_secrets(value):
+    """Recursively drop any password/token/credential-like key so the
+    synced blob can never carry secrets, whatever the client sends."""
+    if isinstance(value, dict):
+        return {k: _strip_state_secrets(v) for k, v in value.items()
+                if not any(w in str(k).lower()
+                           for w in _ACCOUNT_STATE_SECRET_KEYS)}
+    if isinstance(value, list):
+        return [_strip_state_secrets(v) for v in value]
+    return value
+
+
+def _clean_account_state(body):
+    body = body if isinstance(body, dict) else {}
+    raw = body.get("state") if isinstance(body.get("state"), dict) else {}
+    state = {
+        "settings": raw.get("settings")
+        if isinstance(raw.get("settings"), dict) else {},
+        "settingsUpdatedAt": int(raw.get("settingsUpdatedAt") or 0),
+        "bulkProfiles": [p for p in (raw.get("bulkProfiles") or [])
+                         if isinstance(p, dict) and p.get("name")][:2000],
+        "directProfiles": [p for p in (raw.get("directProfiles") or [])
+                           if isinstance(p, dict) and p.get("name")][:2000],
+        "overrides": raw.get("overrides")
+        if isinstance(raw.get("overrides"), dict) else {},
+        "overridesMeta": raw.get("overridesMeta")
+        if isinstance(raw.get("overridesMeta"), dict) else {},
+    }
+    state = _strip_state_secrets(state)
+    updated = int(body.get("updatedAt") or raw.get("updatedAt") or 0)
+    state["updatedAt"] = updated
+    if len(json.dumps(state).encode("utf-8")) > ACCOUNT_STATE_MAX_BYTES:
+        raise ValueError("Account state is too large.")
+    return state
+
+
+def _account_state_meaningful(state):
+    if not isinstance(state, dict):
+        return False
+    return bool(state.get("bulkProfiles") or state.get("directProfiles")
+                or state.get("overrides")
+                or int(state.get("settingsUpdatedAt") or 0) > 0)
+
+
+def store_account_state_get(email):
+    """Only ever the authenticated session's own row (email comes from
+    the session server-side, never from the request body)."""
+    email = (email or "").strip().lower()
+    if not email:
+        return None
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT state,updated FROM chk_account_state "
+                        "WHERE email=%s", (email,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            state = row[0] if isinstance(row[0], dict) else {}
+            state.setdefault("updatedAt", row[1] or 0)
+            return state
+    return data_read(lambda d: d["account_state"].get(email))
+
+
+def store_account_state_set(email, body):
+    email = (email or "").strip().lower()
+    if not email:
+        raise ValueError("No account.")
+    state = _clean_account_state(body or {})
+    existing = store_account_state_get(email)
+    # An empty/fresh device must never wipe the account's saved state,
+    # and a stale push must never overwrite a newer merged state.
+    if _account_state_meaningful(existing) and (
+            not _account_state_meaningful(state)
+            or int(state.get("updatedAt") or 0)
+            < int(existing.get("updatedAt") or 0)):
+        return {"ok": True, "ignored": True, "state": existing}
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO chk_account_state VALUES (%s,%s::jsonb,%s) "
+                "ON CONFLICT (email) DO UPDATE SET "
+                "state=EXCLUDED.state,updated=EXCLUDED.updated",
+                (email, json.dumps(state), state["updatedAt"]))
+            conn.commit()
+        return {"ok": True, "ignored": False, "state": state}
+    def save(data):
+        data["account_state"][email] = state
+        return {"ok": True, "ignored": False, "state": state}
+    return data_update(save)
+
+
+def store_settings_template_get():
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT settings,updated,updated_by "
+                        "FROM chk_settings_template WHERE id=1")
+            row = cur.fetchone()
+            if not row:
+                return None
+            return {"settings": row[0] or {}, "updatedAt": row[1] or 0,
+                    "updatedBy": row[2] or ""}
+    return data_read(lambda d: d.get("settings_template"))
+
+
+def store_settings_template_set(email, body):
+    """Write is main/permanent-admin only (enforced in the route via
+    the authenticated session). Settings only: any profile/credential
+    keys in the body are dropped."""
+    body = body if isinstance(body, dict) else {}
+    raw = body.get("settings") if isinstance(body.get("settings"), dict) else {}
+    settings = _strip_state_secrets(raw)
+    for key in ("bulkProfiles", "directProfiles", "overrides", "done",
+                "links", "history", "usage", "errors"):
+        settings.pop(key, None)
+    if len(json.dumps(settings).encode("utf-8")) > ACCOUNT_STATE_MAX_BYTES:
+        raise ValueError("Settings template is too large.")
+    template = {"settings": settings,
+                "updatedAt": int(body.get("updatedAt") or 0)
+                or int(time.time() * 1000),
+                "updatedBy": (email or "").strip().lower()}
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO chk_settings_template VALUES (1,%s::jsonb,%s,%s) "
+                "ON CONFLICT (id) DO UPDATE SET "
+                "settings=EXCLUDED.settings,updated=EXCLUDED.updated,"
+                "updated_by=EXCLUDED.updated_by",
+                (json.dumps(settings), template["updatedAt"],
+                 template["updatedBy"]))
+            conn.commit()
+        return template
+    def save(data):
+        data["settings_template"] = template
+        return template
     return data_update(save)
 
 
@@ -2364,6 +2522,41 @@ class Handler(BaseHTTPRequestHandler):
                     {"state": store_gdocs_get(info["email"])})
             state = store_gdocs_set(info["email"], self.read_json())
             return self.send_json({"ok": True, "state": state})
+        if path == "/api/account-state" and method in ("GET", "POST"):
+            payload, info = self.require_session()
+            if not payload:
+                return
+            # ISOLATION: the account email comes ONLY from the
+            # authenticated session. Any email field in the request
+            # body is ignored, so one Gmail can never read or write
+            # another Gmail's settings/profiles.
+            if method == "GET":
+                return self.send_json(
+                    {"state": store_account_state_get(info["email"])})
+            result = store_account_state_set(info["email"],
+                                             self.read_json())
+            return self.send_json(result)
+        if path == "/api/settings-template" and method in ("GET", "POST"):
+            payload, info = self.require_session()
+            if not payload:
+                return
+            if method == "GET":
+                # Every authenticated account (admin + member) reads
+                # the template so settings are identical everywhere.
+                return self.send_json(
+                    {"template": store_settings_template_get()})
+            # Write: main/permanent admin session ONLY. Members and
+            # added admins can never change everyone's settings.
+            pinned = os.environ.get(
+                "CHK_TEMPLATE_ADMIN_EMAIL", "").strip().lower()
+            if not info.get("main_admin") or (
+                    pinned and info["email"] != pinned):
+                return self.send_json(
+                    {"error": "Only the Main Admin can publish the "
+                              "shared settings."}, 403)
+            template = store_settings_template_set(info["email"],
+                                                   self.read_json())
+            return self.send_json({"ok": True, "template": template})
         if path == "/api/my-plan" and method == "GET":
             payload, info = self.require_session()
             if not payload:

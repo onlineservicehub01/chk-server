@@ -338,7 +338,8 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
    karay to usi ka data wapas. Language device preference hai. */
 const ACCOUNT_KEYS=new Set(["chk_new_direct","chk_new_bulk",
  "chk_new_overrides","chk_new_usage","chk_new_errors",
- "chk_new_history","chk_new_settings","chk_settings_migrated_v2"]);
+ "chk_new_history","chk_new_settings","chk_settings_migrated_v2",
+ "chk_sync_meta"]);
 function acctKey(){try{return (localStorage.getItem("chk_acct_email")||
  "guest").toLowerCase()}catch(e){return "guest"}}
 const loadedAcct=acctKey();
@@ -467,7 +468,9 @@ let S=deepMergeSettings(DEFAULT_SETTINGS,savedSettingsRaw||{});
 if(savedSettingsRaw&&!S.concurrentChosen&&!store.get("chk_settings_migrated_v2",false)){
  S.concurrent="all";S.concurrentChosen=true;store.set("chk_settings_migrated_v2",true);
  store.set("chk_new_settings",S)}
-function saveSettings(){if(store.set("chk_new_settings",S))return true;
+function saveSettings(){if(typeof accountDataActive!=="undefined"&&!accountDataActive)return true;
+ if(typeof scheduleAccountSync==="function")scheduleAccountSync();
+ if(store.set("chk_new_settings",S))return true;
  /* quota (e.g. huge brand logo): keep every setting, drop only logo image */
  try{const slim=JSON.parse(JSON.stringify(S));
   if(slim.brand)slim.brand.logoData="";
@@ -488,7 +491,266 @@ let overrides=store.get("chk_new_overrides",{});         // name -> {...}
 let usage=store.get("chk_new_usage",{downloaded:0,failed:0,runs:0,month:"",monthCount:0,perProfile:{}});
 let errorLog=store.get("chk_new_errors",[]);
 let historyLog=store.get("chk_new_history",[]);
-function saveLocal(){store.set("chk_new_direct",directProfiles);store.set("chk_new_bulk",bulkProfiles);store.set("chk_new_overrides",overrides);store.set("chk_new_usage",usage);store.set("chk_new_errors",errorLog.slice(-200));store.set("chk_new_history",historyLog.slice(-200))}
+function saveLocal(){if(typeof accountDataActive!=="undefined"&&!accountDataActive)return;
+ store.set("chk_new_direct",directProfiles);store.set("chk_new_bulk",bulkProfiles);store.set("chk_new_overrides",overrides);store.set("chk_new_usage",usage);store.set("chk_new_errors",errorLog.slice(-200));store.set("chk_new_history",historyLog.slice(-500));
+ if(typeof scheduleAccountSync==="function")scheduleAccountSync()}
+
+/* ---------------- Account settings sync (all devices, same Gmail) ----
+   Owner order 2026-12-27: settings/profiles applied on one device must
+   be the same on every device of the SAME account, and one Gmail's
+   data must NEVER go to another account. Server row is keyed only by
+   the authenticated session email. Folder permission and Google
+   sign-in are browser permissions per device and cannot sync. */
+/* ACCOUNT SYNC MERGE START */
+function syncClone(v){return v==null?v:JSON.parse(JSON.stringify(v))}
+function syncUnionList(a,b){const out=[],seen=new Set();
+ for(const v of [...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])]){
+  const k=String(v);if(!seen.has(k)){seen.add(k);out.push(v)}}return out}
+function syncDeepMerge(def,saved){
+ if(saved===undefined||saved===null)return syncClone(def);
+ if(typeof def!=="object"||def===null||Array.isArray(def)||
+    typeof saved!=="object"||Array.isArray(saved))return saved;
+ const out=syncClone(def);
+ for(const k of Object.keys(saved))
+  out[k]=k in def?syncDeepMerge(def[k],saved[k]):saved[k];
+ return out}
+function syncMergeProfile(local,remote){
+ const lt=Number(local&&local.updatedAt)||0,rt=Number(remote&&remote.updatedAt)||0;
+ const winner=rt>lt?remote:local,loser=rt>lt?local:remote;
+ const merged={...syncClone(loser||{}),...syncClone(winner||{})};
+ merged.links=syncUnionList(local&&local.links,remote&&remote.links);
+ merged.done=syncUnionList(local&&local.done,remote&&remote.done);
+ const ld=String((local&&local.todayDate)||""),rd=String((remote&&remote.todayDate)||"");
+ if(ld&&ld===rd){merged.todayDate=ld;
+  merged.todayCount=Math.max(Number(local.todayCount)||0,Number(remote.todayCount)||0)}
+ else if(rd>ld){merged.todayDate=rd;merged.todayCount=Number(remote.todayCount)||0}
+ else if(ld){merged.todayDate=ld;merged.todayCount=Number(local.todayCount)||0}
+ merged.updatedAt=Math.max(lt,rt);
+ return merged}
+function syncMergeProfiles(localList,remoteList){
+ const byKey=new Map();
+ for(const p of (Array.isArray(remoteList)?remoteList:[])){
+  if(p&&p.name)byKey.set(String(p.name).trim().toLowerCase(),syncClone(p))}
+ for(const p of (Array.isArray(localList)?localList:[])){
+  if(!p||!p.name)continue;
+  const k=String(p.name).trim().toLowerCase();
+  byKey.set(k,byKey.has(k)?syncMergeProfile(p,byKey.get(k)):syncClone(p))}
+ return [...byKey.values()]}
+function syncMergeUsage(a,b){
+ a=a||{};b=b||{};const per={};
+ for(const src of [a,b])for(const k of Object.keys(src.perProfile||{})){
+  const v=(src.perProfile||{})[k]||{},cur=per[k]||{count:0,last:0};
+  per[k]={count:Math.max(cur.count,Number(v.count)||0),
+          last:Math.max(cur.last,Number(v.last)||0)}}
+ const month=String(a.month||"")>=String(b.month||"")?String(a.month||""):String(b.month||"");
+ const monthCount=Math.max(String(a.month||"")===month?Number(a.monthCount)||0:0,
+                           String(b.month||"")===month?Number(b.monthCount)||0:0);
+ return {downloaded:Math.max(Number(a.downloaded)||0,Number(b.downloaded)||0),
+  failed:Math.max(Number(a.failed)||0,Number(b.failed)||0),
+  runs:Math.max(Number(a.runs)||0,Number(b.runs)||0),
+  month,monthCount,perProfile:per}}
+function syncMergeHistory(a,b){
+ const byKey=new Map();
+ for(const h of [...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])]){
+  if(!h||!h.time)continue;
+  byKey.set(String(h.time)+"|"+String(h.url||"")+"|"+String(h.kind||""),syncClone(h))}
+ return [...byKey.values()].sort((x,y)=>x.time-y.time).slice(-500)}
+function mergeAccountState(local,remote,defaults){
+ local=local||{};remote=remote||{};
+ const lt=Number(local.settingsUpdatedAt)||0,rt=Number(remote.settingsUpdatedAt)||0;
+ const settingsWinner=rt>lt?remote.settings:local.settings;
+ const overrides={},overridesMeta={};
+ const keys=new Set([...Object.keys(local.overrides||{}),
+                     ...Object.keys(remote.overrides||{})]);
+ for(const k of keys){
+  const lts=Number((local.overridesMeta||{})[k])||0;
+  const rts=Number((remote.overridesMeta||{})[k])||0;
+  overrides[k]=syncClone(rts>lts?(remote.overrides||{})[k]:(local.overrides||{})[k]);
+  overridesMeta[k]=Math.max(lts,rts)}
+ return {
+  settings:syncDeepMerge(defaults||{},settingsWinner||{}),
+  settingsUpdatedAt:Math.max(lt,rt),
+  bulkProfiles:syncMergeProfiles(local.bulkProfiles,remote.bulkProfiles),
+  directProfiles:syncMergeProfiles(local.directProfiles,remote.directProfiles),
+  overrides,overridesMeta,
+  usage:syncMergeUsage(local.usage,remote.usage),
+  history:syncMergeHistory(local.history,remote.history),
+  updatedAt:Math.max(Number(local.updatedAt)||0,Number(remote.updatedAt)||0)}}
+/* ACCOUNT SYNC MERGE END */
+let accountDataActive=true; /* false after logout/clear: saves no-op */
+let syncMeta=store.get("chk_sync_meta",{settingsUpdatedAt:0,overridesMeta:{}});
+if(!syncMeta||typeof syncMeta!=="object")syncMeta={settingsUpdatedAt:0,overridesMeta:{}};
+if(!syncMeta.overridesMeta)syncMeta.overridesMeta={};
+let syncTimer=null,syncApplying=false,syncRestoredFor="";
+function syncProfileKey(p){return String((p&&p.name)||"").trim().toLowerCase()}
+function syncSnapshotOf(){
+ const snap={settings:JSON.stringify(S),bulk:{},direct:{},overrides:{}};
+ for(const p of bulkProfiles)snap.bulk[syncProfileKey(p)]=
+  JSON.stringify({...p,updatedAt:0});
+ for(const p of directProfiles)snap.direct[syncProfileKey(p)]=
+  JSON.stringify({...p,updatedAt:0});
+ for(const k of Object.keys(overrides))snap.overrides[k]=JSON.stringify(overrides[k]);
+ return snap}
+let syncSnapshot=syncSnapshotOf();
+function syncStampChanged(){
+ if(syncApplying||!accountDataActive)return;
+ const now=Date.now(),snap=syncSnapshotOf();
+ if(snap.settings!==syncSnapshot.settings)syncMeta.settingsUpdatedAt=now;
+ for(const p of bulkProfiles){const k=syncProfileKey(p);
+  if(syncSnapshot.bulk[k]!==snap.bulk[k])p.updatedAt=now}
+ for(const p of directProfiles){const k=syncProfileKey(p);
+  if(syncSnapshot.direct[k]!==snap.direct[k])p.updatedAt=now}
+ for(const k of Object.keys(overrides))
+  if(syncSnapshot.overrides[k]!==snap.overrides[k])syncMeta.overridesMeta[k]=now;
+ syncSnapshot=syncSnapshotOf();
+ store.set("chk_sync_meta",syncMeta);
+ store.set("chk_new_bulk",bulkProfiles);
+ store.set("chk_new_direct",directProfiles);
+ store.set("chk_new_overrides",overrides)}
+function collectAccountState(){
+ syncStampChanged();
+ const state={settings:syncClone(S),
+  settingsUpdatedAt:Number(syncMeta.settingsUpdatedAt)||0,
+  bulkProfiles:syncClone(bulkProfiles),directProfiles:syncClone(directProfiles),
+  overrides:syncClone(overrides),overridesMeta:{...syncMeta.overridesMeta},
+  usage:syncClone(usage),history:syncClone(historyLog.slice(-500)),
+  updatedAt:Date.now()};
+ /* Brand logo image can be huge: never let it break sync. */
+ if(JSON.stringify(state).length>1900000&&state.settings.brand)
+  state.settings.brand.logoData="";
+ return state}
+async function pushAccountSync(){
+ if(!accountDataActive||typeof session==="undefined"||!session||!session.token||
+    typeof appUnlocked==="undefined"||!appUnlocked)return;
+ try{const d=await api("/api/account-state",{method:"POST",
+   body:JSON.stringify({state:collectAccountState(),updatedAt:Date.now()})});
+  if(d&&d.ignored&&d.state)applyRemoteAccountState(d.state)}
+ catch(e){/* offline/server error: local keeps working, next save retries */}}
+function scheduleAccountSync(){
+ if(syncApplying||!accountDataActive)return;
+ clearTimeout(syncTimer);syncTimer=setTimeout(pushAccountSync,2000);
+ if(typeof scheduleTemplatePublish==="function")scheduleTemplatePublish()}
+function applyRemoteAccountState(remote){
+ if(!remote||typeof remote!=="object")return false;
+ const local={settings:S,settingsUpdatedAt:syncMeta.settingsUpdatedAt,
+  bulkProfiles,directProfiles,overrides,overridesMeta:syncMeta.overridesMeta,
+  usage,history:historyLog};
+ const before=JSON.stringify(local);
+ const merged=mergeAccountState(local,remote,DEFAULT_SETTINGS);
+ syncApplying=true;
+ try{S=merged.settings;bulkProfiles=merged.bulkProfiles;
+  directProfiles=merged.directProfiles;overrides=merged.overrides;
+  usage=merged.usage;historyLog=merged.history;
+  syncMeta={settingsUpdatedAt:merged.settingsUpdatedAt,
+            overridesMeta:merged.overridesMeta};
+  store.set("chk_new_settings",S);store.set("chk_new_bulk",bulkProfiles);
+  store.set("chk_new_direct",directProfiles);
+  store.set("chk_new_overrides",overrides);store.set("chk_sync_meta",syncMeta);
+  store.set("chk_new_usage",usage);store.set("chk_new_history",historyLog);
+  syncSnapshot=syncSnapshotOf();applyScrollSettings()}
+ finally{syncApplying=false}
+ const changed=JSON.stringify({settings:S,
+  settingsUpdatedAt:syncMeta.settingsUpdatedAt,bulkProfiles,directProfiles,
+  overrides,overridesMeta:syncMeta.overridesMeta,usage,
+  history:historyLog})!==before;
+ if(changed&&typeof showPage==="function"&&
+    typeof appUnlocked!=="undefined"&&appUnlocked)showPage(currentPage);
+ return changed}
+let templateUpdatedAt=0;
+async function applySettingsTemplate(){
+ /* Shared template: main-admin settings are EVERYONE's settings.
+    Applied on load/unlock for admin and member alike. Profiles and
+    data stay per-Gmail; the template carries settings only. */
+ try{const d=await api("/api/settings-template");const tpl=d&&d.template;
+  if(tpl&&tpl.settings&&Object.keys(tpl.settings).length){
+   templateUpdatedAt=Number(tpl.updatedAt)||0;
+   /* Main admin with newer unpublished local settings publishes
+      instead of being overwritten by the older template. */
+   if(session&&session.main_admin&&
+      (Number(syncMeta.settingsUpdatedAt)||0)>templateUpdatedAt){
+    await publishSettingsTemplate();return true}
+   syncApplying=true;
+   try{S=deepMergeSettings(DEFAULT_SETTINGS,tpl.settings);
+    syncMeta.settingsUpdatedAt=Math.max(syncMeta.settingsUpdatedAt,
+                                        templateUpdatedAt);
+    store.set("chk_new_settings",S);store.set("chk_sync_meta",syncMeta);
+    syncSnapshot=syncSnapshotOf();applyScrollSettings()}
+   finally{syncApplying=false}
+   if(typeof showPage==="function"&&appUnlocked)showPage(currentPage);
+   return true}
+  /* No template yet: a main admin's current settings become it. */
+  if(session&&session.main_admin)await publishSettingsTemplate();
+ }catch(e){}
+ return false}
+async function publishSettingsTemplate(){
+ if(!session||!session.main_admin||!session.token)return;
+ try{const settings=syncClone(S);
+  if(JSON.stringify(settings).length>1900000&&settings.brand)
+   settings.brand.logoData="";
+  const d=await api("/api/settings-template",{method:"POST",
+   body:JSON.stringify({settings,updatedAt:Date.now()})});
+  if(d&&d.template)templateUpdatedAt=Number(d.template.updatedAt)||0}
+ catch(e){}}
+let templatePublishTimer=null;
+function scheduleTemplatePublish(){
+ if(!session||!session.main_admin)return;
+ clearTimeout(templatePublishTimer);
+ templatePublishTimer=setTimeout(publishSettingsTemplate,2000)}
+async function restoreAccountSync(){
+ if(typeof session==="undefined"||!session||!session.token)return;
+ const email=String(session.email||acctKey()).toLowerCase();
+ if(syncRestoredFor===email&&accountDataActive)return;
+ /* Re-login after logout-clear on a shared device: rehydrate ONLY
+    this account's namespaced local data before merging. */
+ if(!accountDataActive){
+  S=deepMergeSettings(DEFAULT_SETTINGS,store.get("chk_new_settings",null)||{});
+  bulkProfiles=store.get("chk_new_bulk",[]);
+  directProfiles=store.get("chk_new_direct",[]);
+  overrides=store.get("chk_new_overrides",{});
+  usage=store.get("chk_new_usage",{downloaded:0,failed:0,runs:0,month:"",monthCount:0,perProfile:{}});
+  historyLog=store.get("chk_new_history",[]);
+  syncMeta=store.get("chk_sync_meta",{settingsUpdatedAt:0,overridesMeta:{}});
+  if(!syncMeta.overridesMeta)syncMeta.overridesMeta={};
+  syncSnapshot=syncSnapshotOf();accountDataActive=true}
+ syncRestoredFor=email;
+ try{const d=await api("/api/account-state");const remote=d&&d.state;
+  if(remote&&(remote.bulkProfiles||remote.directProfiles||remote.overrides||
+              remote.usage||remote.history||
+              Number(remote.settingsUpdatedAt)>0)){
+   applyRemoteAccountState(remote);
+   await pushAccountSync(); /* push merged union back */
+  }else{
+   /* First sync for this account: stamp existing local state so it
+      becomes the account state on every other device. */
+   const now=Date.now();
+   if(!syncMeta.settingsUpdatedAt&&
+      JSON.stringify(S)!==JSON.stringify(DEFAULT_SETTINGS))
+    syncMeta.settingsUpdatedAt=now;
+   for(const p of [...bulkProfiles,...directProfiles])
+    if(!p.updatedAt)p.updatedAt=now;
+   for(const k of Object.keys(overrides))
+    if(!syncMeta.overridesMeta[k])syncMeta.overridesMeta[k]=now;
+   syncSnapshot=syncSnapshotOf();store.set("chk_sync_meta",syncMeta);
+   await pushAccountSync()}
+ }catch(e){/* offline: local state stands, retry on next enter/save */}
+ await applySettingsTemplate()}
+/* ISOLATION: logout/session-dead clears ALL in-memory account data so
+   nothing of this Gmail can leak into the next account on this device.
+   Namespaced localStorage of the old account is left untouched and
+   only ever reloaded for that same Gmail. */
+function clearAccountMemory(){
+ clearTimeout(syncTimer);syncRestoredFor="";accountDataActive=false;
+ S=deepMergeSettings(DEFAULT_SETTINGS,{});
+ bulkProfiles=[];directProfiles=[];overrides={};
+ usage={downloaded:0,failed:0,runs:0,month:"",monthCount:0,perProfile:{}};
+ errorLog=[];historyLog=[];
+ syncMeta={settingsUpdatedAt:0,overridesMeta:{}};syncSnapshot=syncSnapshotOf();
+ try{if(typeof gToken!=="undefined"){gToken="";gTokenExp=0;gName="";
+  gEmail="";gDocs=[];gConnected=false;gNeedsReconnect=false;
+  gSyncRestored=false}}catch(e){}
+ try{localStorage.setItem("chk_acct_email","guest")}catch(e){}}
+window.restoreAccountSync=restoreAccountSync;
+
 function logError(profile,msg){errorLog.push({time:Math.floor(Date.now()/1000),profile:profile||"",msg:String(msg)});saveLocal()}
 function bumpUsage(ok,profile){const m=new Date().toISOString().slice(0,7);if(usage.month!==m){usage.month=m;usage.monthCount=0}
  if(ok){usage.downloaded++;usage.monthCount++;if(profile){const p=usage.perProfile[profile]||{count:0,last:0};p.count++;p.last=Math.floor(Date.now()/1000);usage.perProfile[profile]=p}}else usage.failed++;saveLocal();if(window.renderMyPlan)renderMyPlan()}
@@ -538,7 +800,7 @@ async function api(path,opts={}){const headers={"Content-Type":"application/json
    NEVER clear the saved session or send the user back to Gmail login. */
 const SESSION_DEAD_CODES=["revoked","not_added","expired","other_device","access_changed","invalid_token","no_session"];
 function sessionIsDead(e){return !!(e&&SESSION_DEAD_CODES.includes(e.code))}
-function clearSessionToLogin(msg){appUnlocked=false;session=null;store.set("chk_new_session",null);showLogin(msg)}
+function clearSessionToLogin(msg){appUnlocked=false;session=null;store.set("chk_new_session",null);if(typeof clearAccountMemory==="function")clearAccountMemory();showLogin(msg)}
 function gateShell(inner){$("#app").style.display="none";$("#gate").style.display="flex";
  $("#gate").innerHTML='<div class="gate-card"><div class="gate-logos"><img class="chk" src="/chk-logo.png?v=bh2" alt="BH BROTHER"></div><h1>'+CHK_NAME+'</h1><div class="gate-sub">'+esc(t("fastDownloader"))+'<br>BH BROTHER by Online Service Hub • Hammad Chaudhry & Babar Thaheem</div><div class="gate-error" id="gate-error"></div>'+inner+'<div class="gate-note">'+esc(t("secureLine"))+'</div></div>'}
 function gateError(msg){const e=$("#gate-error");if(e){e.textContent=msg;e.style.display="block";
@@ -596,7 +858,8 @@ function showLock(msg){
 function confirmLogout(){confirmModal(t("logoutAsk"),doLogout,t("logout"))}
 async function doLogout(){try{await presencePing(false)}catch(e){}
  appUnlocked=false;try{await api("/api/auth/logout",{method:"POST",body:"{}"})}catch(e){}
- session=null;store.set("chk_new_session",null);showLogin()}
+ session=null;store.set("chk_new_session",null);
+ if(typeof clearAccountMemory==="function")clearAccountMemory();showLogin()}
 async function boot(){try{window.__hideSplash&&window.__hideSplash()}catch(e){}
  applyLangAttrs();registerSW();captureInstall();startVersionWatch();pingNetwork();
  if(session&&session.token){
@@ -733,11 +996,14 @@ function renderMyPlan(){
   items.push([t("clipsPerVideo"),limVal(lim.clips_per_video),""]);
  items.push([t("usedTodayDevice"),String(used),""]);
  if(dailyLim!=null)items.push([t("remainingToday"),String(Math.max(0,dailyLim-used)),"gold"]);
+ const acctEmail=String((session&&session.email)||acctKey()||"");
  host.innerHTML=
   '<div class="myplan-head"><span aria-hidden="true" style="font-size:20px">💎</span>'+
   '<span class="myplan-badge">'+esc(ps.plan||"—")+'</span>'+
   '<span class="muted">'+esc(isAdmin()?t("admin"):t("member"))+'</span>'+
   '<button class="btn-ghost" id="mp-refresh">↻ '+esc(t("refresh"))+'</button></div>'+
+  '<div class="muted" style="margin-bottom:8px;font-weight:700">'+esc(t("loggedInGmail"))+': <span style="color:var(--gold,#ffd54a)">'+esc(acctEmail)+'</span></div>'+
+  (isAdmin()?'<div class="myplan-life">👑 '+esc(t("youAreAdmin"))+'</div>':'<div class="myplan-life">👤 '+esc(t("youAreMember"))+'</div>')+
   middle+
   '<div class="muted" style="margin-bottom:8px;font-weight:700">'+esc(t("planLimits"))+'</div>'+
   '<div class="myplan-grid">'+items.map(x=>
@@ -749,11 +1015,15 @@ setInterval(()=>{
  const b=planBreakdown(planRemainingSeconds(ps)||0);
  $$("[data-count]").forEach(el=>{el.textContent=b[el.dataset.count]});
 },1000);
-function enterApp(){appUnlocked=true;
+async function enterApp(){appUnlocked=true;
  $("#gate").style.display="none";$("#app").style.display="block";
  $("#brand-sub").textContent=t("brandSub");
  $("#lic-status").textContent="✔ "+t("license")+": "+t("approved")+" — "+(isAdmin()?t("admin"):t("member"));
- renderSidebar();showPage(currentPage);pingNetwork();startPresence();maybeAutoRun();fetchPlanStatus();applyExtensionLink();if(window.restoreGoogleSync)restoreGoogleSync();if(window.flushAllDocRemovals)setTimeout(flushAllDocRemovals,3000);
+ renderSidebar();showPage(currentPage);pingNetwork();startPresence();fetchPlanStatus();applyExtensionLink();
+ /* Account state first (same settings/profiles on every device),
+    then Google Docs restore, then automatic runs use merged state. */
+ if(window.restoreAccountSync)await restoreAccountSync();
+ if(window.restoreGoogleSync)restoreGoogleSync();maybeAutoRun();if(window.flushAllDocRemovals)setTimeout(flushAllDocRemovals,3000);
 }
 function renderSidebar(){
  const nav=$("#sidebar");
@@ -1001,6 +1271,9 @@ function safeFolderName(name){
  if(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(n))n+="_";
  return n}
 function safeFileName(name){
+ /* Emoji/symbols aur bohat lamba naam Windows par NotFoundError
+    ("requested file or directory could not be found") deta tha:
+    naam chhota, saaf, extension mehfooz. */
  let n=String(name||"BH BROTHER Download").replace(/[\\/:*?"<>|\u0000-\u001f]/g," ")
    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu," ")
    .replace(/\s+/g," ").trim().replace(/[. ]+$/,"");
@@ -1022,6 +1295,8 @@ async function uniqueFileHandle(dir,filename){
  return {handle:await dir.getFileHandle(filename,{create:true}),name:filename}}
 let dirWriteChain=Promise.resolve();
 async function writeToDir(dir,filename,blob,overwrite){
+ /* Folder writes aik aik kar ke: aik saath kai saves aik hi
+    folder/file par takra kar fail ho jate thay. */
  const job=async()=>{
   const got=overwrite?{handle:await dir.getFileHandle(filename,{create:true}),name:filename}
     :await uniqueFileHandle(dir,filename);
@@ -1174,7 +1449,11 @@ async function saveBlob(blob,filename,profileName,opts={}){
          updateFolderStatusUI();
          return {mode:"folder",filename:actual,
            path:safeFolderName(profileName)+(opts.isClip?"/Clips":"")+"/"+actual};
-              }catch(e){
+       }catch(e){
+         /* Chuna hua folder moved/deleted ho ya naam masla kare to
+            video device mein lazmi save ho: pehle root folder mein
+            chhota saaf naam, phir Downloads fallback. Download
+            mukammal video kabhi Retry Save par na atke. */
          try{
            const actual=await writeToDir(folderHandle,safeFileName(finalName),blob,false);
            toast("Saved in chosen folder: "+actual,7000);
@@ -1567,7 +1846,7 @@ function renderHistory(){const host=$("#r-history");if(!host)return;
 async function runProfiles(names){
  usage.runs++;lastRunAt=Math.floor(Date.now()/1000);saveLocal();setWorker("queue","working");
  const selNames=names||(window.__bkSelectedNames&&window.__bkSelectedNames.length?window.__bkSelectedNames:null);const bulks=bulkProfiles.filter(p=>p.download!==false&&(!selNames||selNames.includes(p.name)));
- const directs=directProfiles.filter(p=>p.download!==false&&(!names||names.includes(p.name)));
+ const directs=directProfiles.filter(p=>p.download!==false&&(!selNames||selNames.includes(p.name)));
  if(!bulks.length&&!directs.length){setWorker("queue","error");return toast(t("selectProfilesFirst"))}
  for(const p of bulks)downloadBulkToday(p,S.quality);
  for(const p of directs){
@@ -1998,7 +2277,7 @@ PAGE_RENDER.bulk=function(main){
  const renderList=()=>{const q=val("bk-search").toLowerCase();
   const rows=bulkProfiles.map((p,i)=>({p,i})).filter(x=>!q||x.p.name.toLowerCase().includes(q));
   $("#bk-list").innerHTML=rows.length?'<div class="table-wrap"><table><tr><th><input type="checkbox" id="bk-all"></th><th>'+esc(t("profile"))+'</th><th>'+esc(t("downloadCol"))+'</th><th>'+esc(t("clips"))+'</th><th>'+esc(t("customSkip"))+'</th><th>'+esc(t("videoCount"))+'</th><th>'+esc(t("clipCount"))+'</th><th>'+esc(t("daily"))+'</th><th>'+esc(t("progress"))+'</th><th></th></tr>'+
-   rows.map(({p,i})=>'<tr><td><input type="checkbox" class="bk-sel" value="'+i+'"></td><td><b>'+esc(p.name)+'</b><div class="muted">'+p.done.length+' / '+p.links.length+' • '+esc(t("todayCap").replace("{done}",String((normalizeProfileDay(p),p.todayCount))).replace("{cap}",String(profileDailyCap(p))))+'</div></td>'+
+   rows.map(({p,i})=>'<tr><td><input type="checkbox" class="bk-sel" value="'+i+'"'+((window.__bkSelectedNames||[]).includes(p.name)?" checked":"")+'></td><td><b>'+esc(p.name)+'</b><div class="muted">'+p.done.length+' / '+p.links.length+' • '+esc(t("todayCap").replace("{done}",String((normalizeProfileDay(p),p.todayCount))).replace("{cap}",String(profileDailyCap(p))))+'</div></td>'+
    '<td><input type="checkbox" data-f="download" data-i="'+i+'"'+(p.download!==false?" checked":"")+'></td>'+
    '<td><input type="checkbox" data-f="clips" data-i="'+i+'"'+(p.clips?" checked":"")+'></td>'+
    '<td><input type="checkbox" data-f="customSkip" data-i="'+i+'"'+(p.customSkip?" checked":"")+'></td>'+
@@ -2008,7 +2287,10 @@ PAGE_RENDER.bulk=function(main){
    '<td><div class="progress" style="width:90px"><div style="width:'+(p.links.length?Math.round(p.done.length/p.links.length*100):0)+'%"></div></div></td>'+
    '</tr>').join("")+'</table></div>'
    :'<p class="muted">'+esc(t("noBulk"))+'</p>';
-  $$(".bk-sel").forEach(c=>c.onchange=()=>{window.__bkSelectedNames=$$(".bk-sel").filter(x=>x.checked).map(x=>bulkProfiles[+x.value].name)});const all=$("#bk-all");if(all)all.onchange=e=>$$(".bk-sel").forEach(c=>c.checked=e.target.checked);window.__bkSelectedNames=$$(".bk-sel").filter(c=>c.checked).map(c=>bulkProfiles[+c.value].name);
+  $$(".bk-sel").forEach(c=>c.onchange=()=>{window.__bkSelectedNames=$$(".bk-sel").filter(x=>x.checked).map(x=>bulkProfiles[+x.value].name)});const all=$("#bk-all");if(all)all.onchange=e=>{$$(".bk-sel").forEach(c=>c.checked=e.target.checked);window.__bkSelectedNames=$$(".bk-sel").filter(x=>x.checked).map(x=>bulkProfiles[+x.value].name)};{const visible=new Set(rows.map(x=>x.p.name));
+   const kept=(window.__bkSelectedNames||[]).filter(n=>!visible.has(n));
+   window.__bkSelectedNames=[...kept,
+    ...$$(".bk-sel").filter(c=>c.checked).map(c=>bulkProfiles[+c.value].name)]};
   $$("[data-f]").forEach(el=>el.oninput=el.onchange=()=>{const p=bulkProfiles[+el.dataset.i];const v=el.type==="checkbox"?el.checked:Number(el.value)||0;
     const applyAll=+el.dataset.i===0&&(el.type!=="checkbox"||el.checked);
     (applyAll?bulkProfiles:[p]).forEach(q=>{q[el.dataset.f]=v;overrides[q.name]=overrides[q.name]||{};overrides[q.name].clips=q.clips;overrides[q.name].clipCount=q.clipCount});
@@ -2122,23 +2404,6 @@ PAGE_RENDER.settings=function(main){
    S.concurrent=val("s-concurrent")==="all"?"all":Math.max(1,Number(val("s-concurrent"))||1);S.concurrentChosen=true;
    S.sizeMode=chk("s-datasaver")?"small":val("s-size");S.quality=val("s-quality");
    saveSettings();applyScrollSettings();toast(t("savedOk"));if(S.general.autoRunWhileOpen)autoDailyDownloads("open")};
-};
-PAGE_RENDER.usage=function(main){
- const max=Math.max(1,...Object.values(usage.byProfile));
- main.innerHTML=pageHead("usageTitle","usageSub")+
- '<div class="row" style="justify-content:flex-end;margin-bottom:12px"><button class="btn-cyan" id="u-refresh">↻ '+esc(t("refresh"))+'</button></div>'+
- '<div style="background:#0b1220;border:1px solid #22c55e;padding:16px;margin-bottom:14px"><svg viewBox="0 0 300 80" style="width:100%;height:120px"><polyline fill="none" stroke="#22c55e" stroke-width="4" points="0,65 40,50 80,58 120,30 160,38 200,18 240,25 300,5"/></svg></div>'+'<div class="stat-grid">'+
- [[t("todayDownloads"),usage.todayCount],[t("monthDownloads"),usage.monthCount],
-  [t("totalDownloads"),usage.totalDownloads],[t("totalRuns"),usage.runs],
-  [t("failedCount"),usage.failed],[t("successRate"),usage.totalDownloads+usage.failed?
-    Math.round(usage.totalDownloads/(usage.totalDownloads+usage.failed)*100)+"%":"—"]]
- .map(s=>'<div class="stat-card"><div class="num">'+s[1]+'</div><div class="muted">'+esc(s[0])+'</div></div>').join("")+'</div>'+
- '<div class="panel"><h3>'+esc(t("perProfile"))+'</h3>'+
- (Object.keys(usage.byProfile).length?Object.entries(usage.byProfile).sort((a,b)=>b[1]-a[1])
-   .map(([n,c])=>'<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span>'+esc(n)+'</span><b>'+c+'</b></div><div class="progress"><div style="width:'+Math.round(c/max*100)+'%"></div></div></div>').join("")
-   :'<p class="muted">'+esc(t("noUsage"))+'</p>')+'</div></div>';
- $("#u-refresh").onclick=()=>showPage("usage");
- setWorker("dashboard","done");
 };
 PAGE_RENDER.errors=function(main){
  main.innerHTML=pageHead("errorsTitle","errorsSub")+
@@ -2486,9 +2751,9 @@ Object.assign(I18N.roman,{autoNote:"Khudkar run sirf us waqt hota hai jab BH BRO
 Object.assign(I18N.en,{clipsTitle:"Clips — Equal Parts, No Watermark",clipsSub:"Paste one link or unlimited links. Choose how many parts to make, or how many seconds each part should be — BH BROTHER shows the exact plan first, then downloads every part. No watermark anywhere in the video.",clipsLinks:"Video Links (one per line, unlimited)",clipsFolder:"Folder / Profile Name (parts save in its Clips folder)",clipsModeParts:"How many parts?",clipsModeSeconds:"Seconds per part?",partsCount:"Number of Parts",secondsPerPart:"Seconds Per Part",checkParts:"Check Videos & Show Parts",downloadAllClips:"Download All Parts",clipsPreview:"Parts Plan",videoDuration:"Video duration",eachPart:"Each part",totalParts:"Total parts",lastPart:"Last part",partWord:"Part",secondsWord:"seconds",clipsNoWm:"✔ No watermark, no logo, no captions on clips — clean video only.",clipsNeedLink:"Please paste at least one video link.",clipsChecking:"Checking videos…",clipsReady:"Ready — check the plan, then download.",clipsProbeFail:"Could not check this link. Please check the link and try again.",clipsAllEqual:"All parts exactly equal — no part longer or shorter."});
 Object.assign(I18N.ur,{clipsTitle:"کلپس — برابر حصے، کوئی واٹر مارک نہیں",clipsSub:"ایک لنک یا لامحدود لنکس پیسٹ کریں۔ منتخب کریں کتنے حصے بنانے ہیں یا ہر حصہ کتنے سیکنڈ کا ہو — BH BROTHER پہلے مکمل منصوبہ دکھائے گا، پھر ہر حصہ ڈاؤن لوڈ کرے گا۔ ویڈیو میں کہیں بھی واٹر مارک نہیں ہوگا۔",clipsLinks:"ویڈیو لنکس (ہر سطر میں ایک، لامحدود)",clipsFolder:"فولڈر / پروفائل نام (حصے اس کے Clips فولڈر میں محفوظ ہوں گے)",clipsModeParts:"کتنے حصے بنائیں؟",clipsModeSeconds:"ہر حصہ کتنے سیکنڈ کا؟",partsCount:"حصوں کی تعداد",secondsPerPart:"ہر حصے کے سیکنڈ",checkParts:"ویڈیوز چیک کریں اور حصے دکھائیں",downloadAllClips:"تمام حصے ڈاؤن لوڈ کریں",clipsPreview:"حصوں کا منصوبہ",videoDuration:"ویڈیو کی مدت",eachPart:"ہر حصہ",totalParts:"کل حصے",lastPart:"آخری حصہ",partWord:"حصہ",secondsWord:"سیکنڈ",clipsNoWm:"✔ کلپس پر کوئی واٹر مارک، لوگو یا کیپشن نہیں — صرف صاف ویڈیو۔",clipsNeedLink:"براہ کرم کم از کم ایک ویڈیو لنک پیسٹ کریں۔",clipsChecking:"ویڈیوز چیک ہو رہی ہیں…",clipsReady:"تیار ہے — منصوبہ دیکھیں، پھر ڈاؤن لوڈ کریں۔",clipsProbeFail:"یہ لنک چیک نہیں ہو سکا۔ براہ کرم لنک دیکھ کر دوبارہ کوشش کریں۔",clipsAllEqual:"تمام حصے بالکل برابر — کوئی حصہ لمبا یا چھوٹا نہیں۔"});
 Object.assign(I18N.roman,{clipsTitle:"Clips — Barabar Hissay, Koi Watermark Nahi",clipsSub:"Aik link ya lamahdood links paste karain. Muntakhib karain kitnay hissay bananay hain ya har hissa kitnay seconds ka ho — BH BROTHER pehlay mukammal plan dikhaye ga, phir har hissa download karay ga. Video mein kahin bhi watermark nahi hoga.",clipsLinks:"Video Links (har satar mein aik, lamahdood)",clipsFolder:"Folder / Profile Naam (hissay is ke Clips folder mein mehfooz hon gay)",clipsModeParts:"Kitnay hissay banain?",clipsModeSeconds:"Har hissa kitnay seconds ka?",partsCount:"Hisson ki Tadaad",secondsPerPart:"Har hissay ke Seconds",checkParts:"Videos Check karain aur Hissay Dikhain",downloadAllClips:"Tamam Hissay Download karain",clipsPreview:"Hisson ka Plan",videoDuration:"Video ki muddat",eachPart:"Har hissa",totalParts:"Kul hissay",lastPart:"Aakhri hissa",partWord:"Hissa",secondsWord:"seconds",clipsNoWm:"✔ Clips par koi watermark, logo ya caption nahi — sirf saaf video.",clipsNeedLink:"Barah-e-karam kam az kam aik video link paste karain.",clipsChecking:"Videos check ho rahi hain…",clipsReady:"Tayyar hai — plan dekhain, phir download karain.",clipsProbeFail:"Ye link check nahi ho saka. Barah-e-karam link dekh kar dobara koshish karain.",clipsAllEqual:"Tamam hissay bilkul barabar — koi hissa lamba ya chhota nahi."});
-Object.assign(I18N.en,{myPlan:"My Plan",timeRemaining:"Time Remaining",months:"Months",hours:"Hours",minutes:"Minutes",leftWord:"left",lifetimeNoExpiry:"Lifetime — No Expiry",expiryDateTime:"Expiry Date & Time",startDate:"Start Date",amountPaid:"Amount Paid",notApplicable:"Not applicable",planLimits:"Your Plan Limit",videosPerDay:"Videos per day",profilesLimit:"Profiles",clipsPerVideo:"Clips per video",unlimitedWord:"Unlimited",usedTodayDevice:"Used today (on this device)",remainingToday:"Remaining today",bestQuality:"Best quality"});
-Object.assign(I18N.ur,{myPlan:"میرا پلان",timeRemaining:"باقی وقت",months:"مہینے",hours:"گھنٹے",minutes:"منٹ",leftWord:"باقی",lifetimeNoExpiry:"لائف ٹائم — کوئی اختتام نہیں",expiryDateTime:"ختم ہونے کی تاریخ اور وقت",startDate:"شروع کی تاریخ",amountPaid:"ادا شدہ رقم",notApplicable:"لاگو نہیں",planLimits:"آپ کے پلان کی حد",videosPerDay:"روزانہ ویڈیوز",profilesLimit:"پروفائلز",clipsPerVideo:"ہر ویڈیو کلپس",unlimitedWord:"لامحدود",usedTodayDevice:"آج استعمال شدہ (اس ڈیوائس پر)",remainingToday:"آج باقی",bestQuality:"بہترین معیار"});
-Object.assign(I18N.roman,{myPlan:"Mera Plan",timeRemaining:"Baqi Waqt",months:"Mahinay",hours:"Ghantay",minutes:"Minute",leftWord:"baqi",lifetimeNoExpiry:"Lifetime — Koi Ikhtitam Nahi",expiryDateTime:"Khatam honay ki tareekh aur waqt",startDate:"Shuru ki tareekh",amountPaid:"Ada Shuda Raqam",notApplicable:"Laagu nahi",planLimits:"Aap ke plan ki hadd",videosPerDay:"Rozana videos",profilesLimit:"Profiles",clipsPerVideo:"Har video clips",unlimitedWord:"Lamahdood",usedTodayDevice:"Aaj istemal shuda (is device par)",remainingToday:"Aaj baqi",bestQuality:"Behtareen mayar"});
+Object.assign(I18N.en,{myPlan:"My Plan",timeRemaining:"Time Remaining",months:"Months",hours:"Hours",minutes:"Minutes",leftWord:"left",lifetimeNoExpiry:"Lifetime — No Expiry",expiryDateTime:"Expiry Date & Time",startDate:"Start Date",amountPaid:"Amount Paid",notApplicable:"Not applicable",planLimits:"Your Plan Limit",videosPerDay:"Videos per day",profilesLimit:"Profiles",clipsPerVideo:"Clips per video",unlimitedWord:"Unlimited",usedTodayDevice:"Used today (on this device)",remainingToday:"Remaining today",bestQuality:"Best quality",loggedInGmail:"Your account is logged in with this Gmail",youAreAdmin:"You are an Admin",youAreMember:"You are a Member"});
+Object.assign(I18N.ur,{myPlan:"میرا پلان",timeRemaining:"باقی وقت",months:"مہینے",hours:"گھنٹے",minutes:"منٹ",leftWord:"باقی",lifetimeNoExpiry:"لائف ٹائم — کوئی اختتام نہیں",expiryDateTime:"ختم ہونے کی تاریخ اور وقت",startDate:"شروع کی تاریخ",amountPaid:"ادا شدہ رقم",notApplicable:"لاگو نہیں",planLimits:"آپ کے پلان کی حد",videosPerDay:"روزانہ ویڈیوز",profilesLimit:"پروفائلز",clipsPerVideo:"ہر ویڈیو کلپس",unlimitedWord:"لامحدود",usedTodayDevice:"آج استعمال شدہ (اس ڈیوائس پر)",remainingToday:"آج باقی",bestQuality:"بہترین معیار",loggedInGmail:"آپ کا اکاؤنٹ اس Gmail سے لاگ اِن ہے",youAreAdmin:"آپ ایڈمن ہیں",youAreMember:"آپ ممبر ہیں"});
+Object.assign(I18N.roman,{myPlan:"Mera Plan",timeRemaining:"Baqi Waqt",months:"Mahinay",hours:"Ghantay",minutes:"Minute",leftWord:"baqi",lifetimeNoExpiry:"Lifetime — Koi Ikhtitam Nahi",expiryDateTime:"Khatam honay ki tareekh aur waqt",startDate:"Shuru ki tareekh",amountPaid:"Ada Shuda Raqam",notApplicable:"Laagu nahi",planLimits:"Aap ke plan ki hadd",videosPerDay:"Rozana videos",profilesLimit:"Profiles",clipsPerVideo:"Har video clips",unlimitedWord:"Lamahdood",usedTodayDevice:"Aaj istemal shuda (is device par)",remainingToday:"Aaj baqi",bestQuality:"Behtareen mayar",loggedInGmail:"Aap ka account is Gmail se login hai",youAreAdmin:"Aap Admin hain",youAreMember:"Aap Member hain"});
 Object.assign(I18N.en,{googleConnectedStatus:"Google Connected",googleNotConnected:"Google Not Connected",googleExpired:"Google Connected — Tap to Reconnect",connectAgain:"Tap to Reconnect",googleDisconnected:"Google disconnected.",googleChecking:"Checking Google connection…",googleTapReconnect:"Google is connected. Tap to reconnect to continue."});
 Object.assign(I18N.ur,{googleConnectedStatus:"گوگل کنیکٹ ہے",googleNotConnected:"گوگل کنیکٹ نہیں ہے",googleExpired:"گوگل کنیکٹ ہے — دوبارہ کنیکٹ کے لیے ٹیپ کریں",connectAgain:"دوبارہ کنیکٹ کے لیے ٹیپ کریں",googleDisconnected:"گوگل منقطع ہو گیا۔",googleChecking:"گوگل کنکشن چیک ہو رہا ہے…",googleTapReconnect:"گوگل کنیکٹ ہے۔ جاری رکھنے کے لیے دوبارہ کنیکٹ پر ٹیپ کریں۔"});
 Object.assign(I18N.roman,{googleConnectedStatus:"Google Connected Hai",googleNotConnected:"Google Connected Nahi Hai",googleExpired:"Google Connected Hai — Dobara Connect Ke Liye Tap Karain",connectAgain:"Dobara Connect Ke Liye Tap Karain",googleDisconnected:"Google disconnect ho gaya.",googleChecking:"Google connection check ho raha hai…",googleTapReconnect:"Google connected hai. Jaari rakhnay ke liye dobara connect par tap karain."});
@@ -2513,19 +2778,86 @@ Object.assign(I18N.roman,{verifiedWord:"Verified",aboutFullName:"BH BROTHER",abo
 function setLanguage(code){LANG=code==="en"?"en-US":code;store.set("chk_new_language",LANG);
  applyLangAttrs();if(session&&$("#app").style.display!=="none"){enterApp()}else if($("#lock-pw"))showLock();else showLogin()}
 /* usage/errors with real local shapes */
+Object.assign(I18N.en,{anToday:"Today",anWeek:"This Week",anMonth:"This Month",anProfiles:"Total Profiles",anLinks:"Total Links",anDoneLinks:"Downloaded Links",anLeftLinks:"Remaining Links",anCompletion:"Completion",an14:"Downloads — Last 14 Days",anSuccessFailed:"Success vs Failed",anByKind:"By Type",anRecent:"Recent Downloads",anShare:"share",anPerProfile:"Downloads by Profile"});
+Object.assign(I18N.ur,{anToday:"آج",anWeek:"اس ہفتے",anMonth:"اس مہینے",anProfiles:"کل پروفائلز",anLinks:"کل لنکس",anDoneLinks:"ڈاؤن لوڈ شدہ لنکس",anLeftLinks:"باقی لنکس",anCompletion:"تکمیل",an14:"ڈاؤن لوڈز — پچھلے 14 دن",anSuccessFailed:"کامیاب بمقابلہ ناکام",anByKind:"قسم کے حساب سے",anRecent:"حالیہ ڈاؤن لوڈز",anShare:"حصہ",anPerProfile:"پروفائل کے حساب سے ڈاؤن لوڈز"});
+Object.assign(I18N.roman,{anToday:"Aaj",anWeek:"Is Haftay",anMonth:"Is Mahinay",anProfiles:"Kul Profiles",anLinks:"Kul Links",anDoneLinks:"Download Shuda Links",anLeftLinks:"Baqi Links",anCompletion:"Takmeel",an14:"Downloads — Pichlay 14 Din",anSuccessFailed:"Kamyab banam Nakaam",anByKind:"Qism ke Hisaab se",anRecent:"Haaliya Downloads",anShare:"hissa",anPerProfile:"Profile ke Hisaab se Downloads"});
+/* ANALYTICS COMPUTE START */
+function computeAnalytics(u,history,bulk,nowMs){
+ u=u||{};history=Array.isArray(history)?history:[];bulk=Array.isArray(bulk)?bulk:[];
+ const now=new Date(nowMs||Date.now());
+ const dayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime()/1000;
+ const weekStart=dayStart-6*86400;
+ const monthStart=new Date(now.getFullYear(),now.getMonth(),1).getTime()/1000;
+ let today=0,week=0,monthHist=0;const kinds={},series=[];
+ for(let i=13;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);
+  series.push({start:d.getTime()/1000,label:d.getDate()+"/"+(d.getMonth()+1),count:0})}
+ for(const h of history){const ts=Number(h&&h.time)||0;if(!ts)continue;
+  if(ts>=dayStart)today++;if(ts>=weekStart)week++;if(ts>=monthStart)monthHist++;
+  const k=String((h&&h.kind)||"video");kinds[k]=(kinds[k]||0)+1;
+  for(const s of series)if(ts>=s.start&&ts<s.start+86400){s.count++;break}}
+ const curMonth=now.toISOString().slice(0,7);
+ const month=Math.max(monthHist,String(u.month||"")===curMonth?Number(u.monthCount)||0:0);
+ const downloaded=Number(u.downloaded)||0,failed=Number(u.failed)||0;
+ let totalLinks=0,doneLinks=0;
+ for(const p of bulk){totalLinks+=(p&&Array.isArray(p.links)?p.links.length:0);
+  doneLinks+=(p&&Array.isArray(p.done)?p.done.length:0)}
+ const per={};
+ for(const k of Object.keys(u.perProfile||{}))
+  per[k]=Number(((u.perProfile||{})[k]||{}).count)||0;
+ if(!Object.keys(per).length)for(const h of history)
+  if(h&&h.profile)per[h.profile]=(per[h.profile]||0)+1;
+ const perTotal=Object.values(per).reduce((a,b)=>a+b,0);
+ const profiles=Object.entries(per).sort((a,b)=>b[1]-a[1]).slice(0,10)
+  .map(([name,count])=>({name,count,share:perTotal?Math.round(count/perTotal*100):0}));
+ return {today,week,month,downloaded,failed,runs:Number(u.runs)||0,
+  successRate:downloaded+failed?Math.round(downloaded/(downloaded+failed)*100):null,
+  totalProfiles:bulk.length,totalLinks,doneLinks,
+  leftLinks:Math.max(0,totalLinks-doneLinks),
+  completion:totalLinks?Math.round(doneLinks/totalLinks*100):0,
+  series,kinds:Object.entries(kinds).sort((a,b)=>b[1]-a[1]),profiles,
+  recent:history.slice(-10).reverse()}}
+/* ANALYTICS COMPUTE END */
 PAGE_RENDER.usage=function(main){
- const entries=Object.entries(usage.perProfile||{}).sort((a,b)=>b[1].count-a[1].count);
- const max=Math.max(1,...entries.map(e=>e[1].count));
+ const a=computeAnalytics(usage,historyLog,bulkProfiles,Date.now());
+ const maxDay=Math.max(1,...a.series.map(s=>s.count));
+ const bars=a.series.map((s,i)=>{const h=Math.round(s.count/maxDay*90);
+  return '<rect x="'+(i*30+6)+'" y="'+(100-h)+'" width="18" height="'+h+'" rx="3" fill="#22c55e"/>'+
+   '<text x="'+(i*30+15)+'" y="114" text-anchor="middle" font-size="8" fill="#94a3b8">'+s.label+'</text>'+
+   (s.count?'<text x="'+(i*30+15)+'" y="'+(94-h)+'" text-anchor="middle" font-size="9" fill="#e2e8f0">'+s.count+'</text>':"")}).join("");
+ const tot=a.downloaded+a.failed,okPct=tot?a.downloaded/tot:0;
+ const circ=2*Math.PI*42;
+ const donut='<svg viewBox="0 0 110 110" style="width:130px;height:130px">'+
+  '<circle cx="55" cy="55" r="42" fill="none" stroke="#ef4444" stroke-width="14"/>'+
+  '<circle cx="55" cy="55" r="42" fill="none" stroke="#22c55e" stroke-width="14" stroke-dasharray="'+(okPct*circ)+' '+circ+'" transform="rotate(-90 55 55)"/>'+
+  '<text x="55" y="60" text-anchor="middle" font-size="17" font-weight="bold" fill="#e2e8f0">'+(a.successRate==null?"—":a.successRate+"%")+'</text></svg>';
+ const maxP=Math.max(1,...a.profiles.map(p=>p.count));
+ const maxK=Math.max(1,...a.kinds.map(k=>k[1]));
  main.innerHTML=pageHead("usageTitle","usageSub")+
  '<div class="row" style="justify-content:flex-end;margin-bottom:12px"><button class="btn-cyan" id="u-refresh">↻ '+esc(t("refresh"))+'</button></div>'+
- '<div style="background:#0b1220;border:1px solid #22c55e;padding:16px;margin-bottom:14px"><svg viewBox="0 0 300 80" style="width:100%;height:120px"><polyline fill="none" stroke="#22c55e" stroke-width="4" points="0,65 40,50 80,58 120,30 160,38 200,18 240,25 300,5"/></svg></div>'+'<div class="stat-grid">'+
- [[t("monthDownloads"),usage.monthCount],[t("totalDownloads"),usage.downloaded],
-  [t("totalRuns"),usage.runs],[t("failedCount"),usage.failed],
-  [t("successRate"),usage.downloaded+usage.failed?Math.round(usage.downloaded/(usage.downloaded+usage.failed)*100)+"%":"—"]]
+ '<div class="stat-grid">'+
+ [[t("anToday"),a.today],[t("anWeek"),a.week],[t("anMonth"),a.month],
+  [t("totalDownloads"),a.downloaded],[t("failedCount"),a.failed],
+  [t("successRate"),a.successRate==null?"—":a.successRate+"%"],
+  [t("totalRuns"),a.runs],[t("anProfiles"),a.totalProfiles],
+  [t("anLinks"),a.totalLinks],[t("anDoneLinks"),a.doneLinks],
+  [t("anLeftLinks"),a.leftLinks],[t("anCompletion"),a.completion+"%"]]
  .map(s=>'<div class="stat-card"><div class="num">'+s[1]+'</div><div class="muted">'+esc(s[0])+'</div></div>').join("")+'</div>'+
- '<div class="panel"><h3>'+esc(t("perProfile"))+'</h3>'+
- (entries.length?entries.map(([n,v])=>'<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span>'+esc(n)+'</span><b>'+v.count+'</b></div><div class="progress"><div style="width:'+Math.round(v.count/max*100)+'%"></div></div></div>').join("")
- :'<p class="muted">'+esc(t("noUsage"))+'</p>')+'</div></div>';
+ '<div class="panel"><h3>'+esc(t("an14"))+'</h3>'+
+ (a.series.some(s=>s.count)?'<div style="background:#0b1220;border:1px solid #22c55e;padding:12px;overflow-x:auto"><svg viewBox="0 0 426 120" style="width:100%;min-width:340px;height:150px">'+bars+'</svg></div>'
+  :'<p class="muted">'+esc(t("noUsage"))+'</p>')+'</div>'+
+ '<div class="panel"><h3>'+esc(t("anSuccessFailed"))+'</h3><div class="row" style="align-items:center;gap:18px">'+donut+
+ '<div><div>🟢 '+esc(t("totalDownloads"))+': <b>'+a.downloaded+'</b></div>'+
+ '<div>🔴 '+esc(t("failedCount"))+': <b>'+a.failed+'</b></div></div></div></div>'+
+ '<div class="panel"><h3>'+esc(t("anPerProfile"))+'</h3>'+
+ (a.profiles.length?a.profiles.map(p=>'<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span>'+esc(p.name)+'</span><b>'+p.count+' ('+p.share+'% '+esc(t("anShare"))+')</b></div><div class="progress"><div style="width:'+Math.round(p.count/maxP*100)+'%"></div></div></div>').join("")
+  :'<p class="muted">'+esc(t("noUsage"))+'</p>')+'</div>'+
+ '<div class="panel"><h3>'+esc(t("anByKind"))+'</h3>'+
+ (a.kinds.length?a.kinds.map(([k,c])=>'<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span>'+esc(k)+'</span><b>'+c+'</b></div><div class="progress"><div style="width:'+Math.round(c/maxK*100)+'%"></div></div></div>').join("")
+  :'<p class="muted">'+esc(t("noUsage"))+'</p>')+'</div>'+
+ '<div class="panel"><h3>'+esc(t("anRecent"))+'</h3>'+
+ (a.recent.length?'<div class="table-wrap"><table><tr><th>'+esc(t("name"))+'</th><th>'+esc(t("profile"))+'</th><th>'+esc(t("time"))+'</th></tr>'+
+  a.recent.map(h=>'<tr><td>'+esc(h.title||h.url||"")+'</td><td>'+esc(h.profile||"")+'</td><td>'+fmtDT(h.time)+'</td></tr>').join("")+'</table></div>'
+  :'<p class="muted">'+esc(t("noUsage"))+'</p>')+'</div></div>';
  $("#u-refresh").onclick=()=>showPage("usage");setWorker("dashboard","done")};
 PAGE_RENDER.errors=function(main){
  main.innerHTML=pageHead("errorsTitle","errorsSub")+
