@@ -11,7 +11,7 @@
   "theme_color": "#071233",
   "icons": [
     {
-      "src": "/bh-brother-logo-v2.png",
+      "src": "/bh-brother-logo-v2.png?v=ms2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
