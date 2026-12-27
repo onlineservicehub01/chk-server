@@ -1297,6 +1297,9 @@ Object.assign(I18N.roman,{offlineStatus:"Offline",lastSeen:"Aakhri baar dekha",n
 Object.assign(I18N.en,{extraCount:"How many videos?",manualDownloadNote:"Downloading is manual: click Run All Profiles or Start Downloading whenever you want. Each selected profile downloads its saved Video Count of next videos, with its saved Clip Count parts. No daily limit, nothing starts by itself.",autoStarted:"Download started: {n} videos.",autoFolderFallback:"Folder permission is not available, so files will save to Downloads with the profile name first.",todayCap:"today {done}",videosInPage:"Videos in this page",allProfilesVideos:"All profiles",completedVideos:"Completed videos"});
 Object.assign(I18N.ur,{extraCount:"کتنی ویڈیوز؟",manualDownloadNote:"ڈاؤن لوڈنگ دستی ہے: جب چاہیں Run All Profiles یا ڈاؤن لوڈ شروع کریں پر کلک کریں۔ ہر منتخب پروفائل اپنی محفوظ Video Count کے مطابق اگلی ویڈیوز، محفوظ Clip Count حصوں کے ساتھ ڈاؤن لوڈ کرے گا۔ کوئی روزانہ حد نہیں، کچھ خود شروع نہیں ہوتا۔",autoStarted:"ڈاؤن لوڈ شروع ہو گیا: {n} ویڈیوز۔",autoFolderFallback:"فولڈر کی اجازت دستیاب نہیں، اس لیے فائلیں پروفائل نام کے ساتھ Downloads میں محفوظ ہوں گی۔",todayCap:"آج {done}",videosInPage:"اس پیج میں ویڈیوز",allProfilesVideos:"تمام پروفائلز",completedVideos:"مکمل ویڈیوز"});
 Object.assign(I18N.roman,{extraCount:"Kitni videos?",manualDownloadNote:"Downloading manual hai: jab chahain Run All Profiles ya Download Shuru karain par click karain. Har muntakhib profile apni saved Video Count ke mutabiq agli videos, saved Clip Count hisson ke saath download karay ga. Koi rozana hadd nahi, kuch khud shuru nahi hota.",autoStarted:"Download shuru ho gaya: {n} videos.",autoFolderFallback:"Folder ki ijazat dastiyab nahi, is liye files profile naam ke saath Downloads mein mehfooz hon gi.",todayCap:"aaj {done}",videosInPage:"Is page mein videos",allProfilesVideos:"Tamam profiles",completedVideos:"Mukammal videos"});
+Object.assign(I18N.en,{directLinkTitle:"Direct Link Download",directLinkSub:"Paste a YouTube, TikTok, or any video link and press Download (or Enter) — downloading starts right away. Many links? Paste one per line, all start together.",directLinkPlaceholder:"Paste video link here… (one per line for many links)",directLinkBtn:"Download Now",directLinkStarted:"Download started: {n} link(s) ✔"});
+Object.assign(I18N.ur,{directLinkTitle:"ڈائریکٹ لنک ڈاؤن لوڈ",directLinkSub:"یوٹیوب، ٹک ٹاک یا کسی بھی ویڈیو کا لنک پیسٹ کریں اور ڈاؤن لوڈ دبائیں (یا Enter) — ڈاؤن لوڈنگ فوراً شروع ہو جائے گی۔ بہت سے لنکس؟ ہر سطر میں ایک پیسٹ کریں، سب ایک ساتھ شروع ہوں گے۔",directLinkPlaceholder:"ویڈیو لنک یہاں پیسٹ کریں… (بہت سے لنکس کے لیے ہر سطر میں ایک)",directLinkBtn:"ابھی ڈاؤن لوڈ کریں",directLinkStarted:"ڈاؤن لوڈ شروع ہو گیا: {n} لنک ✔"});
+Object.assign(I18N.roman,{directLinkTitle:"Direct Link Download",directLinkSub:"YouTube, TikTok ya kisi bhi video ka link paste karain aur Download dabain (ya Enter) — downloading foran shuru ho jayegi. Bohat se links? Har satar mein aik paste karain, sab aik saath shuru hongay.",directLinkPlaceholder:"Video link yahan paste karain… (bohat se links ke liye har satar mein aik)",directLinkBtn:"Abhi Download Karain",directLinkStarted:"Download shuru ho gaya: {n} link ✔"});
 /* ---------------- Auth ---------------- */
 let session=store.get("chk_new_session",null); // {token,role,name,plan,expires,main_admin}
 let googleClientId="",googlePickerKey="";
@@ -2766,10 +2769,50 @@ PAGE_RENDER.run=function(main){
  '<div id="dl-queue"></div>'+
  '<p style="color:var(--yellow);font-weight:700;margin:14px 0 8px" id="run-ready">'+esc(t("ready"))+'</p>'+
  '<div class="panel" style="margin-top:16px"><h3>'+esc(t("history"))+'</h3><div id="r-history"></div>'+
- '<button class="btn-ghost" id="r-clear-history">'+esc(t("clearHistory"))+'</button></div></div>';
+ '<button class="btn-ghost" id="r-clear-history">'+esc(t("clearHistory"))+'</button></div>'+
+ /* Owner order 2026-12-27: "main direct link dallon or start
+    ho jaye" — Direct Link box at the very BOTTOM of Run (owner: "okay sab say nechay ho").
+    Paste + Download/Enter starts immediately on the existing
+    engine/settings; many links (one per line) all start together.
+    profileName "Direct Links" so the chosen-folder save path
+    (permission in the same click) applies, files land in the
+    Direct Links subfolder; no folder = Downloads fallback. */
+ '<div class="panel" style="border:2px solid var(--yellow);margin-bottom:14px">'+
+ '<h3 style="margin-bottom:6px">🔗 '+esc(t("directLinkTitle"))+'</h3>'+
+ '<p class="muted" style="margin-bottom:10px">'+esc(t("directLinkSub"))+'</p>'+
+ '<textarea class="links" id="r-direct" placeholder="'+esc(t("directLinkPlaceholder"))+'" style="min-height:64px;font-size:16px"></textarea>'+
+ '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">'+
+ '<button class="btn-green big-btn" id="r-direct-btn">⬇ '+esc(t("directLinkBtn"))+'</button>'+
+ '<button class="btn-ghost big-btn" id="r-direct-paste">📋 '+esc(t("paste"))+'</button>'+
+ '<span class="muted" id="r-direct-count"></span></div></div></div>';
  $$("[data-go]").forEach(b=>b.onclick=()=>showPage(b.dataset.go));
  renderQueue();updateRunStatus();renderHistory();
  updateGoogleStatusUI();validateGoogleConnection();
+ const directBox=$("#r-direct");
+ const directCount=()=>{const n=splitLinks(directBox.value).length;
+   $("#r-direct-count").textContent=n?n+" "+t("linksFound"):""};
+ directBox.oninput=directCount;
+ const startDirectLinks=async()=>{
+   const links=splitLinks(directBox.value);
+   if(!links.length){toast(t("enterLink"));directBox.focus();return}
+   /* Folder permission (if prompt) is asked in this same click,
+      then every link starts together — 1 click, no modal. */
+   try{await ensureFolderChoice(false)}catch(e){}
+   links.forEach(u=>downloadWithClips(u,"video",S.quality,
+     "Direct Links",{explicitQuality:true,batchTotal:links.length,
+     directLink:true}));
+   directBox.value="";directCount();
+   toast(t("directLinkStarted").replace("{n}",String(links.length)),5000);
+   renderQueue();updateRunStatus()};
+ $("#r-direct-btn").onclick=startDirectLinks;
+ directBox.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){
+   e.preventDefault();startDirectLinks()}};
+ $("#r-direct-paste").onclick=async()=>{try{
+     const txt=await navigator.clipboard.readText();
+     if(txt){directBox.value=directBox.value?
+       directBox.value.replace(/\s+$/,"")+"\n"+txt:txt;
+       directCount();directBox.focus()}}
+   catch(e){toast(t("pasteLink"));directBox.focus()}};
  $("#r-runall").onclick=()=>runProfiles(null);
  $("#r-stop").onclick=()=>{queuePaused=true;dlQueue.forEach(i=>{if(i.status==="downloading")i.paused=true});
    setAllWorkers("error");toast(t("stopped"));updateRunStatus()};
