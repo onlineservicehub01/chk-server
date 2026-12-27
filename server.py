@@ -29,6 +29,7 @@ import os
 import queue
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -1986,9 +1987,54 @@ def tiktok_headers(headers=None, page_url=None):
     return merged
 
 
+def is_youtube_url(url):
+    host = (urlparse(url or "").hostname or "").lower()
+    return host in ("youtube.com", "www.youtube.com", "m.youtube.com",
+                    "music.youtube.com", "youtu.be", "www.youtu.be",
+                    "youtube-nocookie.com", "www.youtube-nocookie.com")
+
+
+def canonical_youtube_url(url):
+    """Strip share/tracking params (si, feature...) that can trip
+    extraction and split the cache; youtu.be -> watch?v=."""
+    if not is_youtube_url(url):
+        return url
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    vid = ""
+    if host.endswith("youtu.be"):
+        vid = parsed.path.strip("/").split("/")[0]
+    else:
+        parts = [p for p in parsed.path.split("/") if p]
+        if parts and parts[0] in ("shorts", "live", "embed", "v") \
+                and len(parts) > 1:
+            vid = parts[1]
+        else:
+            vid = (parse_qs(parsed.query).get("v") or [""])[0]
+    if vid and re.fullmatch(r"[A-Za-z0-9_-]{6,20}", vid):
+        return "https://www.youtube.com/watch?v=" + vid
+    return url
+
+
+def _usable_media(info):
+    """True when extraction returned a real stream, not storyboards
+    only (SABR-only sessions return images and no media URL)."""
+    if not info:
+        return False
+    if info.get("url") and info.get("vcodec") not in (None, "none"):
+        return True
+    for fmt in info.get("formats") or []:
+        if fmt.get("url") and "m3u8" not in str(fmt.get("protocol") or "") \
+                and "manifest" not in str(fmt.get("url") or "") \
+                and (fmt.get("vcodec") not in (None, "none")
+                     or fmt.get("acodec") not in (None, "none")):
+            return True
+    return False
+
+
 def extract_info(url, force=False, impersonate=False):
     """One cached yt-dlp extraction per link (30 minutes, singleflight)."""
-    url = validate_public_url(url)
+    url = canonical_youtube_url(validate_public_url(url))
     now = time.time()
     with _extract_lock:
         if force:
@@ -2004,7 +2050,7 @@ def extract_info(url, force=False, impersonate=False):
         else:
             owner = False
     if not owner:
-        event.wait(55)
+        event.wait(150)
         with _extract_lock:
             hit = _extract_cache.get(url)
             if hit:
@@ -2013,39 +2059,85 @@ def extract_info(url, force=False, impersonate=False):
     try:
         if yt_dlp is None:
             raise ValueError("The download engine is not available right now.")
-        opts = {"quiet": True, "no_warnings": True, "skip_download": True,
-                "noplaylist": True, "socket_timeout": 20,
-                "extractor_retries": 2}
+        base_opts = {"quiet": True, "no_warnings": True,
+                     "skip_download": True, "noplaylist": True,
+                     "socket_timeout": 15, "extractor_retries": 1}
+        # YouTube extraction now wants a JS runtime for full formats;
+        # use one when the host provides it (deno preferred by yt-dlp).
+        for runtime in ("deno", "node"):
+            if shutil.which(runtime):
+                base_opts["js_runtimes"] = {runtime: {}}
+                break
         if impersonate and _curl_requests is not None:
             try:
-                opts["impersonate"] = \
+                base_opts["impersonate"] = \
                     yt_dlp.networking.impersonate.ImpersonateTarget.from_str("chrome")
             except Exception:
                 pass
-        # Hard total timeout: yt-dlp socket timeout ke bawajood
-        # extraction latak sakti hai; gate slot band na rahe.
-        box = {}
-        def _extract():
-            try:
-                with yt_dlp.YoutubeDL(opts) as ydl:
-                    box["info"] = ydl.extract_info(url, download=False)
-            except Exception as err:  # noqa: BLE001
-                box["error"] = err
-        worker = threading.Thread(target=_extract, daemon=True)
-        worker.start()
-        worker.join(45)
-        if worker.is_alive():
-            raise ValueError("This link took too long to load. "
-                             "Please try again.")
-        if "error" in box:
-            raise box["error"]
-        info = box.get("info")
-        if info and info.get("_type") == "playlist" and info.get("entries"):
-            entries = [e for e in info["entries"] if e]
-            if entries:
-                info = entries[0]
-        if not info:
-            raise ValueError("No downloadable media was found at this link.")
+        # YouTube from datacenter IPs often bot-checks the default
+        # web client ("Sign in to confirm you're not a bot") or
+        # returns SABR-only storyboards. Fall through alternate
+        # player clients before giving up. Verified 2026-12-27 on
+        # the owner's failing link: android_embedded/mediaconnect
+        # return full heights (1080p there, 2160p on BBB) with
+        # streamable bytes; android_vr only 360p and can 403.
+        if is_youtube_url(url):
+            attempts = [(None, 30), ("android_embedded", 25),
+                        ("mediaconnect", 20), ("android_vr", 20),
+                        ("tv", 15), ("android", 15)]
+        else:
+            attempts = [(None, 45)]
+        info = None
+        last_error = None
+        for client, budget in attempts:
+            opts = dict(base_opts)
+            if client:
+                opts["extractor_args"] = {
+                    "youtube": {"player_client": [client]}}
+            # Hard total timeout per attempt: yt-dlp socket timeout
+            # ke bawajood extraction latak sakti hai.
+            box = {}
+            def _extract(opts=opts, box=box):
+                try:
+                    with yt_dlp.YoutubeDL(opts) as ydl:
+                        box["info"] = ydl.extract_info(url, download=False)
+                except Exception as err:  # noqa: BLE001
+                    box["error"] = err
+            worker = threading.Thread(target=_extract, daemon=True)
+            worker.start()
+            worker.join(budget)
+            if worker.is_alive():
+                last_error = TimeoutError(
+                    "extraction timed out client=%s" % (client or "default"))
+                print("[extract] timeout client=%s url=%s"
+                      % (client or "default", url), flush=True)
+                continue
+            if "error" in box:
+                last_error = box["error"]
+                print("[extract] fail client=%s url=%s err=%s"
+                      % (client or "default", url,
+                         str(box["error"])[:300]), flush=True)
+                continue
+            candidate = box.get("info")
+            if candidate and candidate.get("_type") == "playlist" \
+                    and candidate.get("entries"):
+                entries = [e for e in candidate["entries"] if e]
+                if entries:
+                    candidate = entries[0]
+            if candidate and _usable_media(candidate):
+                info = candidate
+                break
+            last_error = ValueError("no usable media client=%s"
+                                    % (client or "default"))
+            print("[extract] no-media client=%s url=%s"
+                  % (client or "default", url), flush=True)
+        if info is None:
+            if isinstance(last_error, TimeoutError) \
+                    and len(attempts) == 1:
+                raise ValueError("This link took too long to load. "
+                                 "Please try again.")
+            raise RuntimeError(str(last_error) if last_error
+                               else "no downloadable media")
         info["_chk_extracted_at"] = time.time()
         with _extract_lock:
             _extract_cache[url] = (time.time(), info)
@@ -2285,7 +2377,9 @@ def choose_streams(info, quality, prefer_decode=False):
     cap = {"best": 100000, "17280": 17280, "8640": 8640, "4320": 4320,
            "2160": 2160, "1080": 1080, "720": 720,
            "480": 480, "360": 360, "144": 144}.get(str(quality), 100000)
-    formats = [f for f in (info.get("formats") or []) if f.get("url")]
+    formats = [f for f in (info.get("formats") or []) if f.get("url")
+               and "m3u8" not in str(f.get("protocol") or "")
+               and "manifest" not in str(f.get("url") or "")]
     progressive = [f for f in formats
                    if f.get("vcodec") not in (None, "none")
                    and f.get("acodec") not in (None, "none")
@@ -2354,7 +2448,9 @@ def choose_streams(info, quality, prefer_decode=False):
 
 
 def choose_audio(info):
-    formats = [f for f in (info.get("formats") or []) if f.get("url")]
+    formats = [f for f in (info.get("formats") or []) if f.get("url")
+               and "m3u8" not in str(f.get("protocol") or "")
+               and "manifest" not in str(f.get("url") or "")]
     audios = [f for f in formats if f.get("acodec") not in (None, "none")
               and f.get("vcodec") in (None, "none")]
     if audios:
