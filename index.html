@@ -561,6 +561,30 @@ function syncMergeHistory(a,b){
   if(!h||!h.time)continue;
   byKey.set(String(h.time)+"|"+String(h.url||"")+"|"+String(h.kind||""),syncClone(h))}
  return [...byKey.values()].sort((x,y)=>x.time-y.time).slice(-500)}
+function syncMergeDocTombstones(a,b,profiles){
+ const byKey=new Map();
+ for(const t of [...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])]){
+  if(!t||!t.docId)continue;
+  const k=String(t.docId)+"|"+String(t.name||"").trim().toLowerCase();
+  const cur=byKey.get(k);
+  if(!cur||Number(t.at)>Number(cur.at))
+   byKey.set(k,{docId:String(t.docId),name:String(t.name||""),at:Number(t.at)||0})}
+ /* A profile re-added AFTER the tombstone (explicit reconnect+Refresh)
+    wins and clears the tombstone; older copies stay removed. */
+ const kept=[];
+ for(const t of byKey.values()){
+  const readded=(profiles||[]).some(p=>p&&p.docId===t.docId&&
+   String(p.name||"").trim().toLowerCase()===t.name.trim().toLowerCase()&&
+   (Number(p.updatedAt)||0)>t.at);
+  if(!readded)kept.push(t)}
+ return kept}
+function syncApplyDocTombstones(profiles,tombstones){
+ return (profiles||[]).filter(p=>{
+  if(!p||!p.docId)return true; /* manual profiles always stay */
+  return !(tombstones||[]).some(t=>t.docId===p.docId&&
+   String(t.name||"").trim().toLowerCase()===
+    String(p.name||"").trim().toLowerCase()&&
+   (Number(p.updatedAt)||0)<=t.at)})}
 function mergeAccountState(local,remote,defaults){
  local=local||{};remote=remote||{};
  const lt=Number(local.settingsUpdatedAt)||0,rt=Number(remote.settingsUpdatedAt)||0;
@@ -573,10 +597,14 @@ function mergeAccountState(local,remote,defaults){
   const rts=Number((remote.overridesMeta||{})[k])||0;
   overrides[k]=syncClone(rts>lts?(remote.overrides||{})[k]:(local.overrides||{})[k]);
   overridesMeta[k]=Math.max(lts,rts)}
+ const mergedBulk=syncMergeProfiles(local.bulkProfiles,remote.bulkProfiles);
+ const docTombstones=syncMergeDocTombstones(
+  local.docTombstones,remote.docTombstones,mergedBulk);
  return {
   settings:syncDeepMerge(defaults||{},settingsWinner||{}),
   settingsUpdatedAt:Math.max(lt,rt),
-  bulkProfiles:syncMergeProfiles(local.bulkProfiles,remote.bulkProfiles),
+  docTombstones,
+  bulkProfiles:syncApplyDocTombstones(mergedBulk,docTombstones),
   directProfiles:syncMergeProfiles(local.directProfiles,remote.directProfiles),
   overrides,overridesMeta,
   usage:syncMergeUsage(local.usage,remote.usage),
@@ -587,6 +615,7 @@ let accountDataActive=true; /* false after logout/clear: saves no-op */
 let syncMeta=store.get("chk_sync_meta",{settingsUpdatedAt:0,overridesMeta:{}});
 if(!syncMeta||typeof syncMeta!=="object")syncMeta={settingsUpdatedAt:0,overridesMeta:{}};
 if(!syncMeta.overridesMeta)syncMeta.overridesMeta={};
+if(!Array.isArray(syncMeta.docTombstones))syncMeta.docTombstones=[];
 let syncTimer=null,syncApplying=false,syncRestoredFor="";
 function syncProfileKey(p){return String((p&&p.name)||"").trim().toLowerCase()}
 function syncSnapshotOf(){
@@ -619,6 +648,7 @@ function collectAccountState(){
   settingsUpdatedAt:Number(syncMeta.settingsUpdatedAt)||0,
   bulkProfiles:syncClone(bulkProfiles),directProfiles:syncClone(directProfiles),
   overrides:syncClone(overrides),overridesMeta:{...syncMeta.overridesMeta},
+  docTombstones:syncClone(syncMeta.docTombstones||[]),
   usage:syncClone(usage),history:syncClone(historyLog.slice(-500)),
   updatedAt:Date.now()};
  /* Brand logo image can be huge: never let it break sync. */
@@ -640,7 +670,7 @@ function applyRemoteAccountState(remote){
  if(!remote||typeof remote!=="object")return false;
  const local={settings:S,settingsUpdatedAt:syncMeta.settingsUpdatedAt,
   bulkProfiles,directProfiles,overrides,overridesMeta:syncMeta.overridesMeta,
-  usage,history:historyLog};
+  docTombstones:syncMeta.docTombstones||[],usage,history:historyLog};
  const before=JSON.stringify(local);
  const merged=mergeAccountState(local,remote,DEFAULT_SETTINGS);
  syncApplying=true;
@@ -648,7 +678,8 @@ function applyRemoteAccountState(remote){
   directProfiles=merged.directProfiles;overrides=merged.overrides;
   usage=merged.usage;historyLog=merged.history;
   syncMeta={settingsUpdatedAt:merged.settingsUpdatedAt,
-            overridesMeta:merged.overridesMeta};
+            overridesMeta:merged.overridesMeta,
+            docTombstones:merged.docTombstones||[]};
   store.set("chk_new_settings",S);store.set("chk_new_bulk",bulkProfiles);
   store.set("chk_new_direct",directProfiles);
   store.set("chk_new_overrides",overrides);store.set("chk_sync_meta",syncMeta);
@@ -657,7 +688,8 @@ function applyRemoteAccountState(remote){
  finally{syncApplying=false}
  const changed=JSON.stringify({settings:S,
   settingsUpdatedAt:syncMeta.settingsUpdatedAt,bulkProfiles,directProfiles,
-  overrides,overridesMeta:syncMeta.overridesMeta,usage,
+  overrides,overridesMeta:syncMeta.overridesMeta,
+  docTombstones:syncMeta.docTombstones||[],usage,
   history:historyLog})!==before;
  if(changed&&typeof showPage==="function"&&
     typeof appUnlocked!=="undefined"&&appUnlocked)showPage(currentPage);
@@ -717,6 +749,7 @@ async function restoreAccountSync(){
   historyLog=store.get("chk_new_history",[]);
   syncMeta=store.get("chk_sync_meta",{settingsUpdatedAt:0,overridesMeta:{}});
   if(!syncMeta.overridesMeta)syncMeta.overridesMeta={};
+  if(!Array.isArray(syncMeta.docTombstones))syncMeta.docTombstones=[];
   syncSnapshot=syncSnapshotOf();accountDataActive=true}
  syncRestoredFor=email;
  try{const d=await api("/api/account-state");const remote=d&&d.state;
@@ -750,12 +783,40 @@ function clearAccountMemory(){
  bulkProfiles=[];directProfiles=[];overrides={};
  usage={downloaded:0,failed:0,runs:0,month:"",monthCount:0,perProfile:{}};
  errorLog=[];historyLog=[];
- syncMeta={settingsUpdatedAt:0,overridesMeta:{}};syncSnapshot=syncSnapshotOf();
+ syncMeta={settingsUpdatedAt:0,overridesMeta:{},docTombstones:[]};syncSnapshot=syncSnapshotOf();
  try{if(typeof gToken!=="undefined"){gToken="";gTokenExp=0;gName="";
   gEmail="";gDocs=[];gConnected=false;gNeedsReconnect=false;
-  gSyncRestored=false}}catch(e){}
+  gSyncRestored=false}
+  if(typeof gAccessibleDocs!=="undefined"){gAccessibleDocs=[];gDocsNextPage=""}}catch(e){}
  try{localStorage.setItem("chk_acct_email","guest")}catch(e){}}
 window.restoreAccountSync=restoreAccountSync;
+/* Google account switch: doc-linked profiles of the old account are
+   removed with tombstones so account-sync union cannot resurrect
+   them; manual profiles (no docId) are never touched. */
+function removeDocProfilesWithTombstones(){
+ const now=Date.now();let removed=0;
+ if(!Array.isArray(syncMeta.docTombstones))syncMeta.docTombstones=[];
+ bulkProfiles=bulkProfiles.filter(p=>{
+  if(!p||!p.docId)return true;
+  removed++;
+  const name=String(p.name||"");
+  syncMeta.docTombstones=syncMeta.docTombstones.filter(t=>
+   !(t.docId===p.docId&&String(t.name||"").trim().toLowerCase()===
+     name.trim().toLowerCase()));
+  syncMeta.docTombstones.push({docId:p.docId,name,at:now});
+  return false});
+ store.set("chk_sync_meta",syncMeta);
+ return removed}
+function clearDocTombstone(docId,name){
+ if(!Array.isArray(syncMeta.docTombstones))return;
+ const before=syncMeta.docTombstones.length;
+ syncMeta.docTombstones=syncMeta.docTombstones.filter(t=>
+  !(t.docId===docId&&String(t.name||"").trim().toLowerCase()===
+    String(name||"").trim().toLowerCase()));
+ if(syncMeta.docTombstones.length!==before)
+  store.set("chk_sync_meta",syncMeta)}
+window.removeDocProfilesWithTombstones=removeDocProfilesWithTombstones;
+window.clearDocTombstone=clearDocTombstone;
 
 function logError(profile,msg){errorLog.push({time:Math.floor(Date.now()/1000),profile:profile||"",msg:String(msg)});saveLocal()}
 function bumpUsage(ok,profile){const m=new Date().toISOString().slice(0,7);if(usage.month!==m){usage.month=m;usage.monthCount=0}
@@ -2434,7 +2495,7 @@ PAGE_RENDER.bulk=function(main){
     if(docId&&opts.autoRemoveDoc&&!opts.docWritable)toast(t("docRemoveNeedsSelect"),7000)}};
  renderList();updateFolderStatusUI();
  $("#bk-search").oninput=renderList;
- $("#bk-refresh").onclick=async()=>{await loadAccessibleDocs(true);for(const d of gAccessibleDocs){try{const links=await loadDocLinks(d.id,d.name,d.mimeType);if(links.length)upsertBulkProfile(d.name,links,3,{docId:d.id,docName:d.name,docMime:d.mimeType||"",docWritable:docIsWritable(d.id),autoRemoveDoc:true})}catch(e){}}renderList();toast(t("savedOk"))};
+ $("#bk-refresh").onclick=async()=>{if(window.refreshBulkDocs)await refreshBulkDocs();renderList()};
  $("#bk-sort").onclick=()=>{bulkProfiles.sort((a,b)=>a.name.localeCompare(b.name));saveLocal();renderList()};
  $("#bk-sel-dl").onclick=()=>{bulkProfiles.forEach(p=>p.download=true);saveLocal();renderList()};
  $("#bk-desel-dl").onclick=()=>{bulkProfiles.forEach(p=>p.download=false);saveLocal();renderList()};
@@ -2815,9 +2876,9 @@ PAGE_RENDER.about=function(main){
 </script>
 <script>
 /* ---------------- Extra strings + defaults ---------------- */
-Object.assign(I18N.en,{autoNote:"Automatic runs happen only while BH BROTHER stays open on this device.",autoTime:"Auto-run time",autoWhileOpen:"Automatic run while BH BROTHER is open",browserMode:"BH BROTHER is open in the browser. Install it for one-tap opening.",clipSettings:"Clip Settings",confirmDelete:"Are you sure you want to delete this?",copyReport:"Copy Error Report",currentErrors:"Current Run Errors",daily:"Daily",deleteSelected:"Delete Selected",downloadAllToday:"Download All (Today)",downloadCol:"Download?",edit:"Edit",editProfile:"Edit Profile",error:"Error",failedCount:"Failed",folderNote2:"On Chrome/Edge PC you can choose a folder; on phones files save to Downloads with the profile name first.",installedMode:"BH BROTHER is running as an installed app.",languageNote:"Choose your language. The complete app changes instantly and your choice is saved on this device.",lastRunErrors:"Last Run Errors",linksOnePerLine:"Links (one per line, unlimited)",localFallback:"local fallback (connect DATABASE_URL for permanent storage)",mobileSteps:"1. Open your BH BROTHER link in the phone browser. 2. Tap Install App or Add to Home Screen. 3. Log in with your added Gmail and password. 4. Download and control everything from your phone.",monthDownloads:"This Month",noAds:"No ads — ever.",openWebsite:"Open Website",permanentStorage:"Permanent storage",privacy:"Privacy",privacyNote:"🔒 Secure & private: your history, profiles, settings, and Docs selection belong only to your account — another Gmail cannot see them. Downloaded files are not stored on our server and your data is never sold. Login records (time, account, device type) are kept on the server for the Admin. Passwords are never recorded.",progress:"Progress",reset:"Reset",save:"Save",saveAll:"Save All",saveThumbnail:"Save thumbnail with video",scrollSpeed:"Scroll speed",searchProfile:"Search profile…",smoothScroll:"Smooth scrolling",successRate:"Success Rate",todayDownloads:"Downloads (This Month)",totalDownloads:"Lifetime Downloaded",websiteLink:"Your BH BROTHER Link",usageSub:"Downloads recorded on this device.",remainingDays:"days left",askAdmin:"Ask Admin",orderPlan:"Order on WhatsApp",refreshState:"Refresh",totalLogins:"Total Logins",googleDocsList:"Your Google Docs",loadDoc:"Load Links",docLinks:"Links in this Doc",sendBatch:"Send to Batch",sendProfile:"Send to Bulk Profile",copyLinks2:"Copy Links",pasteDoc:"Paste a public Google Doc or Sheet link",loadPublic:"Load Public Link",autoDetect:"Auto-Detect Profile Docs",disconnectGoogle:"Disconnect Google",connectedAs:"Google connected",quickDays:"Quick duration",dataSaver:"Data Saver (low internet: up to 480p, less data, faster on slow connections)"});
-Object.assign(I18N.ur,{autoNote:"خودکار رن صرف اس وقت ہوتا ہے جب BH BROTHER اس ڈیوائس پر کھلا رہے۔",autoTime:"خودکار رن کا وقت",autoWhileOpen:"BH BROTHER کھلا ہو تو خودکار رن",browserMode:"BH BROTHER براؤزر میں کھلا ہے۔ ایک ٹیپ سے کھولنے کے لیے انسٹال کریں۔",clipSettings:"کلپ سیٹنگز",confirmDelete:"کیا آپ واقعی یہ حذف کرنا چاہتے ہیں؟",copyReport:"خرابی رپورٹ کاپی کریں",currentErrors:"موجودہ رن کی خرابیاں",daily:"روزانہ",deleteSelected:"منتخب حذف کریں",downloadAllToday:"سب ڈاؤن لوڈ کریں (آج)",downloadCol:"ڈاؤن لوڈ؟",edit:"ترمیم",editProfile:"پروفائل ترمیم",error:"خرابی",failedCount:"ناکام",folderNote2:"Chrome/Edge PC پر فولڈر منتخب کر سکتے ہیں؛ فون پر فائلیں پروفائل نام کے ساتھ Downloads میں محفوظ ہوں گی۔",installedMode:"BH BROTHER انسٹال شدہ ایپ کے طور پر چل رہا ہے۔",languageNote:"اپنی زبان منتخب کریں۔ مکمل ایپ فوراً بدل جائے گی اور انتخاب اس ڈیوائس پر محفوظ رہے گا۔",lastRunErrors:"آخری رن کی خرابیاں",linksOnePerLine:"لنکس (ہر سطر میں ایک، لامحدود)",localFallback:"مقامی متبادل (مستقل اسٹوریج کے لیے DATABASE_URL جوڑیں)",mobileSteps:"1۔ فون براؤزر میں BH BROTHER لنک کھولیں۔ 2۔ ایپ انسٹال کریں یا ہوم اسکرین میں شامل کریں دبائیں۔ 3۔ شامل کردہ Gmail اور پاس ورڈ سے لاگ ان کریں۔ 4۔ فون سے سب ڈاؤن لوڈ اور کنٹرول کریں۔",monthDownloads:"اس مہینے",noAds:"کوئی اشتہار نہیں — کبھی نہیں۔",openWebsite:"ویب سائٹ کھولیں",permanentStorage:"مستقل اسٹوریج",privacy:"پرائیویسی",privacyNote:"🔒 محفوظ اور پرائیویٹ: آپ کی ہسٹری، پروفائلز، سیٹنگز اور ڈاکس انتخاب صرف آپ کے اکاؤنٹ کے ہیں — دوسری Gmail انہیں نہیں دیکھ سکتی۔ ڈاؤن لوڈ شدہ فائلیں ہمارے سرور پر محفوظ نہیں ہوتیں اور آپ کا ڈیٹا کبھی فروخت نہیں ہوتا۔ لاگ ان ریکارڈز (وقت، اکاؤنٹ، ڈیوائس قسم) ایڈمن کے لیے سرور پر رکھے جاتے ہیں۔ پاس ورڈ کبھی درج نہیں ہوتے۔",progress:"پیش رفت",reset:"ری سیٹ",save:"محفوظ کریں",saveAll:"سب محفوظ کریں",saveThumbnail:"ویڈیو کے ساتھ تھمب نیل محفوظ کریں",scrollSpeed:"اسکرول رفتار",searchProfile:"پروفائل تلاش کریں…",smoothScroll:"ہموار اسکرولنگ",successRate:"کامیابی کی شرح",todayDownloads:"ڈاؤن لوڈز (اس مہینے)",totalDownloads:"مجموعی ڈاؤن لوڈ شدہ",websiteLink:"آپ کا BH BROTHER لنک",usageSub:"اس ڈیوائس پر درج ڈاؤن لوڈز۔",remainingDays:"دن باقی",askAdmin:"ایڈمن سے پوچھیں",orderPlan:"واٹس ایپ پر آرڈر کریں",refreshState:"تازہ کریں",totalLogins:"کل لاگ انز",googleDocsList:"آپ کے گوگل ڈاکس",loadDoc:"لنکس لوڈ کریں",docLinks:"اس ڈاک کے لنکس",sendBatch:"بیچ میں بھیجیں",sendProfile:"بلک پروفائل میں بھیجیں",copyLinks2:"لنکس کاپی کریں",pasteDoc:"عوامی گوگل ڈاک یا شیٹ لنک پیسٹ کریں",loadPublic:"عوامی لنک لوڈ کریں",autoDetect:"پروفائل ڈاکس خودکار تلاش کریں",disconnectGoogle:"گوگل منقطع کریں",connectedAs:"گوگل کنیکٹ ہو گیا",quickDays:"فوری مدت",dataSaver:"ڈیٹا سیور (کم انٹرنیٹ: 480p تک، کم ڈیٹا، سست کنکشن پر تیز)"});
-Object.assign(I18N.roman,{autoNote:"Khudkar run sirf us waqt hota hai jab BH BROTHER is device par khula rahay.",autoTime:"Khudkar run ka waqt",autoWhileOpen:"BH BROTHER khula ho to khudkar run",browserMode:"BH BROTHER browser mein khula hai. Aik tap se kholnay ke liye install karain.",clipSettings:"Clip Settings",confirmDelete:"Kya aap waqai ye hazf karna chahtay hain?",copyReport:"Kharabi Report Copy karain",currentErrors:"Mojooda Run ki Kharabiyan",daily:"Rozana",deleteSelected:"Muntakhib Hazf karain",downloadAllToday:"Sab Download karain (Aaj)",downloadCol:"Download?",edit:"Tarmeem",editProfile:"Profile Tarmeem",error:"Kharabi",failedCount:"Nakaam",folderNote2:"Chrome/Edge PC par folder muntakhib kar saktay hain; phone par files profile naam ke saath Downloads mein mehfooz hongi.",installedMode:"BH BROTHER install shuda app ke tor par chal raha hai.",languageNote:"Apni zuban muntakhib karain. Mukammal app foran badal jayegi aur intikhab is device par mehfooz rahega.",lastRunErrors:"Aakhri Run ki Kharabiyan",linksOnePerLine:"Links (har satar mein aik, lamahdood)",localFallback:"Muqami mutabadil (mustaqil storage ke liye DATABASE_URL jorain)",mobileSteps:"1. Phone browser mein BH BROTHER link kholain. 2. App Install karain ya Home Screen mein shamil karain dabain. 3. Shamil karda Gmail aur password se login karain. 4. Phone se sab download aur control karain.",monthDownloads:"Is Mahinay",noAds:"Koi ishtihar nahi — kabhi nahi.",openWebsite:"Website Kholain",permanentStorage:"Mustaqil Storage",privacy:"Privacy",privacyNote:"🔒 Mehfooz aur private: aap ki history, profiles, settings aur Docs intikhab sirf aap ke account ke hain — doosri Gmail unhain nahi dekh sakti. Download shuda files hamaray server par mehfooz nahi hotin aur aap ka data kabhi farokht nahi hota. Login records (waqt, account, device qism) Admin ke liye server par rakhay jatay hain. Password kabhi darj nahi hotay.",progress:"Peshraft",reset:"Reset",save:"Mehfooz karain",saveAll:"Sab Mehfooz karain",saveThumbnail:"Video ke saath thumbnail mehfooz karain",scrollSpeed:"Scroll raftaar",searchProfile:"Profile talaash karain…",smoothScroll:"Hamwar scrolling",successRate:"Kamyabi ki Sharah",todayDownloads:"Downloads (Is Mahinay)",totalDownloads:"Majmoi Download Shuda",websiteLink:"Aap ka BH BROTHER Link",usageSub:"Is device par darj downloads.",remainingDays:"din baqi",askAdmin:"Admin se poochain",orderPlan:"WhatsApp par Order karain",refreshState:"Taza karain",totalLogins:"Kul Logins",googleDocsList:"Aap ke Google Docs",loadDoc:"Links Load karain",docLinks:"Is Doc ke Links",sendBatch:"Batch mein Bhejain",sendProfile:"Bulk Profile mein Bhejain",copyLinks2:"Links Copy karain",pasteDoc:"Awami Google Doc ya Sheet link paste karain",loadPublic:"Awami Link Load karain",autoDetect:"Profile Docs khudkar talaash karain",disconnectGoogle:"Google Munqata karain",connectedAs:"Google connect ho gaya",quickDays:"Fori Muddat",dataSaver:"Data Saver (kam internet: 480p tak, kam data, sust connection par tez)"});
+Object.assign(I18N.en,{docsLoadedCount:"{docs} Docs/Sheets loaded, {links} links found, {failed} failed.",docsNoneFound:"No Docs/Sheets found in this Google account.",docsLoadFailed:"Could not load Docs from this Google account. Please tap Connect again and allow Drive access.",autoNote:"Automatic runs happen only while BH BROTHER stays open on this device.",autoTime:"Auto-run time",autoWhileOpen:"Automatic run while BH BROTHER is open",browserMode:"BH BROTHER is open in the browser. Install it for one-tap opening.",clipSettings:"Clip Settings",confirmDelete:"Are you sure you want to delete this?",copyReport:"Copy Error Report",currentErrors:"Current Run Errors",daily:"Daily",deleteSelected:"Delete Selected",downloadAllToday:"Download All (Today)",downloadCol:"Download?",edit:"Edit",editProfile:"Edit Profile",error:"Error",failedCount:"Failed",folderNote2:"On Chrome/Edge PC you can choose a folder; on phones files save to Downloads with the profile name first.",installedMode:"BH BROTHER is running as an installed app.",languageNote:"Choose your language. The complete app changes instantly and your choice is saved on this device.",lastRunErrors:"Last Run Errors",linksOnePerLine:"Links (one per line, unlimited)",localFallback:"local fallback (connect DATABASE_URL for permanent storage)",mobileSteps:"1. Open your BH BROTHER link in the phone browser. 2. Tap Install App or Add to Home Screen. 3. Log in with your added Gmail and password. 4. Download and control everything from your phone.",monthDownloads:"This Month",noAds:"No ads — ever.",openWebsite:"Open Website",permanentStorage:"Permanent storage",privacy:"Privacy",privacyNote:"🔒 Secure & private: your history, profiles, settings, and Docs selection belong only to your account — another Gmail cannot see them. Downloaded files are not stored on our server and your data is never sold. Login records (time, account, device type) are kept on the server for the Admin. Passwords are never recorded.",progress:"Progress",reset:"Reset",save:"Save",saveAll:"Save All",saveThumbnail:"Save thumbnail with video",scrollSpeed:"Scroll speed",searchProfile:"Search profile…",smoothScroll:"Smooth scrolling",successRate:"Success Rate",todayDownloads:"Downloads (This Month)",totalDownloads:"Lifetime Downloaded",websiteLink:"Your BH BROTHER Link",usageSub:"Downloads recorded on this device.",remainingDays:"days left",askAdmin:"Ask Admin",orderPlan:"Order on WhatsApp",refreshState:"Refresh",totalLogins:"Total Logins",googleDocsList:"Your Google Docs",loadDoc:"Load Links",docLinks:"Links in this Doc",sendBatch:"Send to Batch",sendProfile:"Send to Bulk Profile",copyLinks2:"Copy Links",pasteDoc:"Paste a public Google Doc or Sheet link",loadPublic:"Load Public Link",autoDetect:"Auto-Detect Profile Docs",disconnectGoogle:"Disconnect Google",connectedAs:"Google connected",quickDays:"Quick duration",dataSaver:"Data Saver (low internet: up to 480p, less data, faster on slow connections)"});
+Object.assign(I18N.ur,{docsLoadedCount:"{docs} Docs/Sheets لوڈ ہو گئے، {links} لنکس ملے، {failed} ناکام ہوئے۔",docsNoneFound:"اس گوگل اکاؤنٹ میں کوئی Docs/Sheets نہیں ملے۔",docsLoadFailed:"اس گوگل اکاؤنٹ سے Docs لوڈ نہیں ہو سکے۔ دوبارہ Connect دبائیں اور Drive کی اجازت دیں۔",autoNote:"خودکار رن صرف اس وقت ہوتا ہے جب BH BROTHER اس ڈیوائس پر کھلا رہے۔",autoTime:"خودکار رن کا وقت",autoWhileOpen:"BH BROTHER کھلا ہو تو خودکار رن",browserMode:"BH BROTHER براؤزر میں کھلا ہے۔ ایک ٹیپ سے کھولنے کے لیے انسٹال کریں۔",clipSettings:"کلپ سیٹنگز",confirmDelete:"کیا آپ واقعی یہ حذف کرنا چاہتے ہیں؟",copyReport:"خرابی رپورٹ کاپی کریں",currentErrors:"موجودہ رن کی خرابیاں",daily:"روزانہ",deleteSelected:"منتخب حذف کریں",downloadAllToday:"سب ڈاؤن لوڈ کریں (آج)",downloadCol:"ڈاؤن لوڈ؟",edit:"ترمیم",editProfile:"پروفائل ترمیم",error:"خرابی",failedCount:"ناکام",folderNote2:"Chrome/Edge PC پر فولڈر منتخب کر سکتے ہیں؛ فون پر فائلیں پروفائل نام کے ساتھ Downloads میں محفوظ ہوں گی۔",installedMode:"BH BROTHER انسٹال شدہ ایپ کے طور پر چل رہا ہے۔",languageNote:"اپنی زبان منتخب کریں۔ مکمل ایپ فوراً بدل جائے گی اور انتخاب اس ڈیوائس پر محفوظ رہے گا۔",lastRunErrors:"آخری رن کی خرابیاں",linksOnePerLine:"لنکس (ہر سطر میں ایک، لامحدود)",localFallback:"مقامی متبادل (مستقل اسٹوریج کے لیے DATABASE_URL جوڑیں)",mobileSteps:"1۔ فون براؤزر میں BH BROTHER لنک کھولیں۔ 2۔ ایپ انسٹال کریں یا ہوم اسکرین میں شامل کریں دبائیں۔ 3۔ شامل کردہ Gmail اور پاس ورڈ سے لاگ ان کریں۔ 4۔ فون سے سب ڈاؤن لوڈ اور کنٹرول کریں۔",monthDownloads:"اس مہینے",noAds:"کوئی اشتہار نہیں — کبھی نہیں۔",openWebsite:"ویب سائٹ کھولیں",permanentStorage:"مستقل اسٹوریج",privacy:"پرائیویسی",privacyNote:"🔒 محفوظ اور پرائیویٹ: آپ کی ہسٹری، پروفائلز، سیٹنگز اور ڈاکس انتخاب صرف آپ کے اکاؤنٹ کے ہیں — دوسری Gmail انہیں نہیں دیکھ سکتی۔ ڈاؤن لوڈ شدہ فائلیں ہمارے سرور پر محفوظ نہیں ہوتیں اور آپ کا ڈیٹا کبھی فروخت نہیں ہوتا۔ لاگ ان ریکارڈز (وقت، اکاؤنٹ، ڈیوائس قسم) ایڈمن کے لیے سرور پر رکھے جاتے ہیں۔ پاس ورڈ کبھی درج نہیں ہوتے۔",progress:"پیش رفت",reset:"ری سیٹ",save:"محفوظ کریں",saveAll:"سب محفوظ کریں",saveThumbnail:"ویڈیو کے ساتھ تھمب نیل محفوظ کریں",scrollSpeed:"اسکرول رفتار",searchProfile:"پروفائل تلاش کریں…",smoothScroll:"ہموار اسکرولنگ",successRate:"کامیابی کی شرح",todayDownloads:"ڈاؤن لوڈز (اس مہینے)",totalDownloads:"مجموعی ڈاؤن لوڈ شدہ",websiteLink:"آپ کا BH BROTHER لنک",usageSub:"اس ڈیوائس پر درج ڈاؤن لوڈز۔",remainingDays:"دن باقی",askAdmin:"ایڈمن سے پوچھیں",orderPlan:"واٹس ایپ پر آرڈر کریں",refreshState:"تازہ کریں",totalLogins:"کل لاگ انز",googleDocsList:"آپ کے گوگل ڈاکس",loadDoc:"لنکس لوڈ کریں",docLinks:"اس ڈاک کے لنکس",sendBatch:"بیچ میں بھیجیں",sendProfile:"بلک پروفائل میں بھیجیں",copyLinks2:"لنکس کاپی کریں",pasteDoc:"عوامی گوگل ڈاک یا شیٹ لنک پیسٹ کریں",loadPublic:"عوامی لنک لوڈ کریں",autoDetect:"پروفائل ڈاکس خودکار تلاش کریں",disconnectGoogle:"گوگل منقطع کریں",connectedAs:"گوگل کنیکٹ ہو گیا",quickDays:"فوری مدت",dataSaver:"ڈیٹا سیور (کم انٹرنیٹ: 480p تک، کم ڈیٹا، سست کنکشن پر تیز)"});
+Object.assign(I18N.roman,{docsLoadedCount:"{docs} Docs/Sheets load ho gaye, {links} links milay, {failed} nakaam huay.",docsNoneFound:"Is Google account mein koi Docs/Sheets nahi milay.",docsLoadFailed:"Is Google account se Docs load nahi ho sakay. Dobara Connect dabain aur Drive ki ijazat dein.",autoNote:"Khudkar run sirf us waqt hota hai jab BH BROTHER is device par khula rahay.",autoTime:"Khudkar run ka waqt",autoWhileOpen:"BH BROTHER khula ho to khudkar run",browserMode:"BH BROTHER browser mein khula hai. Aik tap se kholnay ke liye install karain.",clipSettings:"Clip Settings",confirmDelete:"Kya aap waqai ye hazf karna chahtay hain?",copyReport:"Kharabi Report Copy karain",currentErrors:"Mojooda Run ki Kharabiyan",daily:"Rozana",deleteSelected:"Muntakhib Hazf karain",downloadAllToday:"Sab Download karain (Aaj)",downloadCol:"Download?",edit:"Tarmeem",editProfile:"Profile Tarmeem",error:"Kharabi",failedCount:"Nakaam",folderNote2:"Chrome/Edge PC par folder muntakhib kar saktay hain; phone par files profile naam ke saath Downloads mein mehfooz hongi.",installedMode:"BH BROTHER install shuda app ke tor par chal raha hai.",languageNote:"Apni zuban muntakhib karain. Mukammal app foran badal jayegi aur intikhab is device par mehfooz rahega.",lastRunErrors:"Aakhri Run ki Kharabiyan",linksOnePerLine:"Links (har satar mein aik, lamahdood)",localFallback:"Muqami mutabadil (mustaqil storage ke liye DATABASE_URL jorain)",mobileSteps:"1. Phone browser mein BH BROTHER link kholain. 2. App Install karain ya Home Screen mein shamil karain dabain. 3. Shamil karda Gmail aur password se login karain. 4. Phone se sab download aur control karain.",monthDownloads:"Is Mahinay",noAds:"Koi ishtihar nahi — kabhi nahi.",openWebsite:"Website Kholain",permanentStorage:"Mustaqil Storage",privacy:"Privacy",privacyNote:"🔒 Mehfooz aur private: aap ki history, profiles, settings aur Docs intikhab sirf aap ke account ke hain — doosri Gmail unhain nahi dekh sakti. Download shuda files hamaray server par mehfooz nahi hotin aur aap ka data kabhi farokht nahi hota. Login records (waqt, account, device qism) Admin ke liye server par rakhay jatay hain. Password kabhi darj nahi hotay.",progress:"Peshraft",reset:"Reset",save:"Mehfooz karain",saveAll:"Sab Mehfooz karain",saveThumbnail:"Video ke saath thumbnail mehfooz karain",scrollSpeed:"Scroll raftaar",searchProfile:"Profile talaash karain…",smoothScroll:"Hamwar scrolling",successRate:"Kamyabi ki Sharah",todayDownloads:"Downloads (Is Mahinay)",totalDownloads:"Majmoi Download Shuda",websiteLink:"Aap ka BH BROTHER Link",usageSub:"Is device par darj downloads.",remainingDays:"din baqi",askAdmin:"Admin se poochain",orderPlan:"WhatsApp par Order karain",refreshState:"Taza karain",totalLogins:"Kul Logins",googleDocsList:"Aap ke Google Docs",loadDoc:"Links Load karain",docLinks:"Is Doc ke Links",sendBatch:"Batch mein Bhejain",sendProfile:"Bulk Profile mein Bhejain",copyLinks2:"Links Copy karain",pasteDoc:"Awami Google Doc ya Sheet link paste karain",loadPublic:"Awami Link Load karain",autoDetect:"Profile Docs khudkar talaash karain",disconnectGoogle:"Google Munqata karain",connectedAs:"Google connect ho gaya",quickDays:"Fori Muddat",dataSaver:"Data Saver (kam internet: 480p tak, kam data, sust connection par tez)"});
 
 Object.assign(I18N.en,{clipsTitle:"Clips — Equal Parts, No Watermark",clipsSub:"Paste one link or unlimited links. Choose how many parts to make, or how many seconds each part should be — BH BROTHER shows the exact plan first, then downloads every part. No watermark anywhere in the video.",clipsLinks:"Video Links (one per line, unlimited)",clipsFolder:"Folder / Profile Name (parts save in its Clips folder)",clipsModeParts:"How many parts?",clipsModeSeconds:"Seconds per part?",partsCount:"Number of Parts",secondsPerPart:"Seconds Per Part",checkParts:"Check Videos & Show Parts",downloadAllClips:"Download All Parts",clipsPreview:"Parts Plan",videoDuration:"Video duration",eachPart:"Each part",totalParts:"Total parts",lastPart:"Last part",partWord:"Part",secondsWord:"seconds",clipsNoWm:"✔ No watermark, no logo, no captions on clips — clean video only.",clipsNeedLink:"Please paste at least one video link.",clipsChecking:"Checking videos…",clipsReady:"Ready — check the plan, then download.",clipsProbeFail:"Could not check this link. Please check the link and try again.",clipsAllEqual:"All parts exactly equal — no part longer or shorter."});
 Object.assign(I18N.ur,{clipsTitle:"کلپس — برابر حصے، کوئی واٹر مارک نہیں",clipsSub:"ایک لنک یا لامحدود لنکس پیسٹ کریں۔ منتخب کریں کتنے حصے بنانے ہیں یا ہر حصہ کتنے سیکنڈ کا ہو — BH BROTHER پہلے مکمل منصوبہ دکھائے گا، پھر ہر حصہ ڈاؤن لوڈ کرے گا۔ ویڈیو میں کہیں بھی واٹر مارک نہیں ہوگا۔",clipsLinks:"ویڈیو لنکس (ہر سطر میں ایک، لامحدود)",clipsFolder:"فولڈر / پروفائل نام (حصے اس کے Clips فولڈر میں محفوظ ہوں گے)",clipsModeParts:"کتنے حصے بنائیں؟",clipsModeSeconds:"ہر حصہ کتنے سیکنڈ کا؟",partsCount:"حصوں کی تعداد",secondsPerPart:"ہر حصے کے سیکنڈ",checkParts:"ویڈیوز چیک کریں اور حصے دکھائیں",downloadAllClips:"تمام حصے ڈاؤن لوڈ کریں",clipsPreview:"حصوں کا منصوبہ",videoDuration:"ویڈیو کی مدت",eachPart:"ہر حصہ",totalParts:"کل حصے",lastPart:"آخری حصہ",partWord:"حصہ",secondsWord:"سیکنڈ",clipsNoWm:"✔ کلپس پر کوئی واٹر مارک، لوگو یا کیپشن نہیں — صرف صاف ویڈیو۔",clipsNeedLink:"براہ کرم کم از کم ایک ویڈیو لنک پیسٹ کریں۔",clipsChecking:"ویڈیوز چیک ہو رہی ہیں…",clipsReady:"تیار ہے — منصوبہ دیکھیں، پھر ڈاؤن لوڈ کریں۔",clipsProbeFail:"یہ لنک چیک نہیں ہو سکا۔ براہ کرم لنک دیکھ کر دوبارہ کوشش کریں۔",clipsAllEqual:"تمام حصے بالکل برابر — کوئی حصہ لمبا یا چھوٹا نہیں۔"});
@@ -3078,6 +3139,10 @@ async function restoreGoogleSync(){if(gSyncRestored)return;gSyncRestored=true;
    const localAt=Number(gLocalGet("chk_g_connected_at"))||0;
    if((st.updated||0)>=localAt){
     gToken="";gTokenExp=0;gName="";gEmail="";gDocs=[];
+    gAccessibleDocs=[];gDocsNextPage="";
+    if(window.removeDocProfilesWithTombstones)
+     removeDocProfilesWithTombstones();
+    saveLocal();
     gConnected=false;gNeedsReconnect=false;
     saveGoogleSession(true);updateGoogleStatusUI();return}
    pushGoogleSync();return}
@@ -3128,7 +3193,7 @@ async function fetchGoogleName(){const r=await fetch("https://openidconnect.goog
   {headers:{Authorization:"Bearer "+gToken}});
  if(r.status===401){markGoogleExpired();return false}
  if(!r.ok)return false;
- const d=await r.json();gName=d.name||gName;gEmail=d.email||gEmail;saveGoogleSession();pushGoogleSync();return true}
+ const d=await r.json();gName=d.name||gName;gEmail=d.email||gEmail;saveGoogleSession();return true}
 async function validateGoogleConnection(){updateGoogleStatusUI();
  if(gConnected&&!googleTokenValid()){return}
  if(googleState()!=="on")return;
@@ -3136,10 +3201,19 @@ async function validateGoogleConnection(){updateGoogleStatusUI();
  gLastValidate=Date.now();gChecking=true;updateGoogleStatusUI();
  try{await fetchGoogleName()}catch(e){}
  gChecking=false;updateGoogleStatusUI()}
+function clearGoogleDocLists(){gDocs=[];gAccessibleDocs=[];gDocsNextPage="";
+ gSelectedDocIds=new Set();gLoadedLinks=[];gLoadedName="";gLoadedDoc=null;
+ gLocalSet("chk_g_picked","[]")}
 function disconnectGoogle(){if(gToken&&window.google&&google.accounts&&google.accounts.oauth2)
   try{google.accounts.oauth2.revoke(gToken,()=>{})}catch(e){}
- gToken="";gTokenExp=0;gName="";gEmail="";gDocs=[];gConnected=false;gNeedsReconnect=false;
+ gToken="";gTokenExp=0;gName="";gEmail="";gConnected=false;gNeedsReconnect=false;
+ clearGoogleDocLists();
+ /* Old account Doc names leave Bulk Profiles too; manual profiles stay. */
+ if(window.removeDocProfilesWithTombstones)removeDocProfilesWithTombstones();
+ saveLocal();
  clearTimeout(gRenewTimer);gLastValidate=0;saveGoogleSession(true);updateGoogleStatusUI();pushGoogleSync();
+ if(typeof currentPage!=="undefined"&&currentPage==="bulk"&&
+    typeof showPage==="function")showPage("bulk");
  const list=$("#gd-list");if(list)list.innerHTML='<p class="muted">'+esc(t("noDocs"))+'</p>';
  const links=$("#gd-links");if(links)links.value="";
  const count=$("#gd-count");if(count)count.textContent=""}
@@ -3161,16 +3235,30 @@ function connectGoogle(opts){const silent=!!(opts&&opts.silent);
  if(!(window.google&&google.accounts&&google.accounts.oauth2))return reject(new Error(t("wrongTry")));
  const client=google.accounts.oauth2.initTokenClient({client_id:cid,
   scope:"openid profile https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/spreadsheets",
-  callback:resp=>{if(resp&&resp.access_token){gToken=resp.access_token;
+  callback:async resp=>{if(resp&&resp.access_token){
+    const prevEmail=String(gEmail||"").trim().toLowerCase();
+    gToken=resp.access_token;
     gTokenExp=Date.now()+((Number(resp.expires_in)||3600)*1000);
     gConnected=true;gNeedsReconnect=false;gLastValidate=0;gLocalSet("chk_g_connected_at",String(Math.floor(Date.now()/1000)));
+    /* Identity BEFORE any sync push: if a different Google account
+       connected, old account Docs/profiles must not persist or sync. */
+    try{await fetchGoogleName()}catch(e){}
+    const newEmail=String(gEmail||"").trim().toLowerCase();
+    if(prevEmail&&newEmail&&prevEmail!==newEmail){
+     clearGoogleDocLists();
+     if(window.removeDocProfilesWithTombstones)
+      removeDocProfilesWithTombstones();
+     saveLocal()}
     saveGoogleSession();updateGoogleStatusUI();scheduleGoogleRenewal();
-    pushGoogleSync();fetchGoogleName().then(()=>updateGoogleStatusUI()).catch(()=>{});resolve()}
+    pushGoogleSync();
+    /* New account Docs/Sheets + links appear by themselves. */
+    try{if(window.refreshBulkDocs)await refreshBulkDocs()}catch(e){}
+    updateGoogleStatusUI();resolve()}
    else reject(new Error(silent?t("googleTapReconnect"):t("wrongTry")))},
   error_callback:()=>reject(new Error(silent?t("googleTapReconnect"):t("wrongTry")))});
  /* silent: prompt "none" renews without any popup when Google allows;
     interactive connect keeps the normal account/consent flow. */
- client.requestAccessToken(silent?{prompt:"none",...(gEmail?{hint:gEmail}:{})}:{prompt:"consent",...(gEmail?{hint:gEmail}:{})})})}
+ client.requestAccessToken(silent?{prompt:"none",...(gEmail?{hint:gEmail}:{})}:{prompt:"consent"})})}
 async function googleAuthedFetch(url,opts){await ensureGoogleToken();
  let r=await fetch(url,{...(opts||{}),
   headers:{...((opts&&opts.headers)||{}),Authorization:"Bearer "+gToken}});
@@ -3397,9 +3485,11 @@ window.queueDocRemoval=queueDocRemoval;window.flushAllDocRemovals=flushAllDocRem
 window.flushDocRemovals=flushDocRemovals;
 window.removeLinksFromDocText=removeLinksFromDocText;
 
-async function loadAccessibleDocs(more){
- if(gDocsLoading||!gConnected)return;
- if(!googleTokenValid()&&!(await silentRenewGoogle()))return;
+async function loadAccessibleDocs(more,quiet){
+ if(gDocsLoading||!gConnected)return null;
+ if(!googleTokenValid()&&!(await silentRenewGoogle()))return null;
+ if(!more){/* fresh load: never append to a stale/old-account list */
+  gAccessibleDocs=[];gDocsNextPage=""}
  gDocsLoading=true;
  try{
    const q=encodeURIComponent("(mimeType='application/vnd.google-apps.document' or mimeType='application/vnd.google-apps.spreadsheet') and trashed=false");
@@ -3414,11 +3504,43 @@ async function loadAccessibleDocs(more){
    gDocsNextPage=d.nextPageToken||"";
    for(const f of files)if(!gDocs.some(x=>x.id===f.id))gDocs.push(f);
    savePickedDocs();
- }catch(e){toast(t("wrongTry"))}
+   gDocsLoading=false;
+   if(window.renderAccessibleDocs)renderAccessibleDocs();
+   return files;
+ }catch(e){if(!quiet)toast(t("wrongTry"))}
  gDocsLoading=false;
  if(window.renderAccessibleDocs)renderAccessibleDocs();
+ return null;
 }
 window.loadAccessibleDocs=loadAccessibleDocs;
+/* Fresh current-account Docs/Sheets -> Bulk Profiles with links.
+   Used by Refresh List and automatically right after Connect.
+   Honest count toast; failures counted, never fake "saved".
+   A Doc with no links still gets a profile so its name is visible. */
+async function refreshBulkDocs(){
+ if(!gConnected){toast(t("googleNotConnected"));return null}
+ const files=await loadAccessibleDocs(false,true);
+ if(files===null){toast(t("docsLoadFailed"),7000);return null}
+ let linksTotal=0,failed=0;
+ for(const d of files){
+  try{const links=await loadDocLinks(d.id,d.name,d.mimeType);
+   linksTotal+=links.length;
+   if(window.clearDocTombstone)clearDocTombstone(d.id,d.name);
+   const p=upsertBulkProfile(d.name,links,3,{docId:d.id,docName:d.name,
+    docMime:d.mimeType||"",docWritable:docIsWritable(d.id),
+    autoRemoveDoc:true});
+   p.updatedAt=Date.now();
+  }catch(e){failed++}}
+ saveLocal();pushGoogleSync();
+ if(typeof currentPage!=="undefined"&&currentPage==="bulk"&&
+    typeof showPage==="function")showPage("bulk");
+ if(!files.length)toast(t("docsNoneFound"),7000);
+ else toast(t("docsLoadedCount")
+  .replace("{docs}",String(files.length))
+  .replace("{links}",String(linksTotal))
+  .replace("{failed}",String(failed)),7000);
+ return {docs:files.length,links:linksTotal,failed}}
+window.refreshBulkDocs=refreshBulkDocs;
 PAGE_RENDER.collector=function(main){
  main.innerHTML=pageHead("linkCollector","collectorSub")+
  '<div class="panel"><h3>👤 '+esc(t("collectProfile"))+'</h3>'+
