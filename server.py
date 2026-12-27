@@ -2017,6 +2017,54 @@ def _allowed_tiktok_media(url):
                               for suf in _TIKTOK_MEDIA_SUFFIXES)
 
 
+def _tikwm_once(url):
+    """One resolver request. Returns (data_or_None, limit_hit)."""
+    payload = None
+    if _curl_requests is not None:
+        try:
+            resp = _curl_requests.post(
+                "https://www.tikwm.com/api/",
+                data={"url": url, "hd": "1"},
+                impersonate="chrome", timeout=12)
+            if resp.status_code == 200:
+                payload = resp.json()
+        except Exception:
+            payload = None
+    if payload is None:
+        from urllib.parse import urlencode
+        try:
+            req = urllib.request.Request(
+                "https://www.tikwm.com/api/",
+                data=urlencode({"url": url, "hd": "1"}).encode(),
+                headers={"User-Agent": tiktok_headers()["User-Agent"],
+                         "Content-Type": "application/x-www-form-urlencoded",
+                         "Accept-Encoding": "identity",
+                         "Referer": "https://www.tikwm.com/"})
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            payload = None
+    payload = payload or {}
+    msg = str(payload.get("msg") or "")
+    if payload.get("code") != 0:
+        return None, ("limit" in msg.lower())
+    data = payload.get("data") or {}
+    if not (data.get("play") or data.get("hdplay") or data.get("images")
+            or data.get("cover") or data.get("music")):
+        return None, False
+    return data, False
+
+
+_resolver_inflight = {}
+_resolver_next_slot = [0.0]
+# Resolver free tier is 1 request/second (verified live 2026-12-27:
+# parallel burst -> "Free Api Limit: 1 request/second" on most).
+# Pacing starts at 1.1s keeps every resolve inside the limit; the
+# old 0.35s spacing sent ~3/s, so most items failed, fell into the
+# yt-dlp 403 grind, held gate slots, and sat at Connecting 0 MB.
+_RESOLVER_SPACING = _env_int("CHK_RESOLVER_SPACING_MS", 1100) / 1000.0
+
+
 def tikwm_resolve(url):
     """Resolve a TikTok link through the public tikwm resolver.
 
@@ -2024,64 +2072,60 @@ def tikwm_resolve(url):
     yt-dlp returns when they are fetched from many server IPs (403 on
     every format, even with browser TLS impersonation), while the
     resolver returns differently-signed no-watermark / HD media URLs
-    that stream normally. Results are cached and requests are spaced
-    out so batch downloads do not hammer the resolver.
+    that stream normally. Results are cached 30 minutes, concurrent
+    resolves of the same link are single-flight, and request starts
+    are paced to the resolver's 1/second free limit with automatic
+    retry when the limit answer still comes back.
     """
     now = time.time()
     with _resolver_lock:
         hit = _resolver_cache.get(url)
         if hit and now - hit[0] < 1800:
             return hit[1]
-        wait = _resolver_last[0] + 0.35 - now
-        if wait > 0:
-            time.sleep(wait)
-        _resolver_last[0] = time.time()
-    payload = None
-    deadline = time.time() + 35
-    if _curl_requests is not None:
-        try:
-            resp = _curl_requests.post(
-                "https://www.tikwm.com/api/",
-                data={"url": url, "hd": "1"},
-                impersonate="chrome", timeout=15)
-            if resp.status_code == 200:
-                payload = resp.json()
-        except Exception:
-            payload = None
-    if not payload or payload.get("code") != 0:
-        from urllib.parse import urlencode
-        for attempt in range(2):
-            if time.time() > deadline:
+        event = _resolver_inflight.get(url)
+        if event is None:
+            event = threading.Event()
+            _resolver_inflight[url] = event
+            owner = True
+        else:
+            owner = False
+    if not owner:
+        event.wait(60)
+        with _resolver_lock:
+            hit = _resolver_cache.get(url)
+            if hit:
+                return hit[1]
+        return tikwm_resolve(url)
+    try:
+        deadline = time.time() + 45
+        data = None
+        while time.time() < deadline:
+            with _resolver_lock:
+                slot = max(time.time(), _resolver_next_slot[0])
+                _resolver_next_slot[0] = slot + _RESOLVER_SPACING
+            wait = slot - time.time()
+            if wait > 0:
+                time.sleep(wait)
+            data, limit_hit = _tikwm_once(url)
+            if data:
                 break
-            try:
-                req = urllib.request.Request(
-                    "https://www.tikwm.com/api/",
-                    data=urlencode({"url": url, "hd": "1"}).encode(),
-                    headers={"User-Agent": tiktok_headers()["User-Agent"],
-                             "Content-Type": "application/x-www-form-urlencoded",
-                             "Accept-Encoding": "identity",
-                             "Referer": "https://www.tikwm.com/"})
-                with urllib.request.urlopen(req, timeout=15) as resp:
-                    payload = json.loads(resp.read().decode("utf-8"))
-                if payload.get("code") == 0:
-                    break
-            except Exception:
-                payload = None
-            time.sleep(0.6 * (attempt + 1))
-    data = (payload or {}).get("data") or {}
-    if (payload or {}).get("code") != 0 or not (
-            data.get("play") or data.get("hdplay") or data.get("images")
-            or data.get("cover") or data.get("music")):
-        raise ValueError("The platform is blocking this download right "
-                         "now. Please try again in a moment or choose "
-                         "another quality.")
-    with _resolver_lock:
-        _resolver_cache[url] = (time.time(), data)
-        _resolver_cache.move_to_end(url)
-        while len(_resolver_cache) > 1024:
-            _resolver_cache.popitem(last=False)
-    return data
-
+            if not limit_hit and time.time() > deadline - 20:
+                break
+            time.sleep(1.2 if limit_hit else 0.8)
+        if not data:
+            raise ValueError("The platform is blocking this download "
+                             "right now. Please try again in a moment "
+                             "or choose another quality.")
+        with _resolver_lock:
+            _resolver_cache[url] = (time.time(), data)
+            _resolver_cache.move_to_end(url)
+            while len(_resolver_cache) > 1024:
+                _resolver_cache.popitem(last=False)
+        return data
+    finally:
+        with _resolver_lock:
+            _resolver_inflight.pop(url, None)
+        event.set()
 
 def _height_for_size(info, size, fallback=None):
     """Match a resolver file size to a known format to report the
@@ -3171,10 +3215,11 @@ class Handler(BaseHTTPRequestHandler):
         cancel/disconnect stops the workers). If the CDN ignores
         Range, it falls back to a plain single stream."""
         range_size = 1 << 20
+        first_size = 256 << 10
         resume_from = max(0, int(resume_from or 0))
         first_headers = dict(headers or {})
         first_headers["Range"] = "bytes=%d-%d" % (
-            resume_from, resume_from + range_size - 1)
+            resume_from, resume_from + first_size - 1)
         resp = open_public(url, headers=first_headers, timeout=30)
         total = None
         if getattr(resp, "status", 200) == 206:
@@ -3249,8 +3294,10 @@ class Handler(BaseHTTPRequestHandler):
                     if getattr(current, "status", 200) != 206:
                         current.close()
                         raise ValueError("resume not possible")
-        ranges = [(start, min(start + range_size, total) - 1)
-                  for start in range(resume_from, total, range_size)]
+        ranges = [(resume_from, min(resume_from + first_size, total) - 1)]
+        ranges += [(start, min(start + range_size, total) - 1)
+                   for start in range(resume_from + first_size, total,
+                                      range_size)]
         results = {}
         cond = threading.Condition()
         stop = threading.Event()
@@ -3393,9 +3440,10 @@ class Handler(BaseHTTPRequestHandler):
                     return  # bytes already flowing; nothing to fall back to
                 url = str(body.get("url") or "").strip()
                 kind = str(body.get("kind") or "video")
-                if is_tiktok_url(url) and kind in (
-                        "video", "original", "audio", "photo",
-                        "thumbnail", "profile"):
+                if (is_tiktok_url(url)
+                        and not getattr(self, "_tiktok_tried", False)
+                        and kind in ("video", "original", "audio",
+                                     "photo", "thumbnail", "profile")):
                     # TikTok CDN 403s yt-dlp format URLs from server IPs:
                     # resolver fallback, then impersonated fresh extraction.
                     try:
@@ -3582,6 +3630,7 @@ class Handler(BaseHTTPRequestHandler):
         if is_tiktok_url(url) and kind in (
                 "video", "original", "audio", "photo", "thumbnail",
                 "profile"):
+            self._tiktok_tried = True
             try:
                 return self._tiktok_fallback(body, url, kind)
             except Exception:
@@ -3742,7 +3791,7 @@ class Handler(BaseHTTPRequestHandler):
                     seen_paths.add(path_key)
                     candidates.append(fmt)
             last_err = None
-            for fmt in candidates[:6]:
+            for fmt in candidates[:2 if "tiktok" in (video_fmt.get("url") or "") else 6]:
                 headers = fmt.get("http_headers")
                 if "tiktok" in (fmt.get("url") or ""):
                     headers = tiktok_headers(
