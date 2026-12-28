@@ -794,7 +794,7 @@ function syncMergeHistory(a,b){
  const byKey=new Map();
  for(const h of [...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])]){
   if(!h||!h.time)continue;
-  byKey.set(String(h.time)+"|"+String(h.url||"")+"|"+String(h.kind||""),syncClone(h))}
+  byKey.set(String(h.time)+"|"+String(h.url||"")+"|"+String(h.kind||"")+"|"+String(h.title||"")+"|"+String(h.profile||""),syncClone(h))}
  return [...byKey.values()].sort((x,y)=>x.time-y.time).slice(-500)}
 function syncMergeDocTombstones(a,b,profiles){
  const byKey=new Map();
@@ -1424,7 +1424,7 @@ async function showLogin(msg){
  if(msg)gateError(msg);
  $("#btn-wa").onclick=()=>window.open(WA_LINK,"_blank");
  $("#btn-gmail").onclick=startGmailLogin;
- $("#btn-admin-toggle").onclick=()=>{
+ const _at=$("#btn-admin-toggle");if(_at)_at.onclick=()=>{
    $("#admin-area").innerHTML='<input class="gate-field" id="admin-pw" type="password" placeholder="'+esc(t("adminPassword"))+'" autocomplete="current-password"><button class="btn-gold" id="btn-admin-go">'+esc(t("adminLogin"))+'</button>';
    const go=async()=>{try{const d=await api("/api/auth/admin",{method:"POST",body:JSON.stringify({password:$("#admin-pw").value})});
      session={token:d.token,role:d.role,name:d.name,email:d.email||"",plan:d.plan,expires:d.expires,main_admin:d.main_admin,plan_status:d.plan_status||null};store.set("chk_new_session",session);if(setAccountEmail(d.email))return;showLock()}catch(e){gateError(e.message)}};
@@ -1762,7 +1762,7 @@ function markUpdatePending(){
 function registerSW(){if(!("serviceWorker" in navigator))return;
  const hadController=!!navigator.serviceWorker.controller;
  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadController)markUpdatePending()});
- navigator.serviceWorker.register("/sw.js?v=115",{updateViaCache:"none"}).then(reg=>{swReg=reg;reg.update().catch(()=>{});setInterval(()=>{reg.update().catch(()=>{})},60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)reg.update().catch(()=>{})});
+ navigator.serviceWorker.register("/sw.js?v=116",{updateViaCache:"none"}).then(reg=>{swReg=reg;reg.update().catch(()=>{});setInterval(()=>{reg.update().catch(()=>{})},60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)reg.update().catch(()=>{})});
   if(reg.waiting&&navigator.serviceWorker.controller){
    try{reg.waiting.postMessage({type:"SKIP_WAITING"})}catch(e){}
    markUpdatePending()}
@@ -2383,7 +2383,7 @@ function finalizeSaved(item,result){
      const bp=bulkProfiles.find(x=>x.name===item.profileName);
      if(bp&&Array.isArray(bp.done)&&!bp.done.includes(item.url)){
        bp.done.push(item.url);bp.updatedAt=Date.now()}}
-   saveLocal();if(item.onDone)item.onDone(true)}
+   saveLocal();try{renderHistory()}catch(e){}if(item.onDone)item.onDone(true)}
  persistQueue(true);
  setWorker("download","done");if(item.clip)setWorker("clip","done");
  if(item.docId&&!item.clip&&window.queueDocRemoval)
@@ -2997,7 +2997,7 @@ PAGE_RENDER.run=function(main){
    setAllWorkers("error");toast(t("stopped"));updateRunStatus()};
  $("#r-resume").onclick=()=>{setWorker("download","working");
    toast(t("resumed"));resumeAllDownloads()};
- $("#r-fresh").onclick=()=>{cancelAllDownloads("cleared");
+ $("#r-fresh").onclick=()=>{cancelAllDownloads("cleared");renderHistory();
    toast(t("freshDone"))};
  $("#r-clear-history").onclick=()=>{if(!historyLog.length)return;
   const gone=historyLog;historyLog=[];saveLocal();renderHistory();
