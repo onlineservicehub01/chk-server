@@ -4678,8 +4678,15 @@ class Handler(BaseHTTPRequestHandler):
             info.setdefault("duration", data["duration"])
         for _k in ("width","height"):
             if data.get(_k): info.setdefault(_k, data[_k])
+        # TikTok fast path (owner 2026-12-28, Direct Link stuck
+        # near 0%): enhance alone must NOT force a slow re-encode
+        # of an already-good TikTok file. Process only for a real
+        # upscale above source, clip, logo, captions or filters;
+        # otherwise stream the original file at full speed.
+        _q = str(body.get("quality") or "best")
+        _upscale = _q in ("1440", "2160", "4320", "8640", "17280")
         needs_processing = bool(
-            self._enhance_enabled(body)
+            _upscale
             or clip.get("duration") or body.get("logo_data")
             or (body.get("captions") or {}).get("burn")
             or str(body.get("output_format") or "mp4").lower()
