@@ -610,7 +610,7 @@ applyLangAttrs();
 <script>
 /* ---------------- Settings & local data ---------------- */
 const DEFAULT_SETTINGS={theme:"dark",outputFormat:"mp4",customSeconds:60,quality:"best",directQuality:"",concurrent:"all",sizeMode:"turbo",
- captions:{enabled:false,source:"platform",textColor:"#FFFFFF",outlineColor:"#000000",position:"bottom",font:"Arial Bold",fontSize:18},
+ captions:{enabled:false,source:"platform",textColor:"#FFFFFF",outlineColor:"#000000",position:"bottom",font:"Arial Bold",fontSize:18,thickness:2},
  effects:{brightness:0,contrast:1,saturation:1,flipH:false,flipV:false,rotate:0,crop:{enabled:false,width:0,height:0,x:0,y:0}},
  brand:{enabled:false,useProfileName:true,customText:"",position:"bottom-right",opacity:0.85,logoScale:0.18,logoData:""},
  clips:{enabled:false,perVideo:2,mode:"fixed",fixedSeconds:60,ratio:"original",deleteOriginal:false,watermark:{enabled:false,text:"",position:"bottom-right",opacity:0.8,size:36}},
@@ -1916,7 +1916,7 @@ function buildDownloadBody(item){
    const capOn=ov.captions!=null?ov.captions:S.captions.enabled;
    if(capOn&&body.kind==="video")body.captions={burn:true,source:ov.captionSource||S.captions.source||"platform",
      font:S.captions.font,text_color:S.captions.textColor,
-     outline_color:S.captions.outlineColor,position:S.captions.position,font_size:S.captions.fontSize};
+     outline_color:S.captions.outlineColor,position:S.captions.position,font_size:S.captions.fontSize,thickness:S.captions.thickness};
  }
  return body;
 }
@@ -3852,16 +3852,20 @@ const CAPTION_PRESETS=[
  {id:"yellow",labelKey:"capPresetYellow",textColor:"#FFE600",outlineColor:"#000000",font:"Arial Bold",fontSize:22},
  {id:"neon",labelKey:"capPresetNeon",textColor:"#00F5FF",outlineColor:"#7C3AED",font:"Verdana",fontSize:20},
  {id:"minimal",labelKey:"capPresetMinimal",textColor:"#FFFFFF",outlineColor:"#333333",font:"Arial",fontSize:16}];
+const CAPTION_FONTS=["Arial Bold","Arial","Verdana","Tahoma","Georgia","Times New Roman","Courier New","Impact","Comic Sans MS","Trebuchet MS","Calibri","Cambria","Garamond","Palatino","Bookman","Century Gothic","Lucida Sans","Segoe UI","Helvetica","Gill Sans","Franklin Gothic","Futura","Rockwell","Baskerville","Didot","Copperplate","Papyrus","Brush Script MT","Lucida Handwriting","Monaco","Consolas","Menlo","Andale Mono","Optima","Charter","Avenir","Bodoni MT","Candara","Corbel","Constantia"];
+const CAPTION_COLOR_PAIRS=[["#FFFFFF","#000000"],["#FFE600","#000000"],["#00F5FF","#7C3AED"],["#FF3131","#000000"],["#39FF14","#000000"],["#FF6EC7","#000000"],["#FFA500","#000000"],["#FFFFFF","#FF0000"],["#FFFF00","#FF0000"],["#00FF88","#003300"],["#FFD700","#8B0000"],["#E0FFFF","#00008B"],["#FF69B4","#4B0082"],["#ADFF2F","#006400"],["#FF4500","#FFFFFF"],["#1E90FF","#FFFFFF"],["#FF1493","#FFFFFF"],["#00CED1","#000000"],["#F0E68C","#8B4513"],["#FFFFFF","#333333"]];
+for(let fi=0;fi<CAPTION_FONTS.length;fi++)for(let ci=0;ci<CAPTION_COLOR_PAIRS.length;ci++){
+ CAPTION_PRESETS.push({id:"style"+(fi*20+ci+1),label:"Style "+(fi*20+ci+1),textColor:CAPTION_COLOR_PAIRS[ci][0],outlineColor:CAPTION_COLOR_PAIRS[ci][1],font:CAPTION_FONTS[fi],fontSize:18+(ci%5),thickness:1+(ci%6)})}
 function applyCaptionPreset(c,preset){return{enabled:c.enabled,source:c.source,position:c.position,
- textColor:preset.textColor,outlineColor:preset.outlineColor,font:preset.font,fontSize:preset.fontSize}}
+ textColor:preset.textColor,outlineColor:preset.outlineColor,font:preset.font,fontSize:preset.fontSize,thickness:preset.thickness!=null?preset.thickness:(c.thickness||2)}}
 function captionPreviewStyle(c){
  const bold=c.font==="Arial Bold";
  const family=c.font==="Arial Bold"?"Arial":(c.font||"Arial");
  const size=Math.max(10,Math.min(48,Number(c.fontSize)||18));
- const o=c.outlineColor||"#000000";
- return{color:c.textColor||"#FFFFFF",fontFamily:family+",sans-serif",fontWeight:bold?800:600,
+ const o=c.outlineColor||"#000000"; const th=Math.max(0,Math.min(10,Number(c.thickness!=null?c.thickness:2)));
+ return{color:c.textColor||"#FFFFFF",fontFamily:family+",sans-serif",fontWeight:th>=7?900:th>=4?800:bold?800:600,
   fontSize:Math.round(size*0.9)+"px",lineHeight:"1.25",textAlign:"center",
-  textShadow:"2px 2px 0 "+o+",-2px 2px 0 "+o+",2px -2px 0 "+o+",-2px -2px 0 "+o+",0 2px 0 "+o+",0 -2px 0 "+o+",2px 0 0 "+o+",-2px 0 0 "+o,
+  textShadow:th+"px "+th+"px 0 "+o+",-"+th+"px "+th+"px 0 "+o+","+th+"px -"+th+"px 0 "+o+",-"+th+"px -"+th+"px 0 "+o+",0 "+th+"px 0 "+o+",0 -"+th+"px 0 "+o+","+th+"px 0 0 "+o+",-"+th+"px 0 0 "+o,
   position:c.position==="top"?"top":c.position==="middle"?"middle":"bottom"}}
 PAGE_RENDER.captions=function(main){
  const c=S.captions;
@@ -3888,14 +3892,15 @@ PAGE_RENDER.captions=function(main){
  srcCard("platform","🌐 "+t("platformSubs"),t("capPlatformExplain"))+
  srcCard("auto","🤖 "+t("autoCaptions"),t("capAutoExplain"))+'</div></div>'+
  '<div class="panel"><h3>🎨 '+esc(t("capStep2"))+'</h3><p class="muted">'+esc(t("capPresetNote"))+'</p>'+
- '<div class="row" style="gap:10px;margin-top:10px">'+CAPTION_PRESETS.map(p=>
-  '<button class="btn-ghost" data-cap-preset="'+p.id+'" style="flex:1 1 130px;padding:14px 8px;border-radius:12px"><span style="display:block;font-size:16px;margin-bottom:6px;color:'+p.textColor+';font-family:'+(p.font==="Arial Bold"?"Arial":p.font)+';font-weight:'+(p.font==="Arial Bold"?800:600)+';text-shadow:1px 1px 0 '+p.outlineColor+',-1px 1px 0 '+p.outlineColor+',1px -1px 0 '+p.outlineColor+',-1px -1px 0 '+p.outlineColor+'">Aa '+esc(t(p.labelKey))+'</span><span class="muted">'+esc(t(p.labelKey))+'</span></button>').join("")+'</div></div>'+
+ '<div class="muted" style="margin-top:6px"><b>'+CAPTION_PRESETS.length+' caption styles</b> — scroll and tap any style</div><div class="row" style="gap:10px;margin-top:10px;max-height:420px;overflow-y:auto;padding-right:6px">'+CAPTION_PRESETS.map(p=>
+  '<button class="btn-ghost" data-cap-preset="'+p.id+'" style="flex:1 1 130px;padding:14px 8px;border-radius:12px"><span style="display:block;font-size:16px;margin-bottom:6px;color:'+p.textColor+';font-family:'+(p.font==="Arial Bold"?"Arial":p.font)+';font-weight:'+(p.font==="Arial Bold"?800:600)+';text-shadow:1px 1px 0 '+p.outlineColor+',-1px 1px 0 '+p.outlineColor+',1px -1px 0 '+p.outlineColor+',-1px -1px 0 '+p.outlineColor+'">Aa '+esc(p.label||t(p.labelKey))+'</span><span class="muted">'+esc(p.label||t(p.labelKey))+' • '+esc(p.font)+'</span></button>').join("")+'</div></div>'+
  '<div class="panel"><h3>✏️ '+esc(t("capStep3"))+'</h3>'+
  field(t("textColor"),'<input type="color" id="c-text" value="'+esc(c.textColor)+'"> <span id="c-text-hex">'+esc(c.textColor)+'</span>')+
  field(t("outlineColor"),'<input type="color" id="c-outline" value="'+esc(c.outlineColor)+'"> <span id="c-outline-hex">'+esc(c.outlineColor)+'</span>')+
  field(t("captionPosition"),sel("c-pos",[["bottom","⬇ "+t("bottom")],["top","⬆ "+t("top")],["middle","↕ "+t("middle")]],c.position))+
- field(t("font"),sel("c-font",[["Arial Bold","Arial Bold"],["Arial","Arial"],["Verdana","Verdana"],["Tahoma","Tahoma"]],c.font),t("fontNote"))+
- field(t("fontSize"),'<span class="muted">'+esc(t("capSizeSmall"))+'</span> <input type="range" id="c-size-range" min="10" max="48" step="1" value="'+esc(c.fontSize)+'" style="vertical-align:middle"> <span class="muted">'+esc(t("capSizeBig"))+'</span> '+num("c-size",c.fontSize,10,48),t("sizeNote2"))+'</div>'+
+ field(t("font"),sel("c-font",CAPTION_FONTS.map(f=>[f,f]),c.font),t("fontNote"))+
+ field(t("fontSize"),'<span class="muted">'+esc(t("capSizeSmall"))+'</span> <input type="range" id="c-size-range" min="10" max="48" step="1" value="'+esc(c.fontSize)+'" style="vertical-align:middle"> <span class="muted">'+esc(t("capSizeBig"))+'</span> '+num("c-size",c.fontSize,10,48),t("sizeNote2"))+
+ field("Caption Thickness (موٹائی)",'<span class="muted">Thin</span> <input type="range" id="c-thickness" min="0" max="10" step="1" value="'+esc(c.thickness!=null?c.thickness:2)+'" style="vertical-align:middle;width:55%"> <span class="muted">Thick</span> <b id="c-thickness-val">'+esc(c.thickness!=null?c.thickness:2)+'</b>')+'</div>'+
  '<button class="btn-pale big-btn" id="c-save" style="width:100%;font-size:18px;padding:14px">💾 '+esc(t("saveSettings"))+'</button>'+
  '<p class="muted" style="margin-top:8px">'+esc(t("capSaveNote"))+'</p>'+
  '<div class="panel" style="margin-top:16px"><h3>⬇ '+esc(t("capStep4"))+'</h3>'+
@@ -3906,7 +3911,7 @@ PAGE_RENDER.captions=function(main){
  const readForm=()=>({enabled:chk("c-enabled"),
    source:(document.querySelector("[name=c-source-radio]:checked")||{}).value||"platform",
    textColor:val("c-text"),outlineColor:val("c-outline"),position:val("c-pos"),
-   font:val("c-font"),fontSize:Number(val("c-size"))||18});
+   font:val("c-font"),fontSize:Number(val("c-size"))||18,thickness:Number(val("c-thickness"))||0});
  const refresh=()=>{const cur=readForm();const st=captionPreviewStyle(cur);const sample=$("#c-sample");const badge=$("#c-badge");
    Object.assign(sample.style,{color:st.color,fontFamily:st.fontFamily,fontWeight:st.fontWeight,
      fontSize:st.fontSize,lineHeight:st.lineHeight,textAlign:st.textAlign,textShadow:st.textShadow,
@@ -3919,16 +3924,16 @@ PAGE_RENDER.captions=function(main){
    badge.style.color=cur.enabled?"#052e16":"#fff";
    document.querySelectorAll("[data-cap-src-card]").forEach(card=>{
      card.style.borderColor=card.getAttribute("data-cap-src-card")===cur.source?"#22c55e":"var(--line)"})};
- ["c-enabled","c-text","c-outline","c-pos","c-font","c-size"].forEach(id=>{
+ ["c-enabled","c-text","c-outline","c-pos","c-font","c-size","c-thickness"].forEach(id=>{
    document.getElementById(id).addEventListener("input",refresh);
    document.getElementById(id).addEventListener("change",refresh)});
  document.querySelectorAll("[name=c-source-radio]").forEach(r=>r.addEventListener("change",refresh));
  $("#c-text").oninput=e=>{$("#c-text-hex").textContent=e.target.value.toUpperCase();refresh()};
  $("#c-outline").oninput=e=>{$("#c-outline-hex").textContent=e.target.value.toUpperCase();refresh()};
  $("#c-size-range").oninput=e=>{$("#c-size").value=e.target.value;refresh()};
- $("#c-size").addEventListener("input",e=>{$("#c-size-range").value=e.target.value});
+ $("#c-size").addEventListener("input",e=>{$("#c-size-range").value=e.target.value}); $("#c-thickness").addEventListener("input",e=>{$("#c-thickness-val").textContent=e.target.value;refresh()});
  const cSave=()=>{S.captions=readForm();saveSettings()};
- ["c-enabled","c-text","c-outline","c-pos","c-font","c-size","c-size-range"]
+ ["c-enabled","c-text","c-outline","c-pos","c-font","c-size","c-size-range","c-thickness"]
   .forEach(id=>{document.getElementById(id).addEventListener("input",cSave);
    document.getElementById(id).addEventListener("change",cSave)});
  document.querySelectorAll("[name=c-source-radio]").forEach(r=>
@@ -3938,7 +3943,7 @@ PAGE_RENDER.captions=function(main){
    const next=applyCaptionPreset(readForm(),p);
    $("#c-text").value=next.textColor;$("#c-text-hex").textContent=next.textColor.toUpperCase();
    $("#c-outline").value=next.outlineColor;$("#c-outline-hex").textContent=next.outlineColor.toUpperCase();
-   $("#c-font").value=next.font;$("#c-size").value=next.fontSize;$("#c-size-range").value=next.fontSize;
+   $("#c-font").value=next.font;$("#c-size").value=next.fontSize;$("#c-size-range").value=next.fontSize;$("#c-thickness").value=next.thickness;$("#c-thickness-val").textContent=next.thickness;
    refresh();cSave()});
  $("#c-save").onclick=()=>{cSave();toast(t("savedOk"))};
  $("#c-file").onclick=()=>{const url=val("c-url").trim();if(!url)return toast(t("enterLink"));

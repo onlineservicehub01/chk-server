@@ -5315,12 +5315,13 @@ class Handler(BaseHTTPRequestHandler):
                     align = {"bottom": 2, "top": 8, "middle": 5}.get(
                         str(cap.get("position") or "bottom"), 2)
                     font = str(cap.get("font") or "Arial Bold")
-                    if font not in ("Arial Bold", "Arial", "Verdana", "Tahoma"):
+                    if not all(ch.isalnum() or ch == " " for ch in font) or len(font) > 40:
                         font = "Arial Bold"
+                    thickness = max(0, min(10, int(cap.get("thickness") or 2)))
                     style = (f"FontName={font},FontSize={size},PrimaryColour=&H{color[4:6]}"
                              f"{color[2:4]}{color[0:2]},OutlineColour=&H"
                              f"{outline[4:6]}{outline[2:4]}{outline[0:2]},"
-                             f"BorderStyle=1,Outline=2,Alignment={align}")
+                             f"BorderStyle=1,Outline={thickness},Bold={1 if thickness >= 4 else 0},Alignment={align}")
                     chain.append(f"subtitles={sub_path}:force_style='{style}'")
             # Clips re-encode for accurate cuts, except above 4K where
             # decode+encode exhausts small-server memory: stream-copy
