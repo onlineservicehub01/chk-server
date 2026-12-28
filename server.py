@@ -3073,6 +3073,8 @@ STATIC_FILES = {
     "/chk-logo.png": ("chk-logo.png", "image/png"),
     "/osh-logo.png": ("osh-logo.png", "image/png"),
     "/admin-photo.jpg": ("admin-photo.jpg", "image/jpeg"),
+    "/babar-photo.jpg": ("babar-photo.jpg", "image/jpeg"),
+    "/mudasir-photo.jpg": ("mudasir-photo.jpg", "image/jpeg"),
     "/bh-icon-192.png": ("bh-icon-192.png", "image/png"),
     "/bh-icon-512.png": ("bh-icon-512.png", "image/png"),
     "/bh-icon-maskable-512.png": ("bh-icon-maskable-512.png", "image/png"),
@@ -3100,6 +3102,8 @@ _EMBEDDED_ASSETS = {
     "bh-icon-maskable-512.png": hammad_assets.MASKABLE512,
     "favicon.ico": hammad_assets.FAVICON,
     "admin-photo.jpg": hammad_assets.ADMIN_JPG,
+    "babar-photo.jpg": hammad_assets.BABAR_JPG,
+    "mudasir-photo.jpg": hammad_assets.MUDASIR_JPG,
 }
 
 
