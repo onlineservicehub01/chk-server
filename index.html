@@ -3856,6 +3856,8 @@ const CAPTION_FONTS=["Arial Bold","Arial","Verdana","Tahoma","Georgia","Times Ne
 const CAPTION_COLOR_PAIRS=[["#FFFFFF","#000000"],["#FFE600","#000000"],["#00F5FF","#7C3AED"],["#FF3131","#000000"],["#39FF14","#000000"],["#FF6EC7","#000000"],["#FFA500","#000000"],["#FFFFFF","#FF0000"],["#FFFF00","#FF0000"],["#00FF88","#003300"],["#FFD700","#8B0000"],["#E0FFFF","#00008B"],["#FF69B4","#4B0082"],["#ADFF2F","#006400"],["#FF4500","#FFFFFF"],["#1E90FF","#FFFFFF"],["#FF1493","#FFFFFF"],["#00CED1","#000000"],["#F0E68C","#8B4513"],["#FFFFFF","#333333"]];
 for(let fi=0;fi<CAPTION_FONTS.length;fi++)for(let ci=0;ci<CAPTION_COLOR_PAIRS.length;ci++){
  CAPTION_PRESETS.push({id:"style"+(fi*20+ci+1),label:"Style "+(fi*20+ci+1),textColor:CAPTION_COLOR_PAIRS[ci][0],outlineColor:CAPTION_COLOR_PAIRS[ci][1],font:CAPTION_FONTS[fi],fontSize:18+(ci%5),thickness:1+(ci%6)})}
+let capPresetShown=80;
+function captionPresetBtn(p){return '<button class="btn-ghost" data-cap-preset="'+p.id+'" style="flex:1 1 130px;padding:14px 8px;border-radius:12px"><span style="display:block;font-size:16px;margin-bottom:6px;color:'+p.textColor+';font-family:'+(p.font==="Arial Bold"?"Arial":p.font)+';font-weight:'+(p.font==="Arial Bold"?800:600)+';text-shadow:1px 1px 0 '+p.outlineColor+',-1px 1px 0 '+p.outlineColor+',1px -1px 0 '+p.outlineColor+',-1px -1px 0 '+p.outlineColor+'">Aa '+esc(p.label||t(p.labelKey))+'</span><span class="muted">'+esc(p.label||t(p.labelKey))+' • '+esc(p.font)+'</span></button>'}
 function applyCaptionPreset(c,preset){return{enabled:c.enabled,source:c.source,position:c.position,
  textColor:preset.textColor,outlineColor:preset.outlineColor,font:preset.font,fontSize:preset.fontSize,thickness:preset.thickness!=null?preset.thickness:(c.thickness||2)}}
 function captionPreviewStyle(c){
@@ -3892,8 +3894,7 @@ PAGE_RENDER.captions=function(main){
  srcCard("platform","🌐 "+t("platformSubs"),t("capPlatformExplain"))+
  srcCard("auto","🤖 "+t("autoCaptions"),t("capAutoExplain"))+'</div></div>'+
  '<div class="panel"><h3>🎨 '+esc(t("capStep2"))+'</h3><p class="muted">'+esc(t("capPresetNote"))+'</p>'+
- '<div class="muted" style="margin-top:6px"><b>'+CAPTION_PRESETS.length+' caption styles</b> — scroll and tap any style</div><div class="row" style="gap:10px;margin-top:10px;max-height:420px;overflow-y:auto;padding-right:6px">'+CAPTION_PRESETS.map(p=>
-  '<button class="btn-ghost" data-cap-preset="'+p.id+'" style="flex:1 1 130px;padding:14px 8px;border-radius:12px"><span style="display:block;font-size:16px;margin-bottom:6px;color:'+p.textColor+';font-family:'+(p.font==="Arial Bold"?"Arial":p.font)+';font-weight:'+(p.font==="Arial Bold"?800:600)+';text-shadow:1px 1px 0 '+p.outlineColor+',-1px 1px 0 '+p.outlineColor+',1px -1px 0 '+p.outlineColor+',-1px -1px 0 '+p.outlineColor+'">Aa '+esc(p.label||t(p.labelKey))+'</span><span class="muted">'+esc(p.label||t(p.labelKey))+' • '+esc(p.font)+'</span></button>').join("")+'</div></div>'+
+ '<div class="muted" style="margin-top:6px"><b>'+CAPTION_PRESETS.length+' caption styles</b> — tap any style</div><div class="row" id="cap-preset-grid" style="gap:10px;margin-top:10px;max-height:420px;overflow-y:auto;padding-right:6px">'+CAPTION_PRESETS.slice(0,capPresetShown).map(captionPresetBtn).join("")+'</div><button class="btn-blue big-btn" id="cap-more" style="width:100%;margin-top:10px">Show More Styles ('+capPresetShown+' / '+CAPTION_PRESETS.length+')</button></div>'+
  '<div class="panel"><h3>✏️ '+esc(t("capStep3"))+'</h3>'+
  field(t("textColor"),'<input type="color" id="c-text" value="'+esc(c.textColor)+'"> <span id="c-text-hex">'+esc(c.textColor)+'</span>')+
  field(t("outlineColor"),'<input type="color" id="c-outline" value="'+esc(c.outlineColor)+'"> <span id="c-outline-hex">'+esc(c.outlineColor)+'</span>')+
@@ -3938,13 +3939,19 @@ PAGE_RENDER.captions=function(main){
    document.getElementById(id).addEventListener("change",cSave)});
  document.querySelectorAll("[name=c-source-radio]").forEach(r=>
   r.addEventListener("change",cSave));
- document.querySelectorAll("[data-cap-preset]").forEach(btn=>btn.onclick=()=>{
+ const capGrid=$("#cap-preset-grid");
+ const bindPreset=btn=>btn.onclick=()=>{
    const p=CAPTION_PRESETS.find(x=>x.id===btn.getAttribute("data-cap-preset"));if(!p)return;
    const next=applyCaptionPreset(readForm(),p);
    $("#c-text").value=next.textColor;$("#c-text-hex").textContent=next.textColor.toUpperCase();
    $("#c-outline").value=next.outlineColor;$("#c-outline-hex").textContent=next.outlineColor.toUpperCase();
    $("#c-font").value=next.font;$("#c-size").value=next.fontSize;$("#c-size-range").value=next.fontSize;$("#c-thickness").value=next.thickness;$("#c-thickness-val").textContent=next.thickness;
-   refresh();cSave()});
+   refresh();cSave()};
+ document.querySelectorAll("[data-cap-preset]").forEach(bindPreset);
+ $("#cap-more").onclick=()=>{const from=capPresetShown;capPresetShown=Math.min(CAPTION_PRESETS.length,capPresetShown+80);
+   capGrid.insertAdjacentHTML("beforeend",CAPTION_PRESETS.slice(from,capPresetShown).map(captionPresetBtn).join(""));
+   capGrid.querySelectorAll("[data-cap-preset]").forEach(bindPreset);
+   $("#cap-more").textContent=capPresetShown>=CAPTION_PRESETS.length?"All "+CAPTION_PRESETS.length+" Styles Shown":"Show More Styles ("+capPresetShown+" / "+CAPTION_PRESETS.length+")"};
  $("#c-save").onclick=()=>{cSave();toast(t("savedOk"))};
  $("#c-file").onclick=()=>{const url=val("c-url").trim();if(!url)return toast(t("enterLink"));
    enqueue([{url,kind:"captions",quality:"best",profileName:""}]);showPage("run")};
