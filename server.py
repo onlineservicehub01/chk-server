@@ -4725,6 +4725,23 @@ class Handler(BaseHTTPRequestHandler):
                             raise
                         continue
                 raise ValueError("Processing could not finish. Please try again.")
+        # Fastest path (owner 2026-12-28, still slow): TikTok CDN
+        # sends Access-Control-Allow-Origin: *, so redirect the
+        # browser straight to the CDN file. Download then runs at
+        # the user's own internet speed instead of through the
+        # free Render server. Resume keeps the proxied path.
+        if not (body.get("resume_from") or 0):
+            media_url, size, fallback_height = ordered[0]
+            self.send_response(302)
+            self.send_header("Location", media_url)
+            self.send_header("X-CHK-Total", str(size or 0))
+            self.send_header("X-CHK-Height",
+                             str(_height_for_size(info, size,
+                                                  fallback_height) or 0))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            self._response_started = True
+            return
         last_err = None
         for media_url, size, fallback_height in ordered:
             try:
