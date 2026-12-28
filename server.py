@@ -1619,7 +1619,7 @@ class FairDownloadGate:
 
 
 _ffmpeg_slots = threading.BoundedSemaphore(
-    max(1, _env_int("CHK_FFMPEG_CONCURRENCY", 4)))
+    max(1, _env_int("CHK_FFMPEG_CONCURRENCY", 1)))
 _download_gate = FairDownloadGate(
     _env_int("CHK_DOWNLOAD_CONCURRENCY", 24),
     _env_int("CHK_DOWNLOAD_WAIT_SECONDS", 900))
@@ -2915,7 +2915,7 @@ def _fmt_size(fmt):
 def choose_streams(info, quality, prefer_decode=False):
     """Pick (video_fmt, audio_fmt) or (progressive_fmt, None)."""
     cap = {"best": 100000, "17280": 17280, "8640": 8640, "4320": 4320,
-           "2160": 2160, "1080": 1080, "720": 720,
+           "2160": 2160, "1920": 1920, "1080": 1080, "720": 720,
            "480": 480, "360": 360, "144": 144}.get(str(quality), 100000)
     formats = [f for f in (info.get("formats") or []) if f.get("url")
                and "m3u8" not in str(f.get("protocol") or "")
@@ -4648,12 +4648,30 @@ class Handler(BaseHTTPRequestHandler):
             fmt = choose_audio(info)
             return self.stream_audio(fmt, title, body, info)
         # Video / original
+        # OOM guard (owner hzFjZwmeHm4, 2026-12-27): enhance +
+        # best picked AV1 2560p; AV1 decode + 1440x2560 x264
+        # encode OOM-restarted 512MB Render (Connecting 0%,
+        # "Server is restarting"). Processed best caps 1920p
+        # AVC; explicit 2160+ picker unchanged; ORIGINAL as-is.
+        if quality == "best" and self._enhance_enabled(body):
+            quality = "1920"
         video_fmt, audio_fmt = choose_streams(
             info, quality,
-            prefer_decode=bool(clip_req or body.get("logo_data")
+            prefer_decode=bool(clip_req or self._enhance_enabled(body)
+                               or body.get("logo_data")
                                or (body.get("brand") or {}).get("enabled")
                                or (body.get("captions") or {}).get("burn")))
-        self.stream_video(video_fmt, audio_fmt, title, body, info)
+        try:
+            self.stream_video(video_fmt, audio_fmt, title, body, info)
+        except Exception:
+            if getattr(self, "_response_started", False) \
+                    or not self._enhance_enabled(body) or clip_req:
+                raise
+            # Processed path failed pre-bytes: plain 720p stream
+            # beats restart/0% (same fallback TikTok already had).
+            fb = dict(body); fb["enhance"] = False
+            v2, a2 = choose_streams(info, "720", prefer_decode=True)
+            self.stream_video(v2, a2, title, fb, info)
 
     def _ffmpeg_input_args(self, fmt):
         args = ["-reconnect", "1",
@@ -5073,6 +5091,8 @@ class Handler(BaseHTTPRequestHandler):
                     # CPU par bohat slow + bari file thi).
                     if target_height and target_height < canvas_h:
                         canvas_h = target_height
+                    if not target_height and canvas_h > 1920:
+                        canvas_h = 1920  # OOM guard 512MB
                     canvas_h += canvas_h % 2
                     canvas_w = int(canvas_h * 9 / 16)
                     canvas_w += canvas_w % 2
@@ -5085,7 +5105,9 @@ class Handler(BaseHTTPRequestHandler):
                         fg_w += fg_w % 2
                         fg_h = int(fg_w * src_h / src_w)
                         fg_h += fg_h % 2
-            cmd = [ffmpeg, "-v", "error",
+            cmd = [ffmpeg, "-v", "error", "-threads", "1",
+                   "-filter_threads", "1",
+                   "-filter_complex_threads", "1",
                    "-fflags", "+genpts+discardcorrupt"]
             if fast_feed and video_src and (not audio_fmt or audio_src):
                 cmd += ["-i", "pipe:0"]
@@ -5163,7 +5185,8 @@ class Handler(BaseHTTPRequestHandler):
                     chain.append("hqdn3d=1.0:1.0:3:3")
                     chain.append("unsharp=3:3:0.4:3:3:0.0")
                     if not canvas_w:
-                        back_h = upscale_h or src_h
+                        back_h = upscale_h or min(src_h, 1920) \
+                            if not target_height else (upscale_h or src_h)
                         chain.append(
                             f"scale=-2:{back_h}:flags=bilinear")
                 else:
@@ -5267,7 +5290,7 @@ class Handler(BaseHTTPRequestHandler):
                         # quality, ~2x tez.
                         "-preset", "ultrafast",
                         "-crf", "25" if enhance else "21",
-                        "-x264-params", "cabac=1",
+                        "-x264-params", "cabac=1:threads=1:sliced-threads=0:rc-lookahead=0",
                         # No B-frames: first video PTS = 0 exactly
                         # like audio (lip sync, gallery/WhatsApp).
                         "-bf", "0",
@@ -5284,7 +5307,7 @@ class Handler(BaseHTTPRequestHandler):
                         "-f", "mp4"]
                 ext, ctype = "mp4", "video/mp4"
             cmd += ["-flush_packets", "1"]
-            cmd += ["-max_muxing_queue_size", "8192",
+            cmd += ["-max_muxing_queue_size", "1024",
                     "-map_metadata", "-1", "-map_chapters", "-1", "pipe:1"]
             out_height = canvas_h or upscale_h \
                 or video_fmt.get("height")
