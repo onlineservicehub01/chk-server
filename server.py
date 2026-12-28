@@ -2899,7 +2899,7 @@ def public_info(info):
     formats.sort(key=lambda f: -f["height"])
     subs = sorted(set(list((info.get("subtitles") or {}).keys()) +
                       list((info.get("automatic_captions") or {}).keys())))
-    return {"title": info.get("title") or "CHK Download",
+    return {"title": info.get("title") or "MS DOWNLOADER Download",
             "author": info.get("uploader") or info.get("channel") or "",
             "description": (info.get("description") or "")[:10000],
             "thumbnail": info.get("thumbnail") or "",
@@ -3024,8 +3024,8 @@ def caption_url(info, prefer=("en", "ur"), source_pref="platform"):
 
 
 def safe_filename(title, ext):
-    name = re.sub(r"[\\/:*?\"<>|]+", " ", title or "CHK Download")
-    name = re.sub(r"\s+", " ", name).strip()[:90] or "CHK Download"
+    name = re.sub(r"[\\/:*?\"<>|]+", " ", title or "MS DOWNLOADER Download")
+    name = re.sub(r"\s+", " ", name).strip()[:90] or "MS DOWNLOADER Download"
     return name + "." + ext
 
 
@@ -3083,7 +3083,7 @@ def build_id():
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "CHK"
+    server_version = "MS DOWNLOADER"
     timeout = 60
 
     def log_message(self, *args):
@@ -3212,7 +3212,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_session_error(message, info)
             return None, None
         if info["locked"]:
-            self.send_json({"error": "Please enter the password to open CHK.",
+            self.send_json({"error": "Please enter the password to open MS DOWNLOADER.",
                             "locked": True}, 403)
             return None, None
         if admin and info["role"] != "admin":
@@ -3391,7 +3391,7 @@ class Handler(BaseHTTPRequestHandler):
         # Public endpoints
         if path == "/api/health" and method == "GET":
             return self.send_json(
-                {"ok": True, "app": "CHK", "api": 1,
+                {"ok": True, "app": "MS DOWNLOADER", "api": 1,
                  "permanent_storage": bool(DATABASE_URL),
                  "google_configured": bool(GOOGLE_CLIENT_ID),
                  "downloads": _download_gate.stats(),
@@ -3696,9 +3696,9 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             raise ValueError("This Doc could not be opened. Make it public "
                              "(\"Anyone with the link\") or log in with Google "
-                             "inside CHK to open private Docs.")
+                             "inside MS DOWNLOADER to open private Docs.")
         if "<html" in text[:200].lower():
-            raise ValueError("This Doc is private. Log in with Google inside CHK "
+            raise ValueError("This Doc is private. Log in with Google inside MS DOWNLOADER "
                              "to open it.")
         self.send_json({"links": self._extract_links(text)})
 
@@ -3714,7 +3714,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             raise ValueError("This Sheet could not be opened. Make it public "
                              "(\"Anyone with the link\") or connect Google "
-                             "inside CHK.")
+                             "inside MS DOWNLOADER.")
         self.send_json({"links": self._extract_links(text)})
 
     # ---------- Admin Board ----------
@@ -4454,7 +4454,7 @@ class Handler(BaseHTTPRequestHandler):
                             return
                     try:
                         info = extract_info(url, force=True, impersonate=True)
-                        title = info.get("title") or "CHK Download"
+                        title = info.get("title") or "MS DOWNLOADER Download"
                         if kind == "audio":
                             self.stream_audio(choose_audio(info), title, body)
                         elif kind in ("photo", "thumbnail", "profile"):
@@ -4493,7 +4493,7 @@ class Handler(BaseHTTPRequestHandler):
         with _extract_lock:
             hit = _extract_cache.get(url)
         info = hit[1] if hit else {}
-        title = info.get("title") or data.get("title") or "CHK Download"
+        title = info.get("title") or data.get("title") or "MS DOWNLOADER Download"
         quality = str(body.get("quality") or "best")
         # hdplay is the true HD (1080-wide) no-watermark file; play is
         # the standard no-watermark file. Watermarked wmplay is only a
@@ -4562,6 +4562,8 @@ class Handler(BaseHTTPRequestHandler):
         clip = body.get("clip") or {}
         if data.get("duration"):
             info.setdefault("duration", data["duration"])
+        for _k in ("width","height"):
+            if data.get(_k): info.setdefault(_k, data[_k])
         needs_processing = bool(
             self._enhance_enabled(body)
             or clip.get("duration") or body.get("logo_data")
@@ -4601,7 +4603,7 @@ class Handler(BaseHTTPRequestHandler):
                         if getattr(self, "_response_started", False):
                             raise
                         continue
-                # Processing failed: plain download beats no download.
+                raise ValueError("Processing could not finish. Please try again.")
         last_err = None
         for media_url, size, fallback_height in ordered:
             try:
@@ -4646,7 +4648,7 @@ class Handler(BaseHTTPRequestHandler):
                     "mp4", "webm", "mov", "mkv"):
             fmt = {"url": url, "ext": direct_ext.group(1).lower(),
                    "height": 0}
-            return self.stream_video(fmt, None, "CHK Download", body, {})
+            return self.stream_video(fmt, None, "MS DOWNLOADER Download", body, {})
         if direct_ext and not clip_req and (
                 kind in ("video", "photo", "original")
                 or (kind == "audio" and direct_ext.group(1).lower()
@@ -4658,7 +4660,7 @@ class Handler(BaseHTTPRequestHandler):
                      "jpg": "image/jpeg", "jpeg": "image/jpeg",
                      "png": "image/png", "webp": "image/webp",
                      "gif": "image/gif"}.get(ext, "application/octet-stream")
-            self.stream_url(url, None, safe_filename("CHK Download", ext),
+            self.stream_url(url, None, safe_filename("MS DOWNLOADER Download", ext),
                             ctype,
                             resume_from=body.get("resume_from") or 0)
             return
@@ -4675,9 +4677,9 @@ class Handler(BaseHTTPRequestHandler):
         if direct_ext and clip_req and kind in ("video", "original"):
             fmt = {"url": url, "ext": direct_ext.group(1).lower(),
                    "height": 0}
-            return self.stream_video(fmt, None, "CHK Download", body, {})
+            return self.stream_video(fmt, None, "MS DOWNLOADER Download", body, {})
         info = extract_info(url)
-        title = info.get("title") or "CHK Download"
+        title = info.get("title") or "MS DOWNLOADER Download"
         if kind in ("photo", "thumbnail", "profile"):
             thumb = info.get("thumbnail") or ""
             if not thumb:
@@ -4724,11 +4726,16 @@ class Handler(BaseHTTPRequestHandler):
             if getattr(self, "_response_started", False) \
                     or not self._enhance_enabled(body) or clip_req:
                 raise
-            # Processed path failed pre-bytes: plain 720p stream
-            # beats restart/0% (same fallback TikTok already had).
-            fb = dict(body); fb["enhance"] = False
-            v2, a2 = choose_streams(info, "720", prefer_decode=True)
-            self.stream_video(v2, a2, title, fb, info)
+            # Processed retry ladder, never plain (owner 5.4MB):
+            for q in ("720", "480"):
+                try:
+                    v2, a2 = choose_streams(info, q, prefer_decode=True)
+                    fb = dict(body); fb["quality"] = q
+                    return self.stream_video(v2, a2, title, fb, info)
+                except Exception:
+                    if getattr(self, "_response_started", False):
+                        raise
+            raise ValueError("Processing could not finish. Please try again.")
 
     def _ffmpeg_input_args(self, fmt):
         args = ["-reconnect", "1",
@@ -4759,8 +4766,6 @@ class Handler(BaseHTTPRequestHandler):
         # Retry route >=3: enhance clearly too slow/blocked on this
         # server — fall back to the ORIGINAL stream (bytes flow at
         # once) instead of repeating a 0% processed failure.
-        if int(body.get("route_attempt") or 0) >= 3:
-            return False
         return (body.get("enhance") is not False
                 and str(body.get("kind") or "video") != "original")
 
@@ -5500,13 +5505,18 @@ class Handler(BaseHTTPRequestHandler):
                 # WhatsApp compatible) bana leta hai.
                 sent_from = 48
                 header = b""
-                first_deadline = time.time() + 25
+                first_deadline = time.time() + 90
+                last_grow_t = time.time(); last_grow_s = 0
                 while time.time() < first_deadline:
                     size_now = (os.path.getsize(buffered_path)
                                 if os.path.exists(buffered_path) else 0)
                     if size_now > sent_from + (64 << 10):
                         with open(buffered_path, "rb") as fh:
                             header = fh.read(sent_from)
+                        break
+                    if size_now > last_grow_s:
+                        last_grow_s = size_now; last_grow_t = time.time()
+                    if time.time() - last_grow_t > 35:
                         break
                     if proc.poll() is not None:
                         break

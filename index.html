@@ -1308,7 +1308,7 @@ async function api(path,opts={}){const headers={"Content-Type":"application/json
  /* Hard timeout + auto-retry on 502/503/network: server restart
     (502) par password unlock kabhi khamosh hang nahi hoga —
     khud dobara koshish, phir saaf error. */
- const retryablePath=/\/api\/auth\//.test(path)||(opts.method||"GET")==="GET";
+ const retryablePath=!opts.noRetry&&(/\/api\/auth\//.test(path)||(opts.method||"GET")==="GET");
  for(let attempt=0;;attempt++){
   let res;
   try{const ctl=new AbortController();
@@ -1326,7 +1326,7 @@ async function api(path,opts={}){const headers={"Content-Type":"application/json
     if($("#lock-pw"))gateNotice(t("serverRestarting"));
     await new Promise(r=>setTimeout(r,Math.min(8000,2000*(attempt+1))));continue}
    const err=new Error((data&&data.error)||t("wrongTry"));
-   err.status=res.status;err.code=(data&&data.code)||"";err.data=data;throw err}
+   err.status=res.status;err.code=(data&&data.code)||"";err.data=data;if(err.code==="locked"&&typeof appUnlocked!=="undefined"&&appUnlocked){appUnlocked=false;showLock()}throw err}
   return data}}
 /* Only these server codes mean the saved login is truly finished.
    Network problems, server restarts/deploys and temporary errors must
@@ -1475,9 +1475,10 @@ async function boot(){try{window.__hideSplash&&window.__hideSplash()}catch(e){}
       Gmail page. Relock runs in the background; only a truly finished
       session (revoked/removed/expired/other device) goes to Gmail. */
    showLock();
-   try{await api("/api/auth/relock",{method:"POST",body:"{}"})}
+   {const b=$("#btn-unlock");if(b)b.disabled=true;try{await api("/api/auth/relock",{method:"POST",body:"{}",noRetry:true})}
    catch(e){if(sessionIsDead(e))clearSessionToLogin(e.message);
     else if($("#lock-pw"))gateError(t("sessionRetry"))}
+   finally{const b=$("#btn-unlock");if(b&&$("#lock-pw"))b.disabled=false}}
    return}
  showLogin();
 }
@@ -1938,7 +1939,7 @@ function serializeQueueItems(items){
  const out=[];
  for(const i of (Array.isArray(items)?items:[])){
   if(!i||!i.url||i.canceled)continue;
-  if(!["waiting","downloading","saving","save-failed","failed"].includes(i.status))continue;
+  if(!["waiting","downloading","saving","save-failed"].includes(i.status))continue;
   out.push({url:i.url,kind:i.kind||"video",quality:i.quality||"",
    explicitQuality:!!i.explicitQuality,profileName:i.profileName||"",
    title:i.title||"",author:i.author||"",
@@ -1959,7 +1960,7 @@ function restoreQueueItems(saved,isDone){
   const key=(i.profileName||"")+"|"+i.url+"|"+(i.kind||"video")+"|"+
    (i.clip?(i.clip.start+":"+i.clip.duration):"");
   if(seen.has(key))continue;seen.add(key);
-  out.push({...i,status:"waiting",canceled:false,paused:!!i.paused,
+  out.push({...i,status:"waiting",canceled:false,paused:!!i.paused||i.status==="save-failed",
    loaded:i.status==="save-failed"?0:(Number(i.loaded)||0),
    total:Number(i.total)||0,pendingSave:null,running:false,
    error:"",speed:0,retryNote:"",routeAttempt:0,restored:true})}
@@ -1991,7 +1992,7 @@ function restoreDownloadQueue(){
  try{
   if(dlQueue.length||acctKey()==="guest")return 0;
   const data=store.get("chk_dl_queue",null);
-  const saved=data&&Array.isArray(data.items)?data.items:[];
+  const saved=(data&&Date.now()-(data.savedAt||0)<7*864e5&&Array.isArray(data.items))?data.items:[];
   if(!saved.length)return 0;
   const items=restoreQueueItems(saved,i=>{
    const p=bulkProfiles.find(x=>x.name===i.profileName);
@@ -2078,10 +2079,10 @@ function downloadStallLimit(item){
  /* Processed (enhanced) MP4 is built + faststarted on the server
     before first byte (gallery/WhatsApp compatibility), so the
     starting phase gets longer; ORIGINAL streams as before. */
-  const processed=item&&item.kind!=="original"&&!S.originalMode;
+  const processed=item&&item.kind!=="original"&&(!S.originalMode||item.explicitQuality);
   return item.phase==="streaming"?(processed?45000:15000):
    item.phase==="firstbyte"?(processed?60000:20000):
-  processed?120000:180000}
+  processed?360000:180000}
 function shouldWatchdogAbort(item,now){
  if(!item||item.paused||item.canceled)return false;
  if(typeof isOffline==="function"&&isOffline())return false;
@@ -2546,8 +2547,8 @@ async function runDownload(item){
         const short=[movieDur,...durations].filter(d=>d>0&&expectedDuration-d>tol);
         if(short.length){
           parts.length=0;item.loaded=0;item.resumeOffset=0;
-          if((item.routeAttempt||0)>=3)throw new Error(t("wrongTry"));
-          item.routeAttempt=3;
+          if((item.routeAttempt||0)>=4)throw new Error(t("wrongTry"));
+          item.routeAttempt=Math.min(4,(item.routeAttempt||0)+2);
           throw new Error("duration-mismatch")}}
       const mdatSize=bodyLen-moovSize+8;
       hdr[40]=(mdatSize>>>24)&255;hdr[41]=(mdatSize>>>16)&255;
@@ -3384,7 +3385,7 @@ async function downloadBulkToday(p,quality,explicitQuality,opts={}){
           queue, and the watcher must still see canceled status
           and release the reservation instead of leaking forever. */
        const mine=items;
-       if(mine.length&&mine.every(i=>["done","failed","canceled"].includes(i.status))){
+       if(mine.length&&mine.every(i=>["done","failed","canceled","save-failed","skipped"].includes(i.status))){
          clearInterval(watcher);
          if(mine.some(i=>i.status==="done")){
            if(!p.done.includes(u))p.done.push(u);
