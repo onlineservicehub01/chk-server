@@ -1,12 +1,15 @@
-const CACHE = "chk-shell-ms-downloader-v109";
+const CACHE = "chk-shell-ms-downloader-v110";
 // NOTE: cache cleanup only deletes old shell caches; localStorage
 // (settings, profiles, Google connection) is never touched by updates.
-const SHELL = ["/", "/manifest.webmanifest", "/bh-icon-192.png", "/bh-icon-512.png",
-  "/bh-apple-touch-icon.png", "/chk-logo.png", "/admin-photo.jpg"];
+const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png",
+  "/icon-maskable-512.png", "/apple-touch-icon.png", "/chk-logo.png"];
 self.addEventListener("install", e => {
   // Silent auto-update: activate immediately, no update button/banner.
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
+  e.waitUntil(caches.open(CACHE).then(c =>
+    // Fail-open per file: one missing shell file must never kill
+    // SW install (that also breaks Chrome "Install app").
+    Promise.all(SHELL.map(u => c.add(u).catch(() => {})))));
 });
 self.addEventListener("message", e => {
   if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();

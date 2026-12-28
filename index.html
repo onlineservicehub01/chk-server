@@ -21,8 +21,8 @@
 <link rel="preconnect" href="https://accounts.google.com" crossorigin>
 <link rel="dns-prefetch" href="https://accounts.google.com">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/bh-icon-192.png?v=ms2">
-<link rel="apple-touch-icon" href="/bh-apple-touch-icon.png?v=ms2">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -562,7 +562,7 @@ function t(k){const d=LANG==="ur"?I18N.ur:LANG==="roman"?I18N.roman:I18N.en;retu
    call cancel, data wapas); local deletes snapshot se restore
    hote hain. Har delete ki apni entry hai — doosra delete pehle
    wale ko khatam nahi karta, dono alag alag undo ho saktay hain. */
-Object.assign(I18N.en,{undo:"Undo",undoDeleted:"Deleted",undoCancelled:"Cancelled",undoCleared:"Cleared",undoRestored:"Restored \u2714",queueResumed:"Downloading resumed automatically",netOffline:"Internet off — paused here, will resume automatically"});
+Object.assign(I18N.en,{undo:"Undo",undoDeleted:"Deleted",undoCancelled:"Cancelled",undoCleared:"Cleared",undoRestored:"Restored \u2714",queueResumed:"Downloading resumed automatically",netOffline:"Internet off — paused here, will resume automatically",serverWaking:"server waking…"});
 Object.assign(I18N.ur,{undo:"\u0648\u0627\u067e\u0633 \u0644\u0627\u0626\u06cc\u06ba",undoDeleted:"\u062d\u0630\u0641 \u06c1\u0648 \u06af\u06cc\u0627",undoCancelled:"\u0645\u0646\u0633\u0648\u062e \u06c1\u0648 \u06af\u06cc\u0627",undoCleared:"\u0635\u0627\u0641 \u06c1\u0648 \u06af\u06cc\u0627",undoRestored:"\u0648\u0627\u067e\u0633 \u0622 \u06af\u06cc\u0627 \u2714",queueResumed:"\u0688\u0627\u0624\u0646 \u0644\u0648\u0688\u0646\u06af \u062e\u0648\u062f\u06a9\u0627\u0631 \u062f\u0648\u0628\u0627\u0631\u06c1 \u0634\u0631\u0648\u0639 \u06c1\u0648 \u06af\u0626\u06cc",netOffline:"\u0627\u0646\u0679\u0631\u0646\u06cc\u0679 \u0628\u0646\u062f \u06c1\u06d2 \u2014 \u06cc\u06c1\u06cc\u06ba \u0631\u06a9\u06cc \u06c1\u06d2\u060c \u062e\u0648\u062f\u06a9\u0627\u0631 \u062f\u0648\u0628\u0627\u0631\u06c1 \u0634\u0631\u0648\u0639 \u06c1\u0648\u06af\u06cc"});
 Object.assign(I18N.roman,{undo:"Wapas Lain",undoDeleted:"Hazf ho gaya",undoCancelled:"Mansookh ho gaya",undoCleared:"Saaf ho gaya",undoRestored:"Wapas aa gaya \u2714",queueResumed:"Downloading khudkar dobara shuru ho gayi",netOffline:"Internet band hai — yahin ruki hai, khudkar dobara shuru hogi"});
 const UNDO_MS=5000;let undoQueue=[],undoSeq=0,undoTick=null;
@@ -1768,12 +1768,35 @@ function registerSW(){if(!("serviceWorker" in navigator))return;
   reg.addEventListener("updatefound",()=>{const nw=reg.installing;if(!nw)return;
    nw.addEventListener("statechange",()=>{if(nw.state==="installed"&&navigator.serviceWorker.controller)markUpdatePending()})});
  }).catch(()=>{})}
-async function pingNetwork(){const el=$("#net-status");if(!el)return;
- const start=performance.now();
- try{const r=await fetch("/api/health",{cache:"no-store"});const ms=Math.round(performance.now()-start);
-  el.textContent="◎ "+t("network")+": "+t(r.ok?"online":"offline")+(r.ok?" ("+ms+" ms)":"")}
- catch(e){el.textContent="◎ "+t("network")+": "+t("offline")}}
-setInterval(pingNetwork,120000+Math.random()*60000);
+let netPingBusy=false;
+async function pingNetwork(){const el=$("#net-status");if(!el||netPingBusy)return;
+ if(typeof navigator!=="undefined"&&navigator.onLine===false){
+  el.textContent="◎ "+t("network")+": "+t("offline");return}
+ netPingBusy=true;
+ /* Ek fail par Offline nahi: server restart/wake par health fail
+    hota hai magar internet online hota hai. 3 tries, har ek
+    8s timeout; sab fail hon to "Online (server waking…)",
+    Offline sirf jab device ka internet asal mein band ho. */
+ for(let i=0;i<3;i++){
+  const start=performance.now();
+  try{const ctl=new AbortController();
+   const tm=setTimeout(()=>ctl.abort(),8000);
+   const r=await fetch("/api/health",{cache:"no-store",signal:ctl.signal});
+   clearTimeout(tm);
+   if(r.ok){const ms=Math.round(performance.now()-start);
+    el.textContent="◎ "+t("network")+": "+t("online")+" ("+ms+" ms)";
+    netPingBusy=false;return}
+  }catch(e){}
+  if(typeof navigator!=="undefined"&&navigator.onLine===false)break;
+  await new Promise(r=>setTimeout(r,1500*(i+1)))}
+ el.textContent="◎ "+t("network")+": "+
+  ((typeof navigator!=="undefined"&&navigator.onLine===false)
+   ?t("offline"):t("online")+" ("+t("serverWaking")+")");
+ netPingBusy=false}
+setInterval(pingNetwork,30000);
+window.addEventListener("online",pingNetwork);
+document.addEventListener("visibilitychange",()=>{
+ if(!document.hidden)pingNetwork()});
 /* Live presence heartbeat: Admin Board mein Active sirf tab jab
    member asal mein app chala raha ho. App khultay hi + har ~45s
    ping; server last_seen rakhta hai, ~2 min se purana = Offline. */
@@ -2058,7 +2081,7 @@ function downloadStallLimit(item){
   const processed=item&&item.kind!=="original"&&!S.originalMode;
   return item.phase==="streaming"?(processed?45000:15000):
    item.phase==="firstbyte"?(processed?60000:20000):
-  processed?900000:180000}
+  processed?120000:180000}
 function shouldWatchdogAbort(item,now){
  if(!item||item.paused||item.canceled)return false;
  if(typeof isOffline==="function"&&isOffline())return false;
@@ -2407,13 +2430,15 @@ async function runDownload(item){
       /* 502/503/504 can be a busy gate, not a restart: only say
          "restarting" when the health check is actually down. */
       let healthOk=false;
-      try{const h=await fetch("/api/health",{cache:"no-store"});
-        healthOk=h.ok}catch(e){}
+      try{const hc=new AbortController();
+        const ht=setTimeout(()=>hc.abort(),5000);
+        const h=await fetch("/api/health",{cache:"no-store",signal:hc.signal});
+        clearTimeout(ht);healthOk=h.ok}catch(e){}
       item.retryNote=t(healthOk?"serverBusy":"serverRestarting");
       renderQueueItem(item);
       try{await res.text()}catch(e){}
       item.lastProgressAt=Date.now();
-      await new Promise(r=>setTimeout(r,250+Math.random()*250));
+      await new Promise(r=>setTimeout(r,Math.min(5000,500*(attempt+1))+Math.random()*250));
       if(item.canceled)throw new Error("canceled");
       if(isOffline()){await waitForOnline(item);
         if(item.canceled)throw new Error("canceled")}

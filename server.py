@@ -2931,6 +2931,17 @@ def choose_streams(info, quality, prefer_decode=False):
     audios = [f for f in formats
               if f.get("acodec") not in (None, "none")
               and f.get("vcodec") in (None, "none")]
+    if prefer_decode and cap <= 1920:
+        # OOM guard: AV1/VP9 decode + re-encode on 512MB Render
+        # restarts the server (owner hzFjZwmeHm4: AV1 1440 short
+        # side = 2560 long side slipped under the 1920 cap).
+        # Processed downloads take AVC only when AVC exists;
+        # explicit 2160+ picker and ORIGINAL stay untouched.
+        avc = lambda f: str(f.get("vcodec") or "").startswith(
+            ("avc", "h264"))
+        if any(avc(f) for f in videos + progressive):
+            videos = [f for f in videos if avc(f)]
+            progressive = [f for f in progressive if avc(f)]
     def vkey(f):
         # SPEED (owner 2026-12-27: sab sab say fast): same height par
         # sab say halka (kam bitrate) format. Pehlay max-tbr chuna
@@ -3043,6 +3054,13 @@ STATIC_FILES = {
     "/chk-logo.png": ("chk-logo.png", "image/png"),
     "/osh-logo.png": ("osh-logo.png", "image/png"),
     "/admin-photo.jpg": ("admin-photo.jpg", "image/jpeg"),
+    "/bh-icon-192.png": ("bh-icon-192.png", "image/png"),
+    "/bh-icon-512.png": ("bh-icon-512.png", "image/png"),
+    "/bh-icon-maskable-512.png": ("bh-icon-maskable-512.png", "image/png"),
+    "/bh-apple-touch-icon.png": ("bh-apple-touch-icon.png", "image/png"),
+    "/bh-brother-logo-v2.png": ("bh-brother-logo-v2.png", "image/png"),
+    "/bh-logo-icon.png": ("bh-logo-icon.png", "image/png"),
+    "/favicon.ico": ("favicon.ico", "image/x-icon"),
 }
 _static_cache = {}
 

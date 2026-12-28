@@ -1,7 +1,7 @@
 {
-  "name": "MS Downloader \u2014 Multi Star",
+  "name": "MS Downloader — Multi Star",
   "short_name": "MS Downloader",
-  "description": "MS DOWNLOADER (Multi Star) by Online Service Hub \u2014 fast multi-platform downloader by Hammad Chaudhry. Babar, Hammad And Mudasir Thaheem.",
+  "description": "MS DOWNLOADER (Multi Star) by Online Service Hub — fast multi-platform downloader by Hammad Chaudhry. Babar, Hammad And Mudasir Thaheem.",
   "lang": "en-US",
   "start_url": "/",
   "scope": "/",
@@ -11,10 +11,22 @@
   "theme_color": "#071233",
   "icons": [
     {
-      "src": "/bh-brother-logo-v2.png?v=ms2",
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "id": "/?bh-v2",
