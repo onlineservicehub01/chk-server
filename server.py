@@ -2610,7 +2610,11 @@ def extract_info(url, force=False, impersonate=False):
         fallback_thread = None
         if is_youtube_url(url):
             def _fallback():
-                if fallback_cancel.wait(6):
+                # Speed (owner 2026-12-28): no head-start delay.
+                # The race starts at once and its proven-bytes
+                # result is taken the moment it lands (below),
+                # instead of after the whole yt-dlp client chain.
+                if fallback_cancel.wait(0):
                     return
                 try:
                     fallback_box["info"] = _youtube_fallback_info(url)
@@ -2636,7 +2640,18 @@ def extract_info(url, force=False, impersonate=False):
                     box["error"] = err
             worker = threading.Thread(target=_extract, daemon=True)
             worker.start()
-            worker.join(budget)
+            # Poll: a fallback result that lands mid-attempt wins
+            # immediately — waiting out every remaining client
+            # budget kept owner downloads at Connecting 0% long
+            # after Invidious had already answered (~11s vs ~50s).
+            deadline = time.time() + budget
+            while worker.is_alive() and time.time() < deadline:
+                if fallback_box.get("info"):
+                    break
+                worker.join(0.25)
+            if fallback_box.get("info"):
+                info = fallback_box["info"]
+                break
             if worker.is_alive():
                 last_error = TimeoutError(
                     "extraction timed out client=%s" % (client or "default"))
@@ -4773,6 +4788,14 @@ class Handler(BaseHTTPRequestHandler):
             if getattr(self, "_response_started", False) \
                     or not self._enhance_enabled(body) or clip_req:
                 raise
+            if is_youtube_url(url) \
+                    and float(info.get("duration") or 0) > 600:
+                # Long YouTube: fast copy retry at 720, never the
+                # slow processed ladder (Connecting 0% again).
+                v2, a2 = choose_streams(info, "720",
+                                        prefer_decode=True)
+                fb = dict(body, quality="720", enhance=False)
+                return self.stream_video(v2, a2, title, fb, info)
             # Processed retry ladder, never plain (owner 5.4MB):
             for q in ("720", "480"):
                 try:
@@ -5026,6 +5049,25 @@ class Handler(BaseHTTPRequestHandler):
         enhance = self._enhance_enabled(body) \
             and output_format not in ("webm", "mkv")
         quality_req = str(body.get("quality") or "best")
+        # FAST PATH (owner 2026-12-28, exact link etdv4aeQJtw):
+        # a 45.75-minute YouTube video through the enhance
+        # re-encode (single-thread x264 on Render free) sits at
+        # Connecting 0% / crawls far below realtime. Long
+        # YouTube downloads with no clip/logo/captions/filters
+        # stream-copy mux instead: same chosen quality, bytes
+        # flow at network speed, playable MP4. Explicit upscale
+        # picks (2160+) keep the enhance path they asked for.
+        _dur = float(info.get("duration") or 0)
+        _is_yt = bool(str(info.get("_chk_source") or "").startswith(
+            ("invidious", "piped"))
+            or "youtube" in str(info.get("extractor_key") or "").lower()
+            or is_youtube_url(str(info.get("webpage_url") or "")))
+        if enhance and _is_yt and _dur > 600 \
+                and not clip.get("duration") and not logo_data \
+                and not captions_burn and not filters \
+                and quality_req not in ("2160", "4320", "8640",
+                                        "17280"):
+            enhance = False
         target_height = int(quality_req) if quality_req.isdigit() else 0
         needs_ffmpeg = bool(enhance or audio_fmt or filters
                             or clip.get("duration")
