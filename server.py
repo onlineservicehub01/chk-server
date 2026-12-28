@@ -4263,7 +4263,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
 
-    def _range_pump(self, source, out, connections, stop):
+    def _range_pump(self, source, out, connections, stop, state=None):
         """Write source bytes to out (ffmpeg pipe) in order, fetched
         on parallel range connections — the same fast path Bulk
         progressive downloads already use. One plain connection to
@@ -4272,10 +4272,14 @@ class Handler(BaseHTTPRequestHandler):
         not. Bounded memory: at most `connections` 2MB ranges held."""
         total = source["total"]
         first = source["first"]
+        if state is None:
+            state = {}
+        state.update(written=0, total=total, complete=False)
         if not total:
             # Unknown total: bounded 256KB ranges, short/416 = EOF.
             try:
                 out.write(first); out.flush()
+                state["written"] += len(first)
                 start = len(first)
                 while not stop.is_set():
                     ranged = dict(source["headers"])
@@ -4289,13 +4293,17 @@ class Handler(BaseHTTPRequestHandler):
                             data = part.read()
                     except urllib.error.HTTPError as http_err:
                         if http_err.code == 416:
+                            state["complete"] = True
                             return
                         raise
                     if not data:
+                        state["complete"] = True
                         return
                     out.write(data); out.flush()
+                    state["written"] += len(data)
                     start += len(data)
                     if len(data) < (256 << 10):
+                        state["complete"] = True
                         return
             except (BrokenPipeError, ConnectionResetError, OSError,
                     ValueError):
@@ -4325,7 +4333,9 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 try:
                     if attempt == 0:
-                        slots.acquire()
+                        while not slots.acquire(timeout=2):
+                            if stop.is_set():
+                                raise ConnectionError("stopped")
                     ranged = dict(source["headers"])
                     ranged["Range"] = "bytes=%d-%d" % (start, end)
                     with open_public(source["url"], headers=ranged,
@@ -4366,6 +4376,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             out.write(first)
             out.flush()
+            state["written"] += len(first)
             for index in range(len(ranges)):
                 with cond:
                     while index not in results:
@@ -4377,7 +4388,10 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 out.write(data)
                 out.flush()
+                state["written"] += len(data)
                 slots.release()
+            state["complete"] = (
+                state["written"] >= (total or 0))
         except (BrokenPipeError, ConnectionResetError, OSError,
                 ValueError):
             pass
@@ -4855,12 +4869,16 @@ class Handler(BaseHTTPRequestHandler):
             cmd += ["-ss", str(float(clip["start"]))]
         if clip.get("duration"):
             cmd += ["-t", str(float(clip["duration"]))]
-        # Fault 3: clipped/too-loud audio -> loudness normalize +
-        # limiter (never above -1.5 dBTP), sync-safe resample.
+        # Fault 3: clipped/too-loud audio -> EBU R128 loudnorm
+        # I=-16 LUFS, TP=-1.5 (owner target). dynaudnorm+volume
+        # measured -11.2 LUFS on the exact TikTok video (still far
+        # too loud); loudnorm I=-16 measured -15.63 LUFS. Limiter
+        # MUST be level=false: alimiter auto make-up gain undid
+        # loudnorm (-14.1 LUFS measured with level on).
         cmd += ["-vn", "-af",
-                "dynaudnorm=f=150:g=15:p=0.85:m=4,volume=-3dB,"
+                "loudnorm=I=-16:TP=-1.5:LRA=11,"
                 "aresample=48000:async=1:first_pts=0,"
-                "alimiter=limit=0.7,"
+                "alimiter=limit=0.84:level=false,"
                 "asetpts=PTS-STARTPTS",
                 "-map_metadata", "-1", "-map_chapters", "-1",
                 "-c:a", "libmp3lame", "-b:a", "192k",
@@ -5281,11 +5299,13 @@ class Handler(BaseHTTPRequestHandler):
                 # both streams rebased to PTS 0, exact trim length.
                 af = []
                 if enhance:
-                    af.append("dynaudnorm=f=150:g=15:p=0.85:m=4")
-                    af.append("volume=-3dB")
+                    # EBU R128 I=-16 LUFS (see MP3 path note:
+                    # dynaudnorm measured -11.2, loudnorm -15.63;
+                    # alimiter level=false or make-up gain undoes it).
+                    af.append("loudnorm=I=-16:TP=-1.5:LRA=11")
                 af.append("aresample=48000:async=1:first_pts=0")
                 if enhance:
-                    af.append("alimiter=limit=0.7")
+                    af.append("alimiter=limit=0.84:level=false")
                 if eff_duration:
                     af.append("atrim=0:%s" % eff_duration)
                 af.append("asetpts=PTS-STARTPTS")
@@ -5329,9 +5349,24 @@ class Handler(BaseHTTPRequestHandler):
                     "-map_metadata", "-1", "-map_chapters", "-1", "pipe:1"]
             out_height = canvas_h or upscale_h \
                 or video_fmt.get("height")
+            # Expected output duration for client-side validation:
+            # a truncated encode (feeder died early) still carries
+            # a moov, so moov-presence alone cannot catch it. The
+            # client compares mvhd/mdhd durations against this and
+            # falls back to the ORIGINAL stream on mismatch.
+            if eff_duration:
+                expected_duration = eff_duration
+            elif src_duration:
+                expected_duration = max(0.0, src_duration - eff_start)
+            elif info.get("duration"):
+                expected_duration = max(
+                    0.0, float(info["duration"]) - eff_start)
+            else:
+                expected_duration = None
             self.run_ffmpeg(cmd, safe_filename(title, ext), ctype,
                         height=out_height,
-                        feeders=feeders)
+                        feeders=feeders,
+                        expected_duration=expected_duration)
         finally:
             for path in temp_files:
                 try:
@@ -5340,20 +5375,32 @@ class Handler(BaseHTTPRequestHandler):
                     pass
 
     def run_ffmpeg(self, cmd, filename, content_type, height=None,
-                   feeders=None):
+                   feeders=None, expected_duration=None):
         if not _ffmpeg_slots.acquire(timeout=180):
             raise ValueError("The server is busy. Please try again "
                              "in a moment.")
         try:
-            return self._run_ffmpeg_locked(cmd, filename, content_type,
-                                           height, feeders=feeders)
+            return self._run_ffmpeg_locked(
+                cmd, filename, content_type, height, feeders=feeders,
+                expected_duration=expected_duration)
         finally:
             _ffmpeg_slots.release()
 
     def _run_ffmpeg_locked(self, cmd, filename, content_type, height=None,
-                           feeders=None):
+                           feeders=None, expected_duration=None):
         feeders = feeders or []
-        stop = threading.Event()
+        # TRUNCATION FIX (shared stop): each feeder gets its OWN
+        # stop event. Before, one shared Event was passed to the
+        # video AND audio pumps and each pump's finally set it —
+        # whichever feeder finished first (usually the small audio
+        # file) aborted the other pump mid-stream, truncating the
+        # video (or the audio: lip-sync/audio-stop). Main thread
+        # aborts via stop_all() only.
+        feeder_stops = []
+        feeder_states = []
+        def stop_all():
+            for ev in feeder_stops:
+                ev.set()
         audio_r = audio_w = None
         pass_fds = ()
         if any(kind == "fd3" for _, _, kind in feeders):
@@ -5399,9 +5446,14 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 out = os.fdopen(audio_w, "wb")
                 audio_w = None
+            feeder_stop = threading.Event()
+            feeder_state = {}
+            feeder_stops.append(feeder_stop)
+            feeder_states.append(feeder_state)
             threading.Thread(
                 target=self._range_pump,
-                args=(source, out, connections, stop),
+                args=(source, out, connections, feeder_stop,
+                      feeder_state),
                 daemon=True).start()
         if audio_w is not None:
             os.close(audio_w)
@@ -5440,7 +5492,7 @@ class Handler(BaseHTTPRequestHandler):
                 size_now = (os.path.getsize(buffered_path)
                             if os.path.exists(buffered_path) else 0)
                 if proc.poll() is not None and size_now < 1024:
-                    stop.set()
+                    stop_all()
                     try:
                         tail = proc.stderr.read().decode(
                             "utf-8", "replace")[-500:]
@@ -5467,6 +5519,9 @@ class Handler(BaseHTTPRequestHandler):
                     filename, content_type, height=height,
                     extra={"X-CHK-Resume": 0, "X-CHK-Total": "",
                            "X-CHK-Total-Exact": "0",
+                           "X-CHK-Expected-Duration":
+                               ("%.3f" % expected_duration)
+                               if expected_duration else "",
                            "X-CHK-Streamed-MP4": "1",
                            "X-CHK-MP4-Header":
                                base64.b64encode(header).decode()})
@@ -5507,9 +5562,18 @@ class Handler(BaseHTTPRequestHandler):
                             proc.kill()
                             raise ConnectionError("encode stalled")
                         time.sleep(0.15)
-                stop.set()
+                stop_all()
                 if proc.returncode != 0:
                     raise ConnectionError("ffmpeg failed mid-stream")
+                truncated = [st for st in feeder_states
+                             if not st.get("complete")]
+                if truncated:
+                    # Feeder died early: output duration is short.
+                    # Bytes already streamed, so the client's
+                    # duration validation is what triggers the
+                    # ORIGINAL fallback; log + abnormal close here.
+                    print("feeder truncated:", truncated, flush=True)
+                    raise ConnectionError("feeder truncated")
                 return
             import select
             ready, _, _ = select.select([proc.stdout], [], [], 30)
@@ -5532,11 +5596,14 @@ class Handler(BaseHTTPRequestHandler):
             self.stream_response(
                 filename, content_type, height=height,
                 extra={"X-CHK-Resume": 0, "X-CHK-Total": "",
-                       "X-CHK-Total-Exact": "0"})
+                       "X-CHK-Total-Exact": "0",
+                       "X-CHK-Expected-Duration":
+                           ("%.3f" % expected_duration)
+                           if expected_duration else ""})
             self.wfile.write(first)
             self.pipe_stream(proc.stdout)
         finally:
-            stop.set()
+            stop_all()
             try:
                 if proc.stdout:
                     proc.stdout.close()

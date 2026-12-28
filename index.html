@@ -2462,6 +2462,7 @@ async function runDownload(item){
       (!totalHeader&&!!res.headers.get("Content-Length"));
     item.actualHeight=Number(res.headers.get("X-CHK-Height")||0);
     const streamedMp4=res.headers.get("X-CHK-Streamed-MP4")==="1";
+    const expectedDuration=Number(res.headers.get("X-CHK-Expected-Duration")||0);
     const mp4HeaderB64=res.headers.get("X-CHK-MP4-Header")||"";
     const reader=res.body.getReader();item.reader=reader;
     let lastT=Date.now(),lastLoaded=item.loaded;
@@ -2498,6 +2499,56 @@ async function runDownload(item){
           const sz=((all[i]<<24)|(all[i+1]<<16)|(all[i+2]<<8)|all[i+3])>>>0;
           if(sz>=8&&i+sz===bodyLen){moovSize=sz;break}}}
       if(!moovSize)throw new Error("stalled");
+      /* Duration validation: a truncated encode still has a moov,
+         so check mvhd + each trak mdhd duration against the
+         server's expected duration. Short video OR short audio
+         (lip-sync/audio-stop) = discard and fall back to the
+         ORIGINAL stream (route_attempt>=3 turns enhance off). */
+      if(expectedDuration>0){
+        const moovStart=bodyLen-moovSize;
+        const u32=o=>((all[o]<<24)|(all[o+1]<<16)|(all[o+2]<<8)|all[o+3])>>>0;
+        const boxDur=(o,end)=>{
+          const ver=all[o+8];
+          if(ver===1){const ts=u32(o+8+4+16);
+            const hi=u32(o+8+4+20),lo=u32(o+8+4+24);
+            return ts?(hi*4294967296+lo)/ts:0}
+          const ts=u32(o+20);return ts?u32(o+24)/ts:0};
+        const durations=[];let movieDur=0;
+        const walk=(start,end,depth)=>{
+          let o=start;
+          while(o+8<=end&&depth<4){
+            let sz=u32(o);const type=String.fromCharCode(all[o+4],all[o+5],all[o+6],all[o+7]);
+            let hdr=8;
+            if(sz===1){sz=u32(o+8)*4294967296+u32(o+12);hdr=16}
+            else if(sz===0)sz=end-o;
+            if(sz<8||o+sz>end)break;
+            if(type==="mvhd")movieDur=boxDur(o,end);
+            else if(type==="trak"){
+              let mdhd=0,handler="";
+              const inner=(a,b,d)=>{
+                let q=a;
+                while(q+8<=b&&d<4){
+                  let qsz=u32(q);const qt=String.fromCharCode(all[q+4],all[q+5],all[q+6],all[q+7]);
+                  let qhdr=8;
+                  if(qsz===1){qsz=u32(q+8)*4294967296+u32(q+12);qhdr=16}
+                  else if(qsz===0)qsz=b-q;
+                  if(qsz<8||q+qsz>b)break;
+                  if(qt==="mdhd")mdhd=boxDur(q,b);
+                  else if(qt==="hdlr")handler=String.fromCharCode(all[q+16],all[q+17],all[q+18],all[q+19]);
+                  else if(qt==="mdia")inner(q+qhdr,q+qsz,d+1);
+                  q+=qsz}};
+              inner(o+hdr,o+sz,0);
+              if(mdhd&&(handler==="vide"||handler==="soun"))durations.push(mdhd)}
+            else if(type==="moov")walk(o+hdr,o+sz,depth+1);
+            o+=sz}};
+        walk(moovStart,bodyLen,0);
+        const tol=Math.max(1.5,expectedDuration*0.04);
+        const short=[movieDur,...durations].filter(d=>d>0&&expectedDuration-d>tol);
+        if(short.length){
+          parts.length=0;item.loaded=0;item.resumeOffset=0;
+          if((item.routeAttempt||0)>=3)throw new Error(t("wrongTry"));
+          item.routeAttempt=3;
+          throw new Error("duration-mismatch")}}
       const mdatSize=bodyLen-moovSize+8;
       hdr[40]=(mdatSize>>>24)&255;hdr[41]=(mdatSize>>>16)&255;
       hdr[42]=(mdatSize>>>8)&255;hdr[43]=mdatSize&255;
@@ -2515,8 +2566,14 @@ async function runDownload(item){
       if(item.canceled)throw new Error("canceled");
       resumeAttempt--;continue}
     const retryable=item.watchdogAbort||e.message==="stalled"||
+      e.message==="duration-mismatch"||
       e.name==="AbortError"||e instanceof TypeError;
-    if((item.loaded||0)>loadedAtAttemptStart){resumeAttempt=0;item.routeAttempt=0}
+    if(e.message==="duration-mismatch"){
+      /* Truncated file discarded above; routeAttempt=3 already
+         set so the retry is the ORIGINAL stream. Never reset it
+         just because bytes had loaded. */
+      item.retryNote=t("retryingRoute").replace("{n}",item.routeAttempt)}
+    else if((item.loaded||0)>loadedAtAttemptStart){resumeAttempt=0;item.routeAttempt=0}
     else if(item.watchdogAbort){
       /* 0 MB par atka: alternate route se dobara, hadd 8 routes,
          phir saaf failed + Resume — kabhi infinite 0 MB nahi. */
