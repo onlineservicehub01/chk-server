@@ -3900,8 +3900,7 @@ PAGE_RENDER.captions=function(main){
  field(t("outlineColor"),'<input type="color" id="c-outline" value="'+esc(c.outlineColor)+'"> <span id="c-outline-hex">'+esc(c.outlineColor)+'</span>')+
  field(t("captionPosition"),sel("c-pos",[["bottom","⬇ "+t("bottom")],["top","⬆ "+t("top")],["middle","↕ "+t("middle")]],c.position))+
  field(t("font"),sel("c-font",CAPTION_FONTS.map(f=>[f,f]),c.font),t("fontNote"))+
- field(t("fontSize"),'<span class="muted">'+esc(t("capSizeSmall"))+'</span> <input type="range" id="c-size-range" min="10" max="48" step="1" value="'+esc(c.fontSize)+'" style="vertical-align:middle"> <span class="muted">'+esc(t("capSizeBig"))+'</span> '+num("c-size",c.fontSize,10,48),t("sizeNote2"))+
- field("Caption Thickness (موٹائی)",'<span class="muted">Thin</span> <input type="range" id="c-thickness" min="0" max="10" step="1" value="'+esc(c.thickness!=null?c.thickness:2)+'" style="vertical-align:middle;width:55%"> <span class="muted">Thick</span> <b id="c-thickness-val">'+esc(c.thickness!=null?c.thickness:2)+'</b>')+'</div>'+
+ field(t("fontSize"),'<span class="muted">'+esc(t("capSizeSmall"))+'</span> <input type="range" id="c-size-range" min="10" max="48" step="1" value="'+esc(c.fontSize)+'" style="vertical-align:middle"> <span class="muted">'+esc(t("capSizeBig"))+'</span> '+num("c-size",c.fontSize,10,48),t("sizeNote2"))+'</div>'+
  '<button class="btn-pale big-btn" id="c-save" style="width:100%;font-size:18px;padding:14px">💾 '+esc(t("saveSettings"))+'</button>'+
  '<p class="muted" style="margin-top:8px">'+esc(t("capSaveNote"))+'</p>'+
  '<div class="panel" style="margin-top:16px"><h3>⬇ '+esc(t("capStep4"))+'</h3>'+
@@ -3912,7 +3911,7 @@ PAGE_RENDER.captions=function(main){
  const readForm=()=>({enabled:chk("c-enabled"),
    source:(document.querySelector("[name=c-source-radio]:checked")||{}).value||"platform",
    textColor:val("c-text"),outlineColor:val("c-outline"),position:val("c-pos"),
-   font:val("c-font"),fontSize:Number(val("c-size"))||18,thickness:Number(val("c-thickness"))||0});
+   font:val("c-font"),fontSize:Number(val("c-size"))||18,thickness:2});
  const refresh=()=>{const cur=readForm();const st=captionPreviewStyle(cur);const sample=$("#c-sample");const badge=$("#c-badge");
    Object.assign(sample.style,{color:st.color,fontFamily:st.fontFamily,fontWeight:st.fontWeight,
      fontSize:st.fontSize,lineHeight:st.lineHeight,textAlign:st.textAlign,textShadow:st.textShadow,
@@ -3925,16 +3924,16 @@ PAGE_RENDER.captions=function(main){
    badge.style.color=cur.enabled?"#052e16":"#fff";
    document.querySelectorAll("[data-cap-src-card]").forEach(card=>{
      card.style.borderColor=card.getAttribute("data-cap-src-card")===cur.source?"#22c55e":"var(--line)"})};
- ["c-enabled","c-text","c-outline","c-pos","c-font","c-size","c-thickness"].forEach(id=>{
+ ["c-enabled","c-text","c-outline","c-pos","c-font","c-size"].forEach(id=>{
    document.getElementById(id).addEventListener("input",refresh);
    document.getElementById(id).addEventListener("change",refresh)});
  document.querySelectorAll("[name=c-source-radio]").forEach(r=>r.addEventListener("change",refresh));
  $("#c-text").oninput=e=>{$("#c-text-hex").textContent=e.target.value.toUpperCase();refresh()};
  $("#c-outline").oninput=e=>{$("#c-outline-hex").textContent=e.target.value.toUpperCase();refresh()};
  $("#c-size-range").oninput=e=>{$("#c-size").value=e.target.value;refresh()};
- $("#c-size").addEventListener("input",e=>{$("#c-size-range").value=e.target.value}); $("#c-thickness").addEventListener("input",e=>{$("#c-thickness-val").textContent=e.target.value;refresh()});
+ $("#c-size").addEventListener("input",e=>{$("#c-size-range").value=e.target.value});
  const cSave=()=>{S.captions=readForm();saveSettings()};
- ["c-enabled","c-text","c-outline","c-pos","c-font","c-size","c-size-range","c-thickness"]
+ ["c-enabled","c-text","c-outline","c-pos","c-font","c-size","c-size-range"]
   .forEach(id=>{document.getElementById(id).addEventListener("input",cSave);
    document.getElementById(id).addEventListener("change",cSave)});
  document.querySelectorAll("[name=c-source-radio]").forEach(r=>
@@ -3945,7 +3944,7 @@ PAGE_RENDER.captions=function(main){
    const next=applyCaptionPreset(readForm(),p);
    $("#c-text").value=next.textColor;$("#c-text-hex").textContent=next.textColor.toUpperCase();
    $("#c-outline").value=next.outlineColor;$("#c-outline-hex").textContent=next.outlineColor.toUpperCase();
-   $("#c-font").value=next.font;$("#c-size").value=next.fontSize;$("#c-size-range").value=next.fontSize;$("#c-thickness").value=next.thickness;$("#c-thickness-val").textContent=next.thickness;
+   $("#c-font").value=next.font;$("#c-size").value=next.fontSize;$("#c-size-range").value=next.fontSize;
    refresh();cSave()};
  document.querySelectorAll("[data-cap-preset]").forEach(bindPreset);
  $("#cap-more").onclick=()=>{const from=capPresetShown;capPresetShown=Math.min(CAPTION_PRESETS.length,capPresetShown+80);
