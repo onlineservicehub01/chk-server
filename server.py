@@ -501,7 +501,9 @@ def store_member_session_ok(email, jti, limit):
     return data_read(check)
 
 
+_recent_unlock={}
 def store_unlock(jti):
+    _recent_unlock[jti]=time.time()
     _session_cache_clear()
     if DATABASE_URL:
         with _Db() as conn, conn.cursor() as cur:
@@ -3641,6 +3643,8 @@ class Handler(BaseHTTPRequestHandler):
         ok, message, info = session_state(payload)
         if not ok:
             return self.send_session_error(message, info)
+        if payload.get("unlocked") and time.time()-_recent_unlock.get(payload["jti"],0)<1800:
+            return self.send_json({**info, "locked": False})
         try:
             store_lock(payload["jti"])
         except Exception:

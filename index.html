@@ -1313,7 +1313,7 @@ async function api(path,opts={}){const headers={"Content-Type":"application/json
   let res;
   try{const ctl=new AbortController();
    const timer=setTimeout(()=>ctl.abort(),retryablePath?60000:25000);
-   try{res=await fetch(path,{...opts,headers,signal:ctl.signal})}
+   try{const hh={...headers};if(session&&session.token)hh.Authorization="Bearer "+session.token;res=await fetch(path,{...opts,headers:hh,signal:ctl.signal})}
    finally{clearTimeout(timer)}}
   catch(e){
    if(retryablePath&&attempt<12){
@@ -1762,7 +1762,7 @@ function markUpdatePending(){
 function registerSW(){if(!("serviceWorker" in navigator))return;
  const hadController=!!navigator.serviceWorker.controller;
  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadController)markUpdatePending()});
- navigator.serviceWorker.register("/sw.js?v=117",{updateViaCache:"none"}).then(reg=>{swReg=reg;reg.update().catch(()=>{});setInterval(()=>{reg.update().catch(()=>{})},60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)reg.update().catch(()=>{})});
+ navigator.serviceWorker.register("/sw.js?v=118",{updateViaCache:"none"}).then(reg=>{swReg=reg;reg.update().catch(()=>{});setInterval(()=>{reg.update().catch(()=>{})},60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)reg.update().catch(()=>{})});
   if(reg.waiting&&navigator.serviceWorker.controller){
    try{reg.waiting.postMessage({type:"SKIP_WAITING"})}catch(e){}
    markUpdatePending()}
@@ -2444,6 +2444,13 @@ async function runDownload(item){
       if(isOffline()){await waitForOnline(item);
         if(item.canceled)throw new Error("canceled")}
     }
+    if(res.status===403&&!item._sessionRetried){item._sessionRetried=true;
+      try{const d=await api("/api/auth/check",{noRetry:true});
+       if(d&&d.token){session.token=d.token;store.set("chk_new_session",session)}
+       item.lastProgressAt=Date.now();continue}catch(e){
+       if(e&&e.code==="locked"){item.paused=true;item.status="waiting";appUnlocked=false;showLock();renderQueue();return}
+       /* session check fail par bhi queue item fail nahi: wait+retry */
+       await new Promise(r=>setTimeout(r,3000));continue}}
     if(!res.ok){let msg=t("wrongTry");try{msg=(await res.json()).error||msg}catch(e){}throw new Error(msg)}
     item.phase="firstbyte";item.retryNote="";item.lastProgressAt=Date.now();renderQueueItem(item);
     const disp=res.headers.get("Content-Disposition")||"";
@@ -3009,7 +3016,8 @@ PAGE_RENDER.run=function(main){
    if(wasUnlocked){appUnlocked=true;
      const g=$("#gate"),a=$("#app");
      if(g)g.style.display="none";if(a)a.style.display="block"}
-   renderHistory();toast(t("freshDone"))};
+   renderHistory();toast(t("freshDone"));
+   api("/api/auth/check",{noRetry:true}).then(d=>{if(d&&d.token&&session){session.token=d.token;store.set("chk_new_session",session)}}).catch(()=>{})};
  $("#r-clear-history").onclick=()=>{if(!historyLog.length)return;
   const gone=historyLog;historyLog=[];saveLocal();renderHistory();
   scheduleUndo(t("undoCleared")+" ("+gone.length+")",null,
