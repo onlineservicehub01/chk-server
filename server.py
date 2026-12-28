@@ -999,6 +999,14 @@ def store_admin_state(search="", page=1, per_page=50):
         with _Db() as conn, conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) FROM chk_members")
             total = cur.fetchone()[0]
+            now_ts = time.time()
+            cur.execute("SELECT COUNT(*) FILTER (WHERE expires IS NULL OR expires > %s),"
+                        " COUNT(*) FILTER (WHERE expires IS NULL),"
+                        " COUNT(*) FILTER (WHERE expires > %s AND expires <= %s)"
+                        " FROM chk_members", (now_ts, now_ts, now_ts + 7 * 86400))
+            _st = cur.fetchone()
+            stats = {"active": _st[0], "lifetime": _st[1], "expiring_7d": _st[2],
+                     "expired": total - _st[0]}
             if search:
                 cur.execute("SELECT COUNT(*) FROM chk_members "
                             "WHERE email ILIKE %s", ("%" + search + "%",))
@@ -1040,8 +1048,14 @@ def store_admin_state(search="", page=1, per_page=50):
                        for e, r in items[offset:offset + per_page]]
             added_admins = [(e, r.get("added"), r.get("expires"))
                             for e, r in sorted(data["admins"].items())]
-            return total, filtered, members, added_admins, data["admin_limit"]
-        total, filtered, members, added_admins, limit = data_read(build)
+            now_ts = time.time()
+            allr = [r for e, r in data["members"].items()]
+            stats = {"active": sum(1 for r in allr if member_active(r)),
+                     "lifetime": sum(1 for r in allr if not r.get("expires")),
+                     "expiring_7d": sum(1 for r in allr if r.get("expires") and now_ts < r["expires"] <= now_ts + 7 * 86400)}
+            stats["expired"] = len(allr) - stats["active"]
+            return total, filtered, members, added_admins, data["admin_limit"], stats
+        total, filtered, members, added_admins, limit, stats = data_read(build)
     presence = store_presence_map(
         [m["email"] for m in members] + [e for e, a, x in added_admins])
     for m in members:
@@ -1066,7 +1080,7 @@ def store_admin_state(search="", page=1, per_page=50):
     return {"members": members, "admins": admins,
             "admin_count": 2 + len(added_admins), "admin_limit": limit,
             "member_count": total, "filtered_count": filtered,
-            "page": page, "per_page": per_page,
+            "page": page, "per_page": per_page, "stats": stats,
             "pages": max(1, -(-filtered // per_page))}
 
 
@@ -1087,6 +1101,14 @@ def store_member_add(email, plan, expires, price, note, device_limit=1):
                  _clean_device_limit(device_limit)))
             cur.execute("SELECT COUNT(*) FROM chk_members")
             total = cur.fetchone()[0]
+            now_ts = time.time()
+            cur.execute("SELECT COUNT(*) FILTER (WHERE expires IS NULL OR expires > %s),"
+                        " COUNT(*) FILTER (WHERE expires IS NULL),"
+                        " COUNT(*) FILTER (WHERE expires > %s AND expires <= %s)"
+                        " FROM chk_members", (now_ts, now_ts, now_ts + 7 * 86400))
+            _st = cur.fetchone()
+            stats = {"active": _st[0], "lifetime": _st[1], "expiring_7d": _st[2],
+                     "expired": total - _st[0]}
             conn.commit()
             return {"ok": True, "member_count": total}
     def add(data):
@@ -1118,6 +1140,14 @@ def store_members_bulk(emails, plan, expires, price, note):
                 added += max(0, cur.rowcount or 0)
             cur.execute("SELECT COUNT(*) FROM chk_members")
             total = cur.fetchone()[0]
+            now_ts = time.time()
+            cur.execute("SELECT COUNT(*) FILTER (WHERE expires IS NULL OR expires > %s),"
+                        " COUNT(*) FILTER (WHERE expires IS NULL),"
+                        " COUNT(*) FILTER (WHERE expires > %s AND expires <= %s)"
+                        " FROM chk_members", (now_ts, now_ts, now_ts + 7 * 86400))
+            _st = cur.fetchone()
+            stats = {"active": _st[0], "lifetime": _st[1], "expiring_7d": _st[2],
+                     "expired": total - _st[0]}
             conn.commit()
         return added, total
     def add(data):
@@ -1200,6 +1230,14 @@ def store_member_remove(email):
                 raise ValueError("This member was not found.")
             cur.execute("SELECT COUNT(*) FROM chk_members")
             total = cur.fetchone()[0]
+            now_ts = time.time()
+            cur.execute("SELECT COUNT(*) FILTER (WHERE expires IS NULL OR expires > %s),"
+                        " COUNT(*) FILTER (WHERE expires IS NULL),"
+                        " COUNT(*) FILTER (WHERE expires > %s AND expires <= %s)"
+                        " FROM chk_members", (now_ts, now_ts, now_ts + 7 * 86400))
+            _st = cur.fetchone()
+            stats = {"active": _st[0], "lifetime": _st[1], "expiring_7d": _st[2],
+                     "expired": total - _st[0]}
             conn.commit()
             return {"ok": True, "member_count": total}
     def remove(data):

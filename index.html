@@ -5635,6 +5635,8 @@ PAGE_RENDER.admin=function(main){
   '<p style="line-height:1.8"><b>'+esc(t("loggedInGmail"))+':</b> '+esc((session&&session.email)||"—")+
   '<br><b>'+esc(t("plan"))+':</b> '+esc((ps&&ps.plan)||session.plan||"—")+
   '<br><b>'+esc(t("expiryDateTime"))+':</b> '+esc(ps&&ps.lifetime?t("lifetimeNoExpiry"):fmtPlanDT(ps&&ps.expires))+'</p></div>':"")+
+ '<div class="panel" style="border-top:3px solid var(--yellow)"><h3>📊 Admin Dashboard</h3><div id="ad-stats" class="row" style="gap:10px;margin-top:10px"></div>'+
+ '<div class="row" style="gap:10px;margin-top:14px"><button class="btn-cyan" id="ad-export">⬇ Export Members CSV</button><button class="btn-blue" id="ad-copy-emails">📋 Copy Member Gmails</button></div></div>'+
  '<div class="panel"><h3>👥 '+esc(t("members"))+' — <span id="ad-mcount">…</span> ('+esc(t("unlimitedMembers"))+')</h3>'+
  '<p class="muted" style="line-height:1.6">'+esc(t("expiryAutoRemoveNote"))+'</p>'+
  field(t("gmail"),'<input type="email" id="ad-m-email" placeholder="name@gmail.com" style="min-width:220px">')+
@@ -5723,6 +5725,8 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
  }).catch(()=>{});
  const render=()=>{if(!state)return;
   $("#ad-mcount").textContent=state.member_count;
+  const _st=state.stats||{};const _card=(icon,label,val,color)=>'<div style="flex:1 1 130px;border:1px solid '+color+';border-radius:14px;padding:14px;text-align:center;background:rgba(4,18,54,.5)"><div style="font-size:26px">'+icon+'</div><div style="font-size:26px;font-weight:900;color:'+color+'">'+val+'</div><div class="muted">'+label+'</div></div>';
+  $("#ad-stats").innerHTML=_card("👥","Total Members",state.member_count,"#38bdf8")+_card("✅","Active",_st.active??"—","#22c55e")+_card("♾️","Lifetime",_st.lifetime??"—","#ffd21f")+_card("⏳","Expiring in 7 Days",_st.expiring_7d??"—","#fb923c")+_card("👑","Admins",state.admin_count+" / "+state.admin_limit,"#c084fc");
   $("#ad-acount").textContent=state.admin_count+" / "+state.admin_limit;
   $("#ad-limit").value=state.admin_limit;
   $("#ad-limit-go").disabled=!state.can_change_limit;
@@ -5845,6 +5849,10 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
    $("#ad-bulk-result").textContent="✔ "+d.added+" / "+d.member_count;
    toast("✔ "+d.added);adPage=1;load()}catch(e){toast(e.message)}};
  $("#ad-refresh").onclick=load;
+ $("#ad-export").onclick=()=>{if(!state)return;const rows=[["Gmail","Plan","Added","Expires","Amount Paid","Note"]].concat(state.members.map(m=>[m.email,m.plan,m.added?new Date(m.added*1000).toISOString():"",m.expires?new Date(m.expires*1000).toISOString():"Lifetime",m.price||"",m.note||""]));
+  const csv=rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(",")).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="ms-downloader-members.csv";a.click();toast("CSV downloaded")};
+ $("#ad-copy-emails").onclick=async()=>{if(!state)return;try{await navigator.clipboard.writeText(state.members.map(m=>m.email).join("\n"));toast("Member Gmails copied")}catch(e){toast(e.message)}};
  const presenceRefresh=setInterval(()=>{
    if(currentPage!=="admin"||!document.body.contains(main)){
      clearInterval(presenceRefresh);return}
