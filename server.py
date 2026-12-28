@@ -3369,9 +3369,11 @@ class Handler(BaseHTTPRequestHandler):
             cached = (mtime, raw, gzip.compress(raw, 6), etag)
             _static_cache[filename] = cached
         etag = cached[3]
-        if self.headers.get("If-None-Match") == etag:
+        if self.headers.get("If-None-Match") == etag and filename not in (
+                "index.html", "sw.js", "manifest.webmanifest"):
             self.send_response(304)
             self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "public, max-age=604800, immutable")
             self.security_headers()
             self.end_headers()
             return
@@ -3399,7 +3401,7 @@ class Handler(BaseHTTPRequestHandler):
                 extra={"Cache-Control": "public, max-age=2"})
         if path == "/api/version" and method == "GET":
             return self.send_json({"build": build_id(), "api": 1},
-                                  extra={"Cache-Control": "public, max-age=10"})
+                                  extra={"Cache-Control": "no-store"})
         if path == "/api/google-config" and method == "GET":
             return self.send_json({"client_id": GOOGLE_CLIENT_ID,
                                    "picker_api_key": GOOGLE_PICKER_API_KEY,

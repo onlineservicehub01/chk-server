@@ -1493,7 +1493,7 @@ const PAGES=[
  ["record","🧾","yourRecord"]];
 let currentPage="run";
 /* ---------------- Chrome Extension link (?url=&quality=) ---------------- */
-const EXT_QUALITIES=["17280","8640","4320","2160","1080","720","480","360","144"];
+const EXT_QUALITIES=["17280","8640","4320","2160","1440","1080","720","480","360","240","144"];
 let extPending=null,extApplied=false,preferredQuality="";
 function canonicalYoutubeUrl(u){
  /* Har YouTube form ek hi watch link: youtube.com (bina www),
@@ -1761,7 +1761,7 @@ function markUpdatePending(){
 function registerSW(){if(!("serviceWorker" in navigator))return;
  const hadController=!!navigator.serviceWorker.controller;
  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadController)markUpdatePending()});
- navigator.serviceWorker.register("/sw.js").then(reg=>{swReg=reg;reg.update().catch(()=>{});
+ navigator.serviceWorker.register("/sw.js?v=113",{updateViaCache:"none"}).then(reg=>{swReg=reg;reg.update().catch(()=>{});setInterval(()=>{reg.update().catch(()=>{})},60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)reg.update().catch(()=>{})});
   if(reg.waiting&&navigator.serviceWorker.controller){
    try{reg.waiting.postMessage({type:"SKIP_WAITING"})}catch(e){}
    markUpdatePending()}
@@ -1825,16 +1825,16 @@ function startPresence(){
 let knownBuild=null;
 function startVersionWatch(){let lastCheck=0;
  const check=async(force)=>{const now=Date.now();
-  if(!force&&now-lastCheck<120000)return;lastCheck=now;
-  try{const d=await (await fetch("/api/version")).json();
+  if(!force&&now-lastCheck<30000)return;lastCheck=now;
+  try{const d=await (await fetch("/api/version",{cache:"no-store"})).json();
   if(!knownBuild){knownBuild=d.build;return}
   if(d.build!==knownBuild){markUpdatePending()}
  }catch(e){}};
  check(true);
  // Silent update check every ~5 minutes with jitter: millions of
  // clients must not poll in lockstep every 60 seconds.
- const loop=()=>{check();setTimeout(loop,300000+Math.random()*120000)};
- setTimeout(loop,300000+Math.random()*120000);
+ const loop=()=>{check();if(swReg)swReg.update().catch(()=>{});setTimeout(loop,60000+Math.random()*30000)};
+ setTimeout(loop,60000+Math.random()*30000);
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){check();if(swReg)swReg.update().catch(()=>{});maybeSilentUpdate()}});
  window.addEventListener("focus",()=>{check();maybeSilentUpdate()})}
 
@@ -1885,7 +1885,7 @@ function setWorker(name,state){const el=document.querySelector('[data-worker="'+
  el.className="worker "+state;const s=el.querySelector(".wstate");if(s)s.textContent=state==="working"?"●":state==="done"?"✔":state==="error"?"✖":t("ready")}
 function setAllWorkers(state){$$(".worker").forEach(w=>setWorker(w.dataset.worker,state))}
 function effectiveQuality(q){const cap={"balanced":"720","small":"480"}[S.sizeMode];
- const order=["144","360","480","720","1080","2160","4320","8640","17280","best"];
+ const order=["144","240","360","480","720","1080","1440","2160","4320","8640","17280","best"];
  if(!cap||q==="best"&&S.sizeMode==="turbo")return q;
  return order.indexOf(q)>order.indexOf(cap)?cap:q}
 function buildDownloadBody(item){
@@ -3801,7 +3801,7 @@ PAGE_RENDER.output=function(main){
  '<div class="panel"><h3>'+esc(t("formatOptions"))+'</h3>'+
  field(t("outputFormat"),sel("o-format",[["mp4","MP4"],["webm","WebM"],["mp3","MP3"],["custom",t("customSeconds")]],S.outputFormat))+
  field(t("customSeconds"),num("o-custom",S.customSeconds,1,86400),t("customSecNote"))+
- field(t("downloadQuality"),sel("o-quality",[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["240","240p"],["144","144p"]],S.quality))+
+ field(t("downloadQuality"),sel("o-quality",[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1440","1440p"],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["240","240p"],["144","144p"]],S.quality))+
  field(t("concurrent"),sel("o-concurrent",[["all",t("concurrentAll")],["1","1"],["2","2"],["4","4"],["8","8"],["16","16"],["32","32"],["64","64"],["128","128"],["256","256"],["400","400"],["1000","1000"]],String(S.concurrent)),t("allAtOnce"))+
  field(t("sizeMode"),sel("o-size",[["balanced","Balanced"],["small","Small"],["turbo","Turbo"],["original","Original"]],S.sizeMode),t("sizeNote"))+
  '<p class="muted" style="color:#4ade80">ℹ '+esc(t("mp4Note"))+'</p></div>'+
@@ -4241,7 +4241,7 @@ PAGE_RENDER.settings=function(main){
  '<div class="panel"><h3>⚡ '+esc(t("speed"))+'</h3>'+
  field(t("concurrent"),sel("s-concurrent",[["all",t("concurrentAll")],["1","1"],["2","2"],["4","4"],["8","8"],["16","16"],["32","32"],["64","64"],["128","128"],["256","256"],["400","400"],["1000","1000"]],String(S.concurrent)),t("allAtOnce"))+
  field(t("sizeMode"),sel("s-size",[["balanced","Balanced"],["small","Small"],["turbo","Turbo"],["original","Original"]],S.sizeMode),t("sizeNote"))+
- field(t("downloadQuality"),sel("s-quality",[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["240","240p"],["144","144p"]],S.quality))+
+ field(t("downloadQuality"),sel("s-quality",[["best",t("best")],["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["2160",t("quality4k")],["1440","1440p"],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["240","240p"],["144","144p"]],S.quality))+
  checkRow("s-datasaver",t("dataSaver"),S.sizeMode==="small")+'</div>'+
  '<div class="row"><button class="btn-pale big-btn" id="s-save">💾 '+esc(t("saveSettings"))+'</button>'+
  '<button class="btn-blue big-btn" id="s-install">⬇ '+esc(t("installApp"))+'</button>'+
