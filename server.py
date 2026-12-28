@@ -4576,6 +4576,29 @@ class Handler(BaseHTTPRequestHandler):
                 if clip.get("duration"):
                     # A clip must never silently become the full video.
                     raise
+                # Processed size/faults fix must not silently become
+                # the plain original (11.1MB TikTok, owner check):
+                # retry processing once on the next candidate at a
+                # capped canvas before any plain fallback.
+                for alt_url, alt_size, alt_h in ordered[1:]:
+                    try:
+                        alt_fmt = {
+                            "url": alt_url, "ext": "mp4",
+                            "height": _height_for_size(
+                                info, alt_size, alt_h),
+                            "http_headers": tiktok_headers(
+                                page_url=url)}
+                        alt_body = dict(body)
+                        if str(alt_body.get("quality") or "best") in (
+                                "best", "17280", "8640", "4320",
+                                "2160", "1440", "1080"):
+                            alt_body["quality"] = "720"
+                        return self.stream_video(
+                            alt_fmt, None, title, alt_body, info)
+                    except Exception:
+                        if getattr(self, "_response_started", False):
+                            raise
+                        continue
                 # Processing failed: plain download beats no download.
         last_err = None
         for media_url, size, fallback_height in ordered:

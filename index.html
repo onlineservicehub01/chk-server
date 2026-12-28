@@ -267,7 +267,7 @@ img{max-width:100%}
   .tiles{grid-template-columns:repeat(2,1fr)}
   .worker{width:calc(33.333% - 7px);min-width:86px}
   .lead-box{width:100%}
-  .res-grid{grid-template-columns:1fr 1fr!important;gap:8px}.modal{padding:16px}
+  .res-grid{grid-template-columns:1fr 1fr!important;gap:6px}.res-grid button{min-height:38px!important;padding:6px 2px!important}.modal{padding:16px}
   .dl-item img.thumb{width:100%;height:auto;aspect-ratio:16/9}
   table{font-size:12.5px}
   th,td{padding:7px 6px}
@@ -1890,7 +1890,7 @@ function effectiveQuality(q){const cap={"balanced":"720","small":"480"}[S.sizeMo
  return order.indexOf(q)>order.indexOf(cap)?cap:q}
 function buildDownloadBody(item){
  const ov=item.profileName?overrides[item.profileName]||{}:{};
- const original=S.originalMode||item.kind==="original"||ov.customSkip;
+ const original=item.kind==="original"||(!item.explicitQuality&&(S.originalMode||ov.customSkip));
  const body={platform:platformOf(item.url),url:item.url,kind:item.kind==="original"?"video":item.kind,
    enhance:!original,
    quality:item.explicitQuality?(item.quality||S.quality):effectiveQuality(item.quality||S.quality),
@@ -2400,7 +2400,7 @@ async function runDownload(item){
  setWorker("download","working");if(item.clip)setWorker("clip","working");
  try{
   if(S.general.skipDuplicates&&historyLog.some(h=>h.url===item.url&&h.kind===item.kind&&!item.clip&&!item.force)){
-    item.status="done";item.note="duplicate";renderQueue();pumpQueue();return}
+    item.status="skipped";item.note="duplicate";item.loaded=0;item.total=0;renderQueue();pumpQueue();return}
   const parts=[];let res=null;
   /* Auto-resume watchdog: bytes aane ke baad ~3s stall par exact
      byte se Range resume. Headers se pehle (extraction/resolver)
@@ -2750,7 +2750,7 @@ function itemHtml(item){
  const statusText=(item.status==="downloading"||item.status==="waiting")&&item.paused?t("paused"):
    item.status==="downloading"?(item.retryNote||(item.phase==="starting"?(Date.now()-(item.startedAt||Date.now())>8000?t("queueWait"):t("connecting")):item.phase==="firstbyte"?t("waitingFirstByte"):t("downloading"))):
    item.status==="saving"?t("savingFile"):item.status==="save-failed"?t("saveFailed"):
-   item.status==="done"?t("downloaded"):item.status==="failed"?t("failed"):
+   item.status==="done"?t("downloaded"):item.status==="skipped"?"Skipped (already downloaded)":item.status==="failed"?t("failed"):
    item.status==="canceled"?t("cancel"):t("waiting");
  return '<div class="dl-item" id="dl-'+item.id+'"><div class="row" style="align-items:flex-start">'+
   (item.thumbnail?'<img class="thumb" src="'+esc(item.thumbnail)+'" alt="">':"")+
@@ -2895,7 +2895,7 @@ function askResolution(cb,force){
     ORIGINAL + all resolutions. Choice remembered (S.directQuality
     + S.quality, saved/synced); tap = download starts at once. */
  const remembered=S.directQuality||S.quality||"best";
- const opts=[["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["original","ORIGINAL"],["best",t("best")],["2160",t("quality4k")],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["240","240p"],["144","144p"]];
+ const opts=[["17280",t("quality32k")],["8640",t("quality16k")],["4320",t("quality8k")],["original","ORIGINAL"],["best",t("best")],["2160",t("quality4k")],["1440","1440p"],["1080","1080p"],["720","720p"],["480","480p"],["360","360p"],["240","240p"],["144","144p"]];
  modal('<h3>'+esc(t("chooseRes"))+'</h3>'+
   '<p class="muted" style="line-height:1.6;margin-bottom:6px">'+esc(t("resRemembered"))+'</p>'+
   '<p class="muted" style="line-height:1.6;margin-bottom:12px">'+esc(t("resNote"))+'</p>'+
@@ -2975,7 +2975,7 @@ PAGE_RENDER.run=function(main){
      const quality=choice==="original"?"best":choice;
      links.forEach(u=>downloadWithClips(u,kind,quality,
        "Direct Links",{batchTotal:links.length,
-       explicitQuality:true}));
+       explicitQuality:true,force:true}));
      directBox.value="";directCount();
      toast(t("directLinkStarted").replace("{n}",String(links.length)),5000);
      renderQueue();updateRunStatus()},true)};
