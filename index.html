@@ -1762,7 +1762,7 @@ function markUpdatePending(){
 function registerSW(){if(!("serviceWorker" in navigator))return;
  const hadController=!!navigator.serviceWorker.controller;
  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadController)markUpdatePending()});
- navigator.serviceWorker.register("/sw.js?v=113",{updateViaCache:"none"}).then(reg=>{swReg=reg;reg.update().catch(()=>{});setInterval(()=>{reg.update().catch(()=>{})},60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)reg.update().catch(()=>{})});
+ navigator.serviceWorker.register("/sw.js?v=115",{updateViaCache:"none"}).then(reg=>{swReg=reg;reg.update().catch(()=>{});setInterval(()=>{reg.update().catch(()=>{})},60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)reg.update().catch(()=>{})});
   if(reg.waiting&&navigator.serviceWorker.controller){
    try{reg.waiting.postMessage({type:"SKIP_WAITING"})}catch(e){}
    markUpdatePending()}
@@ -2574,12 +2574,15 @@ async function runDownload(item){
          set so the retry is the ORIGINAL stream. Never reset it
          just because bytes had loaded. */
       item.retryNote=t("retryingRoute").replace("{n}",item.routeAttempt)}
-    else if((item.loaded||0)>loadedAtAttemptStart){resumeAttempt=0;item.routeAttempt=0}
     else if(item.watchdogAbort){
+      /* Processed stall after some bytes (v115): routeAttempt
+         must still climb so server retries PROCESSED lower
+         (720 then 480). Resetting it here repeated the same
+         1080 encode forever on Render free. */
       /* 0 MB par atka: alternate route se dobara, hadd 8 routes,
          phir saaf failed + Resume — kabhi infinite 0 MB nahi. */
       item.routeAttempt=(item.routeAttempt||0)+1;
-      if(item.routeAttempt>8)throw new Error(t("wrongTry"));
+      if(item.routeAttempt>6)throw new Error(t("wrongTry"));
       item.retryNote=t("retryingRoute").replace("{n}",item.routeAttempt)}
     if(!retryable||resumeAttempt>=60)throw e;
     item.speed=0;renderQueueItem(item);

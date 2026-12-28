@@ -4632,7 +4632,22 @@ class Handler(BaseHTTPRequestHandler):
         # Alternate route on 0-byte retries: step quality down so a
         # dead format route is replaced, not repeated forever.
         route = int(body.get("route_attempt") or 0)
-        if route >= 4 and quality in ("best", "17280", "8640", "4320",
+        # Processed fallback ladder (v115): a stalled/failed
+        # processed attempt retries PROCESSED at a lower canvas
+        # (never plain original, never same-size forever).
+        # ORIGINAL / enhance-off untouched.
+        if self._enhance_enabled(body) and kind == "video":
+            if route >= 3 and quality in (
+                    "best", "17280", "8640", "4320", "2160",
+                    "1440", "1080", "720"):
+                quality = "480"
+            elif route >= 1 and quality in (
+                    "best", "17280", "8640", "4320", "2160",
+                    "1440", "1080"):
+                quality = "720"
+            if quality != str(body.get("quality") or "best"):
+                body = dict(body, quality=quality)
+        elif route >= 4 and quality in ("best", "17280", "8640", "4320",
                                       "2160", "1080", "720"):
             quality = "480"
         elif route >= 2 and quality in ("best", "17280", "8640",
@@ -4906,7 +4921,7 @@ class Handler(BaseHTTPRequestHandler):
         # MUST be level=false: alimiter auto make-up gain undid
         # loudnorm (-14.1 LUFS measured with level on).
         cmd += ["-vn", "-af",
-                "loudnorm=I=-16:TP=-1.5:LRA=11,"
+                "dynaudnorm=f=150:g=15:p=0.9:m=5,volume=-6dB,"
                 "aresample=48000:async=1:first_pts=0,"
                 "alimiter=limit=0.84:level=false,"
                 "asetpts=PTS-STARTPTS",
@@ -5062,7 +5077,7 @@ class Handler(BaseHTTPRequestHandler):
                 for th in threads:
                     th.start()
                 for th in threads:
-                    th.join(25)
+                    th.join(10)
                 for i, fmt in enumerate(ordered):
                     if results.get(i):
                         return fmt, results[i]
@@ -5095,7 +5110,7 @@ class Handler(BaseHTTPRequestHandler):
             for th in check_threads:
                 th.start()
             for th in check_threads:
-                th.join(15)
+                th.join(10)
             video_fmt, video_src = alive.get("v", (video_fmt, None))
             if audio_fmt:
                 audio_fmt, audio_src = alive.get("a", (audio_fmt, None))
@@ -5251,16 +5266,22 @@ class Handler(BaseHTTPRequestHandler):
                     chain.append("hqdn3d=1.0:1.0:3:3")
                     chain.append("unsharp=3:3:0.4:3:3:0.0")
                     if not canvas_w:
-                        back_h = upscale_h or min(src_h, 1920) \
-                            if not target_height else (upscale_h or src_h)
+                        # Picker cap is real (v115): 1080 choice
+                        # must not encode 1920 (3.1x pixels, live
+                        # processed fail on Render free).
+                        back_h = upscale_h or min(
+                            src_h, target_height or 1920)
                         chain.append(
                             f"scale=-2:{back_h}:flags=bilinear")
                 else:
                     chain.append("hqdn3d=1.0:1.0:3:3")
                     chain.append("unsharp=3:3:0.4:3:3:0.0")
-                    if not canvas_w and upscale_h:
+                    if not canvas_w and (upscale_h or (
+                            target_height and src_h
+                            and src_h > target_height)):
                         chain.append(
-                            f"scale=-2:{upscale_h}:flags=bilinear")
+                            "scale=-2:%d:flags=bilinear"
+                            % (upscale_h or target_height))
                 chain.append("format=yuv420p")
                 chain.append("setpts=PTS-STARTPTS")
             elif reencode and output_format != "webm":
@@ -5329,10 +5350,12 @@ class Handler(BaseHTTPRequestHandler):
                 # both streams rebased to PTS 0, exact trim length.
                 af = []
                 if enhance:
-                    # EBU R128 I=-16 LUFS (see MP3 path note:
-                    # dynaudnorm measured -11.2, loudnorm -15.63;
-                    # alimiter level=false or make-up gain undoes it).
-                    af.append("loudnorm=I=-16:TP=-1.5:LRA=11")
+                    # Cheap loudness (v115): loudnorm upsamples to
+                    # 192kHz internally and stalled/OOM'd Render
+                    # free processed downloads. dynaudnorm+
+                    # volume=-6dB measured -16.8 LUFS on owner
+                    # TikTok, ~9x faster; alimiter level=false.
+                    af.append("dynaudnorm=f=150:g=15:p=0.9:m=5,volume=-6dB")
                 af.append("aresample=48000:async=1:first_pts=0")
                 if enhance:
                     af.append("alimiter=limit=0.84:level=false")
@@ -5358,7 +5381,9 @@ class Handler(BaseHTTPRequestHandler):
                         # quality, ~2x tez.
                         "-preset", "ultrafast",
                         "-crf", "25" if enhance else "21",
-                        "-x264-params", "cabac=1:threads=1:sliced-threads=0:rc-lookahead=0",
+                        "-x264-params", "cabac=0:ref=1:me=dia:subq=0:trellis=0:"
+                        "aq-mode=0:mbtree=0:weightp=0:8x8dct=0:"
+                        "threads=1:sliced-threads=0:rc-lookahead=0",
                         # No B-frames: first video PTS = 0 exactly
                         # like audio (lip sync, gallery/WhatsApp).
                         "-bf", "0",
@@ -5375,7 +5400,7 @@ class Handler(BaseHTTPRequestHandler):
                         "-f", "mp4"]
                 ext, ctype = "mp4", "video/mp4"
             cmd += ["-flush_packets", "1"]
-            cmd += ["-max_muxing_queue_size", "1024",
+            cmd += ["-max_muxing_queue_size", "256",
                     "-map_metadata", "-1", "-map_chapters", "-1", "pipe:1"]
             out_height = canvas_h or upscale_h \
                 or video_fmt.get("height")
@@ -5510,7 +5535,7 @@ class Handler(BaseHTTPRequestHandler):
                 while time.time() < first_deadline:
                     size_now = (os.path.getsize(buffered_path)
                                 if os.path.exists(buffered_path) else 0)
-                    if size_now > sent_from + (64 << 10):
+                    if size_now > sent_from + (8 << 10):
                         with open(buffered_path, "rb") as fh:
                             header = fh.read(sent_from)
                         break
