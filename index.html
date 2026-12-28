@@ -5635,7 +5635,10 @@ PAGE_RENDER.admin=function(main){
   '<br><b>'+esc(t("plan"))+':</b> '+esc((ps&&ps.plan)||session.plan||"—")+
   '<br><b>'+esc(t("expiryDateTime"))+':</b> '+esc(ps&&ps.lifetime?t("lifetimeNoExpiry"):fmtPlanDT(ps&&ps.expires))+'</p></div>':"")+
  '<div class="panel" style="border-top:3px solid var(--yellow)"><h3>📊 Admin Dashboard</h3><div id="ad-stats" class="row" style="gap:10px;margin-top:10px"></div>'+
- '<div class="row" style="gap:10px;margin-top:14px"><button class="btn-cyan" id="ad-export">⬇ Export Members CSV</button><button class="btn-blue" id="ad-copy-emails">📋 Copy Member Gmails</button></div></div>'+
+ '<div class="row" style="gap:10px;margin-top:14px"><button class="btn-cyan" id="ad-export">⬇ Export Members CSV</button><button class="btn-blue" id="ad-copy-emails">📋 Copy Member Gmails</button></div>'+
+ '<div id="ad-plans" class="muted" style="margin-top:12px;line-height:1.7"></div>'+
+ '<div class="row" style="gap:8px;margin-top:12px"><b>Filter:</b>'+
+ [["all","All"],["active","✅ Active"],["lifetime","♾️ Lifetime"],["expiring","⏳ Expiring 7 Days"],["online","🟢 Online Now"]].map(f=>'<button class="btn-ghost" data-ad-filter="'+f[0]+'">'+f[1]+'</button>').join("")+'</div></div>'+
  '<div class="panel"><h3>👥 '+esc(t("members"))+' — <span id="ad-mcount">…</span> ('+esc(t("unlimitedMembers"))+')</h3>'+
  '<p class="muted" style="line-height:1.6">'+esc(t("expiryAutoRemoveNote"))+'</p>'+
  field(t("gmail"),'<input type="email" id="ad-m-email" placeholder="name@gmail.com" style="min-width:220px">')+
@@ -5725,7 +5728,8 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
  const render=()=>{if(!state)return;
   $("#ad-mcount").textContent=state.member_count;
   const _st=state.stats||{};const _card=(icon,label,val,color)=>'<div style="flex:1 1 130px;border:1px solid '+color+';border-radius:14px;padding:14px;text-align:center;background:rgba(4,18,54,.5)"><div style="font-size:26px">'+icon+'</div><div style="font-size:26px;font-weight:900;color:'+color+'">'+val+'</div><div class="muted">'+label+'</div></div>';
-  $("#ad-stats").innerHTML=_card("👥","Total Members",state.member_count,"#38bdf8")+_card("✅","Active",_st.active??"—","#22c55e")+_card("♾️","Lifetime",_st.lifetime??"—","#ffd21f")+_card("⏳","Expiring in 7 Days",_st.expiring_7d??"—","#fb923c")+_card("👑","Admins",state.admin_count+" / "+state.admin_limit,"#c084fc");
+  $("#ad-stats").innerHTML=_card("👥","Total Members",state.member_count,"#38bdf8")+_card("✅","Active",_st.active??"—","#22c55e")+_card("♾️","Lifetime",_st.lifetime??"—","#ffd21f")+_card("⏳","Expiring in 7 Days",_st.expiring_7d??"—","#fb923c")+_card("👑","Admins",state.admin_count+" / "+state.admin_limit,"#c084fc")+_card("💰","Total Revenue",_st.revenue!=null?Number(_st.revenue).toLocaleString():"—","#4ade80");
+  const _pb=$("#ad-plans");if(_pb)_pb.innerHTML="<b>Plan Breakdown:</b> "+Object.entries(_st.plans||{}).map(([k,v])=>esc(k)+": <b>"+v+"</b>").join(" &nbsp;•&nbsp; ");
   $("#ad-acount").textContent=state.admin_count+" / "+state.admin_limit;
   $("#ad-limit").value=state.admin_limit;
   $("#ad-limit-go").disabled=!state.can_change_limit;
@@ -5742,7 +5746,7 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
   $("#ad-next").disabled=state.page>=state.pages;
   $("#ad-members").innerHTML=members.length?'<div class="table-wrap"><table><tr><th>'+esc(t("gmail"))+'</th><th>'+esc(t("plan"))+'</th><th>'+esc(t("added"))+'</th><th>'+esc(t("expires"))+'</th><th>'+esc(t("status"))+'</th><th></th></tr>'+
    members.map(m=>{const left=m.expires?Math.max(0,Math.ceil((m.expires-Date.now()/1000)/86400)):null;
-    return '<tr><td><b>'+esc(m.email)+'</b>'+(m.price?'<div class="muted">'+esc(m.price)+'</div>':"")+(m.note?'<div class="muted">'+esc(m.note)+'</div>':"")+'</td>'+
+    return '<tr data-ad-row="1" data-active="'+(m.active?1:0)+'" data-lifetime="'+(m.expires?0:1)+'" data-expiring="'+(m.expires&&m.expires>Date.now()/1000&&m.expires<=Date.now()/1000+7*86400?1:0)+'" data-online="'+(m.online?1:0)+'"><td><b>'+esc(m.email)+'</b>'+(m.price?'<div class="muted">'+esc(m.price)+'</div>':"")+(m.note?'<div class="muted">'+esc(m.note)+'</div>':"")+'</td>'+
     '<td>'+esc(m.plan)+'</td><td>'+fmtDate(m.added)+'</td>'+
     '<td>'+(m.expires?fmtDate(m.expires)+' ('+left+' '+esc(t("remainingDays"))+')':esc(t("lifetime")))+'</td>'+
     '<td>'+presenceCell(m)+'<div class="muted">📱 '+esc(t("deviceLimit"))+': '+
@@ -5848,6 +5852,9 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
    $("#ad-bulk-result").textContent="✔ "+d.added+" / "+d.member_count;
    toast("✔ "+d.added);adPage=1;load()}catch(e){toast(e.message)}};
  $("#ad-refresh").onclick=load;
+ document.querySelectorAll("[data-ad-filter]").forEach(b=>b.onclick=()=>{const f=b.getAttribute("data-ad-filter");
+   document.querySelectorAll("[data-ad-row]").forEach(r=>{r.style.display=(f==="all"||r.getAttribute("data-"+f)==="1")?"":"none"});
+   toast("Filter: "+b.textContent)});
  $("#ad-export").onclick=()=>{if(!state)return;const rows=[["Gmail","Plan","Added","Expires","Amount Paid","Note"]].concat(state.members.map(m=>[m.email,m.plan,m.added?new Date(m.added*1000).toISOString():"",m.expires?new Date(m.expires*1000).toISOString():"Lifetime",m.price||"",m.note||""]));
   const csv=rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(",")).join("\n");
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="ms-downloader-members.csv";a.click();toast("CSV downloaded")};

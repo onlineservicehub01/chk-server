@@ -1007,6 +1007,11 @@ def store_admin_state(search="", page=1, per_page=50):
             _st = cur.fetchone()
             stats = {"active": _st[0], "lifetime": _st[1], "expiring_7d": _st[2],
                      "expired": total - _st[0]}
+            cur.execute("SELECT plan, COUNT(*) FROM chk_members GROUP BY plan")
+            stats["plans"] = {r[0] or "—": r[1] for r in cur.fetchall()}
+            cur.execute("SELECT price FROM chk_members WHERE price IS NOT NULL AND price <> ''")
+            import re as _re
+            stats["revenue"] = sum(float(_re.sub(r"[^0-9.]", "", r[0]) or 0) for r in cur.fetchall())
             if search:
                 cur.execute("SELECT COUNT(*) FROM chk_members "
                             "WHERE email ILIKE %s", ("%" + search + "%",))
@@ -1054,6 +1059,11 @@ def store_admin_state(search="", page=1, per_page=50):
                      "lifetime": sum(1 for r in allr if not r.get("expires")),
                      "expiring_7d": sum(1 for r in allr if r.get("expires") and now_ts < r["expires"] <= now_ts + 7 * 86400)}
             stats["expired"] = len(allr) - stats["active"]
+            import re as _re
+            stats["revenue"] = sum(float(_re.sub(r"[^0-9.]", "", str(r.get("price") or "")) or 0) for r in allr)
+            stats["plans"] = {}
+            for r in allr:
+                stats["plans"][r.get("plan") or "—"] = stats["plans"].get(r.get("plan") or "—", 0) + 1
             return total, filtered, members, added_admins, data["admin_limit"], stats
         total, filtered, members, added_admins, limit, stats = data_read(build)
     presence = store_presence_map(
@@ -1109,6 +1119,11 @@ def store_member_add(email, plan, expires, price, note, device_limit=1):
             _st = cur.fetchone()
             stats = {"active": _st[0], "lifetime": _st[1], "expiring_7d": _st[2],
                      "expired": total - _st[0]}
+            cur.execute("SELECT plan, COUNT(*) FROM chk_members GROUP BY plan")
+            stats["plans"] = {r[0] or "—": r[1] for r in cur.fetchall()}
+            cur.execute("SELECT price FROM chk_members WHERE price IS NOT NULL AND price <> ''")
+            import re as _re
+            stats["revenue"] = sum(float(_re.sub(r"[^0-9.]", "", r[0]) or 0) for r in cur.fetchall())
             conn.commit()
             return {"ok": True, "member_count": total}
     def add(data):
@@ -1148,6 +1163,11 @@ def store_members_bulk(emails, plan, expires, price, note):
             _st = cur.fetchone()
             stats = {"active": _st[0], "lifetime": _st[1], "expiring_7d": _st[2],
                      "expired": total - _st[0]}
+            cur.execute("SELECT plan, COUNT(*) FROM chk_members GROUP BY plan")
+            stats["plans"] = {r[0] or "—": r[1] for r in cur.fetchall()}
+            cur.execute("SELECT price FROM chk_members WHERE price IS NOT NULL AND price <> ''")
+            import re as _re
+            stats["revenue"] = sum(float(_re.sub(r"[^0-9.]", "", r[0]) or 0) for r in cur.fetchall())
             conn.commit()
         return added, total
     def add(data):
@@ -1238,6 +1258,11 @@ def store_member_remove(email):
             _st = cur.fetchone()
             stats = {"active": _st[0], "lifetime": _st[1], "expiring_7d": _st[2],
                      "expired": total - _st[0]}
+            cur.execute("SELECT plan, COUNT(*) FROM chk_members GROUP BY plan")
+            stats["plans"] = {r[0] or "—": r[1] for r in cur.fetchall()}
+            cur.execute("SELECT price FROM chk_members WHERE price IS NOT NULL AND price <> ''")
+            import re as _re
+            stats["revenue"] = sum(float(_re.sub(r"[^0-9.]", "", r[0]) or 0) for r in cur.fetchall())
             conn.commit()
             return {"ok": True, "member_count": total}
     def remove(data):
