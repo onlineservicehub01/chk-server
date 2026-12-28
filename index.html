@@ -190,7 +190,7 @@ input[type=color]{width:64px;height:36px;padding:2px}
 .about-intro{color:var(--muted);line-height:1.75;max-width:720px;margin:16px auto 0;font-size:14.5px}
 .about-owner{display:flex;gap:20px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:16px;background:linear-gradient(160deg,rgba(20,80,200,.5),rgba(4,18,54,.88));padding:22px;margin-bottom:16px;box-shadow:0 14px 34px rgba(0,0,0,.3)}
 .about-photo-frame{flex:0 0 auto;padding:5px;border-radius:20px;background:linear-gradient(150deg,var(--yellow),#06b6d4 55%,#1d4ed8);box-shadow:0 14px 36px rgba(6,182,212,.4)}
-.about-photo-frame img{width:168px;height:168px;border-radius:16px;object-fit:cover;display:block}
+.about-photo-frame img{width:168px;height:168px;border-radius:16px;object-fit:contain;object-position:center bottom;background:#18181c;display:block}
 .about-owner-info{flex:1;min-width:min(260px,100%)}
 .about-owner-info h3{color:#fff;font-size:26px;font-weight:900;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .about-owner-info h3 .tick svg{width:24px;height:24px}
@@ -4595,7 +4595,7 @@ PAGE_RENDER.about=function(main){
  '<div class="about-tagline">'+esc(t("fastDownloader"))+' — '+esc(t("aboutSince"))+'</div>'+
  '<p class="about-intro">'+esc(t("aboutIntro"))+'</p></section>'+
  '<section class="about-owner">'+
- '<div class="about-photo-frame"><img src="/admin-photo.jpg?v=ms4" alt="Hammad Chaudhry"></div>'+
+ '<div class="about-photo-frame"><img src="/admin-photo.jpg?v=ms5" alt="Hammad Chaudhry"></div>'+
  '<div class="about-owner-info"><h3>Hammad Chaudhry <span class="tick">'+TICK+'</span> '+badge+'</h3>'+
  '<div class="about-owner-title">'+esc(t("officialAdmin"))+': Hammad Chaudhry — '+esc(t("founderOwner"))+'</div>'+
  '<div class="about-owner-title" style="margin-top:6px">👔 '+esc(t("managerWord"))+': Babar Thaheem</div>'+
