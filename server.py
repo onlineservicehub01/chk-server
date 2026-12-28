@@ -4081,8 +4081,8 @@ class Handler(BaseHTTPRequestHandler):
         the stream: workers block when the write side is paused;
         cancel/disconnect stops the workers). If the CDN ignores
         Range, it falls back to a plain single stream."""
-        range_size = 2 << 20
-        first_size = 256 << 10
+        range_size = 1 << 20
+        first_size = 128 << 10
         resume_from = max(0, int(resume_from or 0))
         first_headers = dict(headers or {})
         first_headers["Range"] = "bytes=%d-%d" % (
@@ -4119,7 +4119,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("resume not possible")
         # No-total proxy (Invidious): resume IS possible by bounded
         # Range; rejecting it made every client retry fail live.
-        if not total or total - resume_from < (8 << 20):
+        if not total or total - resume_from < (2 << 20):
             # Single stream, but with an auto-resume watchdog: if the
             # upstream stalls or drops, re-request the remaining
             # bytes by Range from the exact byte reached, within
@@ -4229,7 +4229,7 @@ class Handler(BaseHTTPRequestHandler):
         results = {}
         cond = threading.Condition()
         stop = threading.Event()
-        slots = threading.Semaphore(8)  # max 8x2MB buffered per download
+        slots = threading.Semaphore(12)  # max 12x1MB buffered per download
 
         def fetch(index, start, end):
             try:
