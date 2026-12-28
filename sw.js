@@ -1,4 +1,4 @@
-const CACHE = "chk-shell-ms-downloader-v118";
+const CACHE = "chk-shell-ms-downloader-v120";
 // NOTE: cache cleanup only deletes old shell caches; localStorage
 // (settings, profiles, Google connection) is never touched by updates.
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png",
@@ -9,7 +9,7 @@ self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c =>
     // Fail-open per file: one missing shell file must never kill
     // SW install (that also breaks Chrome "Install app").
-    Promise.all(SHELL.map(u => fetch(u + (u === "/" ? "?v=117" : ""),
+    Promise.all(SHELL.map(u => fetch(u + (u === "/" ? "?v=120" : ""),
       {cache: "no-store"}).then(r => r.ok ? c.put(u, r) : null)
       .catch(() => {})))));
 });
@@ -27,7 +27,7 @@ self.addEventListener("fetch", e => {
   if (e.request.mode === "navigate" || url.pathname === "/" || url.pathname === "/index.html") {
     // Cache-bust + no-store: a stale index (old picker / old
     // duplicate logic) must never survive a deploy.
-    e.respondWith(fetch("/?v=117&t=" + Date.now(), {cache: "no-store"}).then(r => {
+    e.respondWith(fetch("/?v=120&t=" + Date.now(), {cache: "no-store"}).then(r => {
       const copy = r.clone();
       caches.open(CACHE).then(c => c.put("/", copy));
       return r;

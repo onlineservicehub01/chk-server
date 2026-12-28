@@ -41,6 +41,8 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
+import hammad_assets
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = int(os.environ.get("PORT", "8080"))
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
@@ -3066,6 +3068,25 @@ STATIC_FILES = {
 }
 _static_cache = {}
 
+# Hammad photo assets embedded as base64 (2026-12-28): the composite MS
+# logo now carries Hammad's new photo in the center (Mudasir and Babar
+# photos unchanged), plus matching icon sizes and Hammad's admin photo.
+_EMBEDDED_ASSETS = {
+    "chk-logo.png": hammad_assets.LOGO512,
+    "icon-512.png": hammad_assets.LOGO512,
+    "bh-icon-512.png": hammad_assets.LOGO512,
+    "bh-logo-icon.png": hammad_assets.LOGO512,
+    "bh-brother-logo-v2.png": hammad_assets.LOGO512,
+    "icon-192.png": hammad_assets.ICON192,
+    "bh-icon-192.png": hammad_assets.ICON192,
+    "apple-touch-icon.png": hammad_assets.APPLE180,
+    "bh-apple-touch-icon.png": hammad_assets.APPLE180,
+    "icon-maskable-512.png": hammad_assets.MASKABLE512,
+    "bh-icon-maskable-512.png": hammad_assets.MASKABLE512,
+    "favicon.ico": hammad_assets.FAVICON,
+    "admin-photo.jpg": hammad_assets.ADMIN_JPG,
+}
+
 
 _build_id_cache = [0.0, ""]
 
@@ -3358,18 +3379,25 @@ class Handler(BaseHTTPRequestHandler):
 
     def serve_static(self, path):
         filename, content_type = STATIC_FILES[path]
-        full = os.path.join(ROOT, filename)
-        try:
-            mtime = os.path.getmtime(full)
-        except OSError:
-            return self.send_json({"error": "Not found."}, 404)
         cached = _static_cache.get(filename)
-        if not cached or cached[0] != mtime:
-            with open(full, "rb") as fh:
-                raw = fh.read()
-            etag = '"' + hashlib.sha256(raw).hexdigest()[:16] + '"'
-            cached = (mtime, raw, gzip.compress(raw, 6), etag)
-            _static_cache[filename] = cached
+        if filename in _EMBEDDED_ASSETS:
+            if not cached:
+                raw = base64.b64decode(_EMBEDDED_ASSETS[filename])
+                etag = '"' + hashlib.sha256(raw).hexdigest()[:16] + '"'
+                cached = (0, raw, gzip.compress(raw, 6), etag)
+                _static_cache[filename] = cached
+        else:
+            full = os.path.join(ROOT, filename)
+            try:
+                mtime = os.path.getmtime(full)
+            except OSError:
+                return self.send_json({"error": "Not found."}, 404)
+            if not cached or cached[0] != mtime:
+                with open(full, "rb") as fh:
+                    raw = fh.read()
+                etag = '"' + hashlib.sha256(raw).hexdigest()[:16] + '"'
+                cached = (mtime, raw, gzip.compress(raw, 6), etag)
+                _static_cache[filename] = cached
         etag = cached[3]
         if self.headers.get("If-None-Match") == etag and filename not in (
                 "index.html", "sw.js", "manifest.webmanifest"):
