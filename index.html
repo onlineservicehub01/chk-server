@@ -295,7 +295,20 @@ img{max-width:100%}
 @keyframes splashBar{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
 @media (prefers-reduced-motion:reduce){#splash img,#splash .s-name,
  #splash .s-sub{animation:none}#splash .s-bar i{animation:none;width:100%}}
-.dl-item{padding:6px 10px!important;margin:6px 0!important}.dl-item img{width:64px!important;height:36px!important}.gate-card{background:linear-gradient(160deg,#071233,#123a9a)!important;border:2px solid gold!important;border-radius:28px!important;box-shadow:0 0 50px #ffd70066!important}.gate-card img{border-radius:50%!important;border:4px solid gold!important}.worker-fig{animation:walk 1s infinite alternate}@keyframes walk{from{transform:translateX(-4px) rotate(-3deg)}to{transform:translateX(4px) rotate(3deg)}}.office>:last-child svg{animation:walk 1s infinite alternate}@keyframes walk{from{transform:translateX(-4px)}to{transform:translateX(4px)}}.worker.active svg{animation:walk 1s infinite alternate}.stat-card{background:#0b1220!important;border:1px solid #22c55e!important}.stat-card .num{color:#22c55e!important;font-size:32px}.progress>div{background:linear-gradient(90deg,#22c55e,#facc15)!important}</style>
+.dl-item{padding:6px 10px!important;margin:6px 0!important}.dl-item img{width:64px!important;height:36px!important}.gate-card{background:linear-gradient(160deg,#071233,#123a9a)!important;border:2px solid gold!important;border-radius:28px!important;box-shadow:0 0 50px #ffd70066!important}.gate-card img{border-radius:50%!important;border:4px solid gold!important}.worker-fig{animation:walk 1s infinite alternate}@keyframes walk{from{transform:translateX(-4px) rotate(-3deg)}to{transform:translateX(4px) rotate(3deg)}}.office>:last-child svg{animation:walk 1s infinite alternate}@keyframes walk{from{transform:translateX(-4px)}to{transform:translateX(4px)}}.worker.active svg{animation:walk 1s infinite alternate}.stat-card{background:#0b1220!important;border:1px solid #22c55e!important}.stat-card .num{color:#22c55e!important;font-size:32px}.progress>div{background:linear-gradient(90deg,#22c55e,#facc15)!important}
+/* v141: dark = black, not blue. */
+html[data-theme="dark"],html[data-theme="dark"] body{background:#000000!important;color:#f5f5f5!important}
+html[data-theme="dark"] #topbar{background:#0a0a0a!important;border-bottom:1px solid #262626!important}
+html[data-theme="dark"] #sidebar{background:#0a0a0a!important}
+html[data-theme="dark"] .panel{background:#111111!important;border-color:#262626!important;box-shadow:none!important}
+html[data-theme="dark"] .panel>h3{background:#111111!important}
+html[data-theme="dark"] .table-wrap,html[data-theme="dark"] table,html[data-theme="dark"] tr,html[data-theme="dark"] td{background:#111111!important;color:#f5f5f5!important}
+html[data-theme="dark"] th{background:#1a1a1a!important}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#1a1a1a!important;color:#ffffff!important;-webkit-text-fill-color:#ffffff!important;border-color:#333333!important}
+html[data-theme="dark"] .modal,html[data-theme="dark"] .gate-card{background:#111111!important}
+html[data-theme="dark"] .stat-card,html[data-theme="dark"] .tile,html[data-theme="dark"] .plan-card,html[data-theme="dark"] .dl-item,html[data-theme="dark"] .worker,html[data-theme="dark"] .lead-box,html[data-theme="dark"] .statusbar{background:#161616!important}
+html[data-theme="dark"] #splash{background:#000000!important}
+</style>
 <style>.gate-logos img.chk,#splash img{animation:bhZoom .6s ease both,bhGlow 1.2s ease-in-out infinite alternate}@keyframes bhZoom{from{transform:scale(.6) rotate(-6deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}@keyframes bhGlow{from{filter:drop-shadow(0 0 6px gold)}to{filter:drop-shadow(0 0 22px #3fa9ff)}}</style><style>input,select,textarea{background:#0b1e4d!important;color:#fff!important;border-color:#7ea2ea!important}input::placeholder,textarea::placeholder{color:#bcd0ff!important}.topbar{overflow:hidden}.topbar input{max-width:220px}</style><style>:root{color-scheme:dark}html,body{background:#020a2a!important}input,select,textarea{background:#0b1e4d!important;color:#fff!important;-webkit-text-fill-color:#fff!important;caret-color:#fff}input:-webkit-autofill,textarea:-webkit-autofill,select:-webkit-autofill{-webkit-box-shadow:0 0 0 1000px #0b1e4d inset!important;-webkit-text-fill-color:#fff!important}.picker-dialog{z-index:100000!important}</style>
 <style>
 /* Dark/Light theme: default dark (existing look). Light is a full
@@ -378,6 +391,20 @@ html[data-theme="light"] [style*="color:#fbbf24"]{color:#b45309!important}
 html[data-theme="light"] [style*="color:#38bdf8"]{color:#0369a1!important}
 html[data-theme="light"] [style*="background:#0b1220"]{color:#e2e8f0!important}
 @media(max-width:900px){html[data-theme="light"] #sidebar{background:linear-gradient(180deg,#ffffff,#dbeafe)}}
+/* v140: light = completely light everywhere (Bulk Profiles included);
+   dark background = owner's exact deep blue-black. */
+html[data-theme="dark"],html[data-theme="dark"] body{background:#0d1222!important}
+html[data-theme="light"]{background:#eef4ff!important}
+html[data-theme="light"] body{background:linear-gradient(135deg,#f7faff 0%,#eaf2ff 55%,#dfeaff 100%)!important;color:#0f1e42!important}
+html[data-theme="light"] #layout,html[data-theme="light"] #main,html[data-theme="light"] .page{background:transparent!important;color:#0f1e42!important}
+html[data-theme="light"] .panel{background:#ffffff!important;color:#0f1e42!important}
+html[data-theme="light"] .table-wrap,html[data-theme="light"] table,html[data-theme="light"] thead,html[data-theme="light"] tbody,html[data-theme="light"] tr,html[data-theme="light"] .bk-row{background:#ffffff!important;color:#0f1e42!important}
+html[data-theme="light"] th{background:#e8f0ff!important;color:#92400e!important}
+html[data-theme="light"] td{background:#ffffff!important;color:#0f1e42!important}
+html[data-theme="light"] .bk-row:hover td{background:#eef4ff!important}
+html[data-theme="light"] .muted{color:#4b5b7d!important}
+html[data-theme="light"] [style*="background:#0b1e4d"],html[data-theme="light"] [style*="background:#071233"],html[data-theme="light"] [style*="background:#0b1220"],html[data-theme="light"] [style*="background:#020a2a"],html[data-theme="light"] [style*="background:#041236"]{background:#eef4ff!important;color:#0f1e42!important}
+
 </style>
 </head>
 <body>
@@ -3908,7 +3935,7 @@ function captionPreviewStyle(c){
   position:c.position==="top"?"top":c.position==="middle"?"middle":"bottom"}}
 PAGE_RENDER.captions=function(main){
  const c=S.captions;
- const srcCard=(v,title,explain)=>'<label style="flex:1 1 220px;cursor:pointer;border:2px solid '+(c.source===v?"#22c55e":"var(--line)")+';border-radius:12px;padding:12px;background:rgba(4,18,54,.5)" data-cap-src-card="'+v+'">'+
+ const srcCard=(v,title,explain)=>'<label style="flex:1 1 220px;cursor:pointer;border:2px solid '+(c.source===v?"#22c55e":"var(--line)")+';border-radius:12px;padding:12px;background:transparent" data-cap-src-card="'+v+'">'+
   '<input type="radio" name="c-source-radio" value="'+v+'"'+(c.source===v?" checked":"")+'> <b>'+esc(title)+'</b>'+
   '<div class="muted" style="margin-top:6px">'+esc(explain)+'</div></label>';
  main.innerHTML=pageHead("captionsTitle")+
@@ -5672,10 +5699,7 @@ PAGE_RENDER.admin=function(main){
   '<br><b>'+esc(t("plan"))+':</b> '+esc((ps&&ps.plan)||session.plan||"—")+
   '<br><b>'+esc(t("expiryDateTime"))+':</b> '+esc(ps&&ps.lifetime?t("lifetimeNoExpiry"):fmtPlanDT(ps&&ps.expires))+'</p></div>':"")+
  '<div class="panel" style="border-top:3px solid var(--yellow)"><h3>📊 Admin Dashboard</h3><div id="ad-stats" class="row" style="gap:10px;margin-top:10px"></div>'+
- '<div class="row" style="gap:10px;margin-top:14px"><button class="btn-cyan" id="ad-export">⬇ Export Members CSV</button><button class="btn-blue" id="ad-copy-emails">📋 Copy Member Gmails</button></div>'+
- '<div id="ad-plans" class="muted" style="margin-top:12px;line-height:1.7"></div>'+
- '<div class="row" style="gap:8px;margin-top:12px"><b>Filter:</b>'+
- [["all","All"],["active","✅ Active"],["lifetime","♾️ Lifetime"],["expiring","⏳ Expiring 7 Days"],["online","🟢 Online Now"]].map(f=>'<button class="btn-ghost" data-ad-filter="'+f[0]+'">'+f[1]+'</button>').join("")+'</div></div>'+
+ '</div>'+
  '<div class="panel"><h3>👥 '+esc(t("members"))+' — <span id="ad-mcount">…</span> ('+esc(t("unlimitedMembers"))+')</h3>'+
  '<p class="muted" style="line-height:1.6">'+esc(t("expiryAutoRemoveNote"))+'</p>'+
  field(t("gmail"),'<input type="email" id="ad-m-email" placeholder="name@gmail.com" style="min-width:220px">')+
@@ -5724,15 +5748,7 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
  '<div style="margin-top:6px"><span style="display:inline-block;background:rgba(34,197,94,.18);'+
  'border:1px solid var(--green);color:#bbf7d0;border-radius:999px;padding:4px 14px;font-weight:800">'+
  '✔ '+esc(t("paymentCompleted"))+'</span></div></div>')+
- '<div class="panel"><h3>🔗 '+esc(t("connectedPlatforms"))+'</h3>'+
- '<p class="muted" style="line-height:1.6">'+esc(t("connectedNote"))+'</p>'+
- '<div id="ad-platforms" class="muted">…</div></div>'+
- '<div class="panel"><h3>🗂 '+esc(t("serverRecords"))+'</h3>'+
- '<p class="muted">'+esc(t("recordsNote"))+'</p>'+
- '<div class="row" style="margin:12px 0"><button class="btn-cyan big-btn" id="ad-records-load">'+esc(t("loadRecords"))+'</button>'+
- '<button class="btn-red big-btn" id="ad-records-clear">'+esc(t("clearRecords"))+'</button>'+
- '<span class="muted" id="ad-records-total"></span></div>'+
- '<div id="ad-accounts"></div><div id="ad-records" style="margin-top:14px"></div></div></div>';
+'';
  if(ro){
   main.querySelectorAll("input,select,textarea,button").forEach(el=>{el.disabled=true});
   ["ad-mcount","ad-acount"].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent="—"});
@@ -5764,9 +5780,8 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
  }).catch(()=>{});
  const render=()=>{if(!state)return;
   $("#ad-mcount").textContent=state.member_count;
-  const _st=state.stats||{};const _card=(icon,label,val,color)=>'<div style="flex:1 1 130px;border:1px solid '+color+';border-radius:14px;padding:14px;text-align:center;background:rgba(4,18,54,.5)"><div style="font-size:26px">'+icon+'</div><div style="font-size:26px;font-weight:900;color:'+color+'">'+val+'</div><div class="muted">'+label+'</div></div>';
+  const _st=state.stats||{};const _card=(icon,label,val,color)=>'<div style="flex:1 1 130px;border:1px solid '+color+';border-radius:14px;padding:14px;text-align:center;background:transparent"><div style="font-size:26px">'+icon+'</div><div style="font-size:26px;font-weight:900;color:'+color+'">'+val+'</div><div class="muted">'+label+'</div></div>';
   $("#ad-stats").innerHTML=_card("👥","Total Members",state.member_count,"#38bdf8")+_card("✅","Active",_st.active??"—","#22c55e")+_card("♾️","Lifetime",_st.lifetime??"—","#ffd21f")+_card("⏳","Expiring in 7 Days",_st.expiring_7d??"—","#fb923c")+_card("👑","Admins",state.admin_count+" / "+state.admin_limit,"#c084fc")+_card("💰","Total Revenue",_st.revenue!=null?Number(_st.revenue).toLocaleString():"—","#4ade80");
-  const _pb=$("#ad-plans");if(_pb)_pb.innerHTML="<b>Plan Breakdown:</b> "+Object.entries(_st.plans||{}).map(([k,v])=>esc(k)+": <b>"+v+"</b>").join(" &nbsp;•&nbsp; ");
   $("#ad-acount").textContent=state.admin_count+" / "+state.admin_limit;
   $("#ad-limit").value=state.admin_limit;
   $("#ad-limit-go").disabled=!state.can_change_limit;
@@ -5889,41 +5904,10 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
    $("#ad-bulk-result").textContent="✔ "+d.added+" / "+d.member_count;
    toast("✔ "+d.added);adPage=1;load()}catch(e){toast(e.message)}};
  $("#ad-refresh").onclick=load;
- document.querySelectorAll("[data-ad-filter]").forEach(b=>b.onclick=()=>{const f=b.getAttribute("data-ad-filter");
-   document.querySelectorAll("[data-ad-row]").forEach(r=>{r.style.display=(f==="all"||r.getAttribute("data-"+f)==="1")?"":"none"});
-   toast("Filter: "+b.textContent)});
- $("#ad-export").onclick=()=>{if(!state)return;const rows=[["Gmail","Plan","Added","Expires","Amount Paid","Note"]].concat(state.members.map(m=>[m.email,m.plan,m.added?new Date(m.added*1000).toISOString():"",m.expires?new Date(m.expires*1000).toISOString():"Lifetime",m.price||"",m.note||""]));
-  const csv=rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(",")).join("\n");
-  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="ms-downloader-members.csv";a.click();toast("CSV downloaded")};
- $("#ad-copy-emails").onclick=async()=>{if(!state)return;try{await navigator.clipboard.writeText(state.members.map(m=>m.email).join("\n"));toast("Member Gmails copied")}catch(e){toast(e.message)}};
  const presenceRefresh=setInterval(()=>{
    if(currentPage!=="admin"||!document.body.contains(main)){
      clearInterval(presenceRefresh);return}
    load()},30000);
- const loadRecords=async()=>{try{const d=await api("/api/admin/records");
-   $("#ad-records-total").textContent=t("totalLogins")+": "+d.total;
-   $("#ad-accounts").innerHTML='<h4 style="color:var(--yellow)">'+esc(t("accounts"))+'</h4>'+
-    (d.accounts.length?'<div class="table-wrap"><table><tr><th>'+esc(t("name"))+'</th><th>'+esc(t("gmail"))+'</th><th>'+esc(t("role"))+'</th><th>'+esc(t("logins"))+'</th><th>'+esc(t("lastLogin"))+'</th><th></th></tr>'+
-     d.accounts.map(a=>'<tr><td>'+esc(a.name||"—")+'</td><td>'+esc(a.email||a.key)+'</td><td>'+esc(a.role)+'</td><td>'+a.count+'</td><td>'+fmtDT(a.last)+'</td>'+
-      '<td><button class="btn-red" data-accremove="'+esc(a.key)+'">'+esc(t("removeAccount"))+'</button></td></tr>').join("")+'</table></div>':'<p class="muted">—</p>');
-   $("#ad-records").innerHTML='<h4 style="color:var(--yellow)">'+esc(t("recentLogins"))+'</h4>'+
-    (d.records.length?'<div class="table-wrap"><table><tr><th>'+esc(t("time"))+'</th><th>'+esc(t("event"))+'</th><th>'+esc(t("name"))+'</th><th>'+esc(t("gmail"))+'</th><th>'+esc(t("role"))+'</th><th>'+esc(t("device"))+'</th><th></th></tr>'+
-     d.records.map(r=>'<tr><td>'+fmtDT(r.time)+'</td><td>'+esc(r.event)+'</td><td>'+esc(r.name||"—")+'</td><td>'+esc(r.email||"—")+'</td><td>'+esc(r.role)+'</td><td>'+esc(r.device+" • "+r.browser+" • "+r.os)+'</td>'+
-      '<td><button class="btn-red" data-recremove="'+esc(r.id)+'">'+esc(t("remove"))+'</button></td></tr>').join("")+'</table></div>':'<p class="muted">—</p>');
-   $$("[data-accremove]").forEach(b=>b.onclick=()=>passwordModal(pw=>{
-     scheduleUndo(t("undoDeleted"),async()=>{
-      await api("/api/admin/records/remove",{method:"POST",body:JSON.stringify({key:b.dataset.accremove,password:pw})});
-      toast(t("removedOk"));loadRecords()},()=>loadRecords())}));
-   $$("[data-recremove]").forEach(b=>b.onclick=()=>passwordModal(pw=>{
-     scheduleUndo(t("undoDeleted"),async()=>{
-      await api("/api/admin/records/remove",{method:"POST",body:JSON.stringify({id:b.dataset.recremove,password:pw})});
-      toast(t("removedOk"));loadRecords()},()=>loadRecords())}));
-  }catch(e){toast(e.message)}};
- $("#ad-records-load").onclick=loadRecords;
- $("#ad-records-clear").onclick=()=>confirmModal(t("confirmRemove"),()=>{
-   scheduleUndo(t("undoCleared"),async()=>{
-    await api("/api/admin/records/clear",{method:"POST",body:"{}"});
-    toast(t("removedOk"));loadRecords()},()=>loadRecords())});
  load();
 };
 boot();
