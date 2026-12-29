@@ -3397,13 +3397,42 @@ async function downloadBulkToday(p,quality,explicitQuality,opts={}){
  if(gen!==dlGeneration){links.forEach(u=>release(u,true));return 0}
  if(p.docId&&p.autoRemoveDoc!==false&&!docIsWritable(p.docId)&&!auto)
    toast(t("docRemoveNeedsSelect"),7000);
- links.forEach((u,idx)=>{
-   const seq=p.done.length+idx+1;
+ /* Bad-link replacement (owner order 2026-12-29): Google Doc /
+    Sheet se li gayi koi link kharab niklay to usi Doc / usi Sheet /
+    usi Page ki agli unused link khud uth jaye — jitni kharab,
+    utni hi replacement (1 kharab = 1, 2 = 2, 10 = 10), aur
+    replacement bhi kharab ho to uski jagah bhi agli, jab tak
+    target poora na ho ya usi Doc ki links khatam na ho jayen.
+    Doosri Doc/Page se kabhi nahi, used link repeat kabhi nahi.
+    Cancel user ne khud kiya ho ya save-fail ho (download ho gaya,
+    sirf save atka) to replacement nahi — woh kharab link nahi. */
+ const attempted=new Set(links);
+ let badLinks=0,replacementsTaken=0;
+ const takeReplacement=()=>{
+   if(!p.docId||gen!==dlGeneration)return false;
+   const active=profileActiveUrls(p);
+   const rep=p.links.find(x=>!p.done.includes(x)&&
+     !attempted.has(x)&&!active.has(x));
+   if(!rep)return false; /* usi Doc ki links khatam: yahin ruk jao */
+   attempted.add(rep);replacementsTaken++;
+   set.add(rep);p.todayCount++;saveLocal();
+   launchLink(rep);
+   return true};
+ const onBadLink=u=>{
+   badLinks++;autoFailAt.set(p.name+"|"+u,Date.now());
+   release(u,true);
+   takeReplacement()};
+ const launchLink=u=>{
+   const seq=p.done.length+attempted.size;
    Promise.resolve(downloadWithClips(u,"video",quality||S.quality,p.name,
      {_gen:gen,_auto:auto,seq,profileLinks:p.links,exactParts:true,explicitQuality:!!explicitQuality,
       docId:p.autoRemoveDoc===false?"":(p.docId||""),docName:p.docName||"",
       docMime:p.docMime||""})).then(items=>{
-     if(!(items||[]).length){release(u,true);return}
+     if(!(items||[]).length){
+       /* Khali items: Cancel All ho to replacement nahi, warna
+          link hi kharab thi (info/probe fail) — replacement lo. */
+       if(gen!==dlGeneration){release(u,true);return}
+       onBadLink(u);return}
      const watcher=setInterval(()=>{
        /* Item refs, not dlQueue lookup: Cancel All empties the
           queue, and the watcher must still see canceled status
@@ -3415,15 +3444,23 @@ async function downloadBulkToday(p,quality,explicitQuality,opts={}){
            if(!p.done.includes(u))p.done.push(u);
            autoFailAt.delete(p.name+"|"+u);
            release(u,false);
-         }else{
-           if(mine.every(i=>i.status==="canceled")){
-             /* User ne khud roka: auto aaj dobara shuru nahi karay ga. */
-             if(p.autoSkipDate!==reservedDate){p.autoSkipDate=reservedDate;p.autoSkipLinks=[]}
-             if(!p.autoSkipLinks.includes(u))p.autoSkipLinks.push(u)}
-           else autoFailAt.set(p.name+"|"+u,Date.now());
-           release(u,true)}}},800);
-   }).catch(()=>{autoFailAt.set(p.name+"|"+u,Date.now());release(u,true)});
- });
+         }else if(mine.every(i=>i.status==="canceled")){
+           /* User ne khud roka: auto aaj dobara shuru nahi karay ga.
+              Replacement bhi nahi — cancel kharab link nahi hoti. */
+           if(p.autoSkipDate!==reservedDate){p.autoSkipDate=reservedDate;p.autoSkipLinks=[]}
+           if(!p.autoSkipLinks.includes(u))p.autoSkipLinks.push(u);
+           release(u,true);
+         }else if(mine.every(i=>i.status==="save-failed"||
+             i.status==="canceled")){
+           /* Download ho gaya, sirf save atka hai (Retry Save hai):
+              link kharab nahi, is liye replacement nahi. */
+           autoFailAt.set(p.name+"|"+u,Date.now());
+           release(u,true);
+         }else onBadLink(u)}},800);
+   }).catch(()=>{if(gen!==dlGeneration){release(u,true);return}
+     onBadLink(u)});
+ };
+ links.forEach(u=>launchLink(u));
  saveLocal();
  return links.length;
 }
