@@ -2603,12 +2603,20 @@ def extract_info(url, force=False, impersonate=False):
         else:
             owner = False
     if not owner:
-        event.wait(150)
+        # A forced retry (e.g. TikTok impersonate route) must not
+        # wait 150s on the previous attempt's singleflight event:
+        # that wait alone made parallel Bulk items sit at 0% in
+        # "server queue" for minutes (owner 2026-12-29).
+        event.wait(5 if force else 150)
         with _extract_lock:
             hit = _extract_cache.get(url)
-            if hit:
+            if hit and not force:
                 return hit[1]
-        raise ValueError("This link could not be loaded. Please try again.")
+            if not force:
+                raise ValueError(
+                    "This link could not be loaded. Please try again.")
+            event = threading.Event()
+            _inflight[url] = event
     try:
         fast = _platform_fallback_info(url)
         if fast and _usable_media(fast):
@@ -2631,6 +2639,10 @@ def extract_info(url, force=False, impersonate=False):
         base_opts = {"quiet": True, "no_warnings": True,
                      "skip_download": True, "noplaylist": True,
                      "socket_timeout": 15, "extractor_retries": 1}
+        if is_tiktok_url(url):
+            base_opts["socket_timeout"] = 10
+            base_opts["extractor_retries"] = 0
+            base_opts["retries"] = 0
         # YouTube extraction now wants a JS runtime for full formats;
         # use one when the host provides it (deno preferred by yt-dlp).
         for runtime in ("deno", "node"):
@@ -2657,6 +2669,11 @@ def extract_info(url, force=False, impersonate=False):
             # could burn 125s before failing.
             attempts = [("android_embedded", 12), ("mediaconnect", 12),
                         (None, 10), ("android_vr", 8), ("tv", 8)]
+        elif is_tiktok_url(url):
+            # TikTok extraction must fail fast into the next route;
+            # 45s + impersonate retry held gate slots at 0 MB and
+            # made parallel Bulk items look stuck in queue.
+            attempts = [(None, 20)]
         else:
             attempts = [(None, 45)]
         info = None
@@ -2820,10 +2837,15 @@ def _tikwm_once(url):
                 payload = json.loads(resp.read().decode("utf-8"))
         except Exception:
             payload = None
-    payload = payload or {}
+    if payload is None:
+        return None, "net"
     msg = str(payload.get("msg") or "")
     if payload.get("code") != 0:
         low = msg.lower()
+        if "parsing is failed" in low or "check url" in low:
+            # Resolver cannot parse this link; retrying the same
+            # request only burns ~10s per attempt at 0 MB.
+            return None, "parse"
         # Daily free limit will not clear in seconds: fail fast so the
         # yt-dlp route runs instead of a 45s resolver grind at 0 MB.
         if "limit" in low and ("day" in low or "10000" in low):
@@ -2837,6 +2859,7 @@ def _tikwm_once(url):
 
 
 _resolver_inflight = {}
+_resolver_fail_cache = {}  # url -> (time, reason)
 _resolver_next_slot = [0.0]
 # Resolver free tier is 1 request/second (verified live 2026-12-27:
 # parallel burst -> "Free Api Limit: 1 request/second" on most).
@@ -2877,23 +2900,38 @@ def tikwm_resolve(url):
             if hit:
                 return hit[1]
         return tikwm_resolve(url)
+    with _resolver_lock:
+        fail_hit = _resolver_fail_cache.get(url)
+        if fail_hit and now - fail_hit[0] < 60:
+            raise ValueError("The platform is blocking this download "
+                             "right now. Please try again in a moment "
+                             "or choose another quality.")
     try:
-        deadline = time.time() + 30
+        deadline = time.time() + 22
         data = None
-        while time.time() < deadline:
+        attempts = 0
+        while time.time() < deadline and attempts < 3:
             with _resolver_lock:
                 slot = max(time.time(), _resolver_next_slot[0])
                 _resolver_next_slot[0] = slot + _RESOLVER_SPACING
             wait = slot - time.time()
             if wait > 0:
                 time.sleep(wait)
+            attempts += 1
             data, limit_hit = _tikwm_once(url)
             if data:
                 break
-            if not limit_hit and time.time() > deadline - 20:
+            if limit_hit in ("daily", "parse"):
+                break  # fail fast into the yt-dlp route
+            if limit_hit == "net" and attempts >= 2:
                 break
             time.sleep(1.2 if limit_hit else 0.8)
         if not data:
+            with _resolver_lock:
+                _resolver_fail_cache[url] = (time.time(), "fail")
+                while len(_resolver_fail_cache) > 1024:
+                    _resolver_fail_cache.pop(
+                        next(iter(_resolver_fail_cache)))
             raise ValueError("The platform is blocking this download "
                              "right now. Please try again in a moment "
                              "or choose another quality.")
@@ -4081,8 +4119,8 @@ class Handler(BaseHTTPRequestHandler):
         the stream: workers block when the write side is paused;
         cancel/disconnect stops the workers). If the CDN ignores
         Range, it falls back to a plain single stream."""
-        range_size = 1 << 20
-        first_size = 128 << 10
+        range_size = 2 << 20
+        first_size = 256 << 10
         resume_from = max(0, int(resume_from or 0))
         first_headers = dict(headers or {})
         first_headers["Range"] = "bytes=%d-%d" % (
@@ -4119,7 +4157,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("resume not possible")
         # No-total proxy (Invidious): resume IS possible by bounded
         # Range; rejecting it made every client retry fail live.
-        if not total or total - resume_from < (2 << 20):
+        if not total or total - resume_from < (512 << 10):
             # Single stream, but with an auto-resume watchdog: if the
             # upstream stalls or drops, re-request the remaining
             # bytes by Range from the exact byte reached, within
@@ -4229,7 +4267,7 @@ class Handler(BaseHTTPRequestHandler):
         results = {}
         cond = threading.Condition()
         stop = threading.Event()
-        slots = threading.Semaphore(12)  # max 12x1MB buffered per download
+        slots = threading.Semaphore(6)  # max 6x2MB buffered per download
 
         def fetch(index, start, end):
             try:
@@ -4545,6 +4583,11 @@ class Handler(BaseHTTPRequestHandler):
                 {"error": "The server is busy. Please try again in a moment."},
                 503, {"Retry-After": "15"})
         self._gate_ticket = ticket
+        _hb_stop = threading.Event()
+        def _heartbeat():
+            while not _hb_stop.wait(20):
+                _download_gate.touch(ticket)
+        threading.Thread(target=_heartbeat, daemon=True).start()
         try:
             try:
                 self._download(body)
@@ -4596,6 +4639,7 @@ class Handler(BaseHTTPRequestHandler):
                                      "Please try again.")
                 raise
         finally:
+            _hb_stop.set()
             _download_gate.release(ticket)
             self._gate_ticket = None
 
@@ -4725,23 +4769,13 @@ class Handler(BaseHTTPRequestHandler):
                             raise
                         continue
                 raise ValueError("Processing could not finish. Please try again.")
-        # Fastest path (owner 2026-12-28, still slow): TikTok CDN
-        # sends Access-Control-Allow-Origin: *, so redirect the
-        # browser straight to the CDN file. Download then runs at
-        # the user's own internet speed instead of through the
-        # free Render server. Resume keeps the proxied path.
-        if not (body.get("resume_from") or 0):
-            media_url, size, fallback_height = ordered[0]
-            self.send_response(302)
-            self.send_header("Location", media_url)
-            self.send_header("X-CHK-Total", str(size or 0))
-            self.send_header("X-CHK-Height",
-                             str(_height_for_size(info, size,
-                                                  fallback_height) or 0))
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            self._response_started = True
-            return
+        # Owner 2026-12-29: NEVER redirect the browser to the
+        # TikTok CDN. The client downloads with fetch() + an
+        # Authorization header; following a cross-origin redirect
+        # to a CDN response without usable CORS headers makes
+        # fetch reject with "Failed to fetch" at 0% (all four
+        # @audlifts links). Always proxy-stream through this
+        # server (parallel ranges below), trying each candidate.
         last_err = None
         for media_url, size, fallback_height in ordered:
             try:
@@ -4867,12 +4901,31 @@ class Handler(BaseHTTPRequestHandler):
         # AVC; explicit 2160+ picker unchanged; ORIGINAL as-is.
         if quality == "best" and self._enhance_enabled(body):
             quality = "1920"
+        # TikTok plain fast path (owner 2026-12-29, queue stuck
+        # 0%): enhance alone must not force a re-encode. When the
+        # resolver is unavailable and yt-dlp serves the file, a
+        # plain TikTok download (no upscale/clip/logo/captions/
+        # filters) streams the original bytes in parallel ranges
+        # instead of serializing 3 videos through the single
+        # ffmpeg slot. Same rule as the resolver path above.
+        _tt_plain = bool(
+            is_tiktok_url(url)
+            and quality not in ("1440", "2160", "4320", "8640",
+                                "17280")
+            and not clip_req and not body.get("logo_data")
+            and not (body.get("captions") or {}).get("burn")
+            and str(body.get("output_format") or "mp4").lower()
+            not in ("webm", "mkv")
+            and not self.build_video_filter(body, info))
+        if _tt_plain:
+            body = dict(body, enhance=False)
         video_fmt, audio_fmt = choose_streams(
             info, quality,
-            prefer_decode=bool(clip_req or self._enhance_enabled(body)
-                               or body.get("logo_data")
-                               or (body.get("brand") or {}).get("enabled")
-                               or (body.get("captions") or {}).get("burn")))
+            prefer_decode=bool(not _tt_plain and (
+                clip_req or self._enhance_enabled(body)
+                or body.get("logo_data")
+                or (body.get("brand") or {}).get("enabled")
+                or (body.get("captions") or {}).get("burn"))))
         try:
             self.stream_video(video_fmt, audio_fmt, title, body, info)
         except Exception:

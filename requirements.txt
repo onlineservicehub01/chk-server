@@ -1,4 +1,4 @@
 yt-dlp[default]>=2026.12.12
 imageio-ffmpeg>=0.8.2
 psycopg[binary]>=3.3.11
-curl-cffi>=0.7
+curl-cffi>=0.7,<0.14  # yt-dlp impersonate breaks on curl-cffi>=0.14 (verified 2026-12-29)
