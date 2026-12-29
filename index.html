@@ -4164,14 +4164,13 @@ PAGE_RENDER.bulk=function(main){
   const bc=bulkVideoCounts(bulkProfiles);
   const bt=$("#bk-total-videos");if(bt)bt.textContent="🎬 "+t("allProfilesVideos")+": "+bc.profiles+" • "+t("videosInPage")+": "+bc.videos+" • ✔ "+bc.downloaded+" • "+t("remaining")+" "+bc.remaining;
   const rows=sortPinnedProfiles(bulkProfiles.map((p,i)=>({p,i})).filter(x=>!q||x.p.name.toLowerCase().includes(q)));
-  $("#bk-list").innerHTML=rows.length?'<div class="table-wrap"><table><tr><th><input type="checkbox" id="bk-all"></th><th>'+esc(t("profile"))+'</th><th>'+esc(t("downloadCol"))+'</th><th>'+esc(t("clips"))+'</th><th>'+esc(t("customSkip"))+'</th><th>'+esc(t("videoCount"))+'</th><th>'+esc(t("clipCount"))+'</th><th>'+esc(t("daily"))+'</th><th>'+esc(t("progress"))+'</th><th></th></tr>'+
+  $("#bk-list").innerHTML=rows.length?'<div class="table-wrap"><table><tr><th><input type="checkbox" id="bk-all"></th><th>'+esc(t("profile"))+'</th><th>'+esc(t("downloadCol"))+'</th><th>'+esc(t("clips"))+'</th><th>'+esc(t("customSkip"))+'</th><th>'+esc(t("videoCount"))+'</th><th>'+esc(t("clipCount"))+'</th><th>'+esc(t("progress"))+'</th><th></th></tr>'+
    rows.map(({p,i},ri)=>'<tr class="bk-row" data-profile-row="'+i+'" title="'+esc(t("clickProfileDownload"))+'"><td><input type="checkbox" class="bk-sel" value="'+i+'"'+((window.__bkSelectedNames||[]).includes(p.name)?" checked":"")+'></td><td><button type="button" class="bk-pin'+(p.pinned?" on":"")+'" data-pin="'+i+'" aria-pressed="'+(!!p.pinned)+'" title="'+esc(t(p.pinned?"unpinProfile":"pinProfile"))+'">'+(p.pinned?"⭐":"☆")+'</button><b class="bk-profile-name" data-run-profile="'+i+'" title="'+esc(t("clickProfileDownload"))+'">'+esc(p.name)+'</b>'+(p.pinned?'<span class="bk-pinned-badge">⭐ '+esc(t("pinned"))+'</span>':"")+'<div style="font-weight:800;margin-top:3px">🎬 '+esc(t("videosInPage"))+': '+p.links.length+' <span class="muted" style="font-weight:600">• ✔ '+Math.min(p.done.length,p.links.length)+' • '+esc(t("remaining"))+' '+Math.max(0,p.links.length-p.done.length)+' • '+esc(t("todayCap").replace("{done}",String((normalizeProfileDay(p),p.todayCount))))+'</span></div></td>'+
    '<td><input type="checkbox" data-f="download" data-i="'+i+'"'+(p.download!==false?" checked":"")+'></td>'+
    '<td><input type="checkbox" data-f="clips" data-i="'+i+'"'+(p.clips?" checked":"")+'></td>'+
    '<td><input type="checkbox" data-f="customSkip" data-i="'+i+'"'+(p.customSkip?" checked":"")+'></td>'+
    '<td><input type="number" data-f="videoCount" data-i="'+i+'" value="'+(p.videoCount||0)+'" min="0" style="width:70px"></td>'+
    '<td><input type="number" data-f="clipCount" data-i="'+i+'" value="'+(p.clipCount||S.clips.perVideo)+'" min="1" max="50" style="width:70px"></td>'+
-   '<td><input type="number" data-f="daily" data-i="'+i+'" value="'+(p.daily||5)+'" min="1" style="width:70px"></td>'+
    '<td><div class="progress" style="width:90px"><div style="width:'+(p.links.length?Math.round(p.done.length/p.links.length*100):0)+'%"></div></div></td>'+
    '</tr>').join("")+'</table></div>'
    :'<p class="muted">'+esc(t("noBulk"))+'</p>';
