@@ -1599,7 +1599,7 @@ function applyExtensionLink(){
  if(btn)btn.click();
 }
 function isAdmin(){return session&&session.role==="admin"}
-function visiblePages(){return PAGES.slice()} /* Admin/member: same pages for all */
+function visiblePages(){return PAGES.filter(p=>p[0]!=="admin"||isAdmin())} /* Admin Board: admin only, members never see it */
 let planFetchedLocal=0;
 function planBreakdown(sec){sec=Math.max(0,Math.floor(sec));const d=Math.floor(sec/86400);
  return{months:Math.floor(d/30),days:d%30,hours:Math.floor(sec%86400/3600),
@@ -1729,7 +1729,7 @@ $("#hamburger").onclick=()=>{const open=$("#sidebar").classList.toggle("open");$
 $("#drawer-bg").onclick=closeDrawer;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeDrawer();closeModal()}});
 function showPage(id){
- if(id==="plans"&&!isAdmin())id="run"; /* Admin Board visible to all; member view is read-only */
+ if((id==="plans"||id==="admin")&&!isAdmin())id="run"; /* Admin Board admin only */
  currentPage=id;renderSidebar();
  const main=$("#main");
  const fn=PAGE_RENDER[id]||PAGE_RENDER.run;
