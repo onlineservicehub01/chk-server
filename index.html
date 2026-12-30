@@ -5716,22 +5716,24 @@ PAGE_RENDER.admin=function(main){
  '<div class="panel" style="border-top:3px solid var(--yellow)"><h3>📊 Admin Dashboard</h3><div id="ad-stats" class="row" style="gap:10px;margin-top:10px"></div>'+
  '</div>'+
  '<div class="panel"><h3>👥 '+esc(t("members"))+' — <span id="ad-mcount">…</span> ('+esc(t("unlimitedMembers"))+')</h3>'+
- '<p class="muted" style="line-height:1.6">'+esc(t("expiryAutoRemoveNote"))+'</p>'+
- field(t("gmail"),'<input type="email" id="ad-m-email" placeholder="name@gmail.com" style="min-width:220px">')+
- '<div class="row"><label>'+esc(t("quickDays"))+'</label>'+
- [7,30,90,365].map(d=>'<button class="btn-blue" data-days="'+d+'">'+d+' '+esc(t("days"))+'</button>').join("")+
- '<label class="check" style="margin:0"><input type="checkbox" id="ad-m-life"> '+esc(t("lifetime"))+'</label></div>'+
-field(t("durationNumber"),num("ad-m-days",30,1,100000))+
- field(t("durationUnit"),sel("ad-m-unit",[["minutes",t("unitMinutes")],["hours",t("unitHours")],["days",t("unitDays")],["weeks",t("unitWeeks")],["months",t("unitMonths")],["years",t("unitYears")]],"days"))+
+ '<style>.ad-dur-btn{opacity:.75}.ad-dur-btn.ad-on{opacity:1;outline:2px solid var(--yellow);outline-offset:1px}.ad-form input,.ad-form select{max-width:100%;box-sizing:border-box}</style>'+
+ '<div class="ad-form">'+
+ field(t("gmail"),'<input type="email" id="ad-m-email" placeholder="name@gmail.com" style="width:100%;min-width:0">')+
+ field(t("quickDays"),'<div class="row" style="gap:8px">'+
+ [7,30,90,365].map(d=>'<button type="button" class="btn-blue ad-dur-btn'+(d===30?' ad-on':'')+'" data-days="'+d+'">'+d+' '+esc(t("days"))+'</button>').join("")+
+ '<button type="button" class="btn-blue ad-dur-btn" id="ad-m-life-btn">'+esc(t("lifetime"))+'</button>'+
+ '<button type="button" class="btn-blue ad-dur-btn" id="ad-m-custom-btn">'+esc(t("customDays"))+'</button>'+
+ '<input type="checkbox" id="ad-m-life" style="display:none"></div>'+
+ '<div id="ad-m-custom-dur" class="row" style="gap:8px;margin-top:8px;display:none">'+
+ num("ad-m-days",30,1,100000)+
+ sel("ad-m-unit",[["minutes",t("unitMinutes")],["hours",t("unitHours")],["days",t("unitDays")],["weeks",t("unitWeeks")],["months",t("unitMonths")],["years",t("unitYears")]],"days")+'</div>')+
  field(t("plan"),sel("ad-m-plan",[["Free","Free"],["Basic","Basic"],["Premium","Premium"],["Unlimited","Unlimited"]],"Premium"))+
  field(t("price"),txt("ad-m-price"))+
  field(t("note"),txt("ad-m-note"))+
- field(t("deviceLimit"),sel("ad-m-devmode",[["1",t("deviceOne")],["0",t("deviceUnlimited")],["custom",t("deviceCustom")]],"1"))+
- field(t("deviceCustom"),num("ad-m-devcustom",2,1,10000))+
- '<p class="muted" style="line-height:1.6">'+esc(t("deviceLimitNote"))+'</p>'+
- '<button class="btn-green big-btn" id="ad-m-add">+ '+esc(t("addGmail"))+'</button>'+
+ field(t("deviceLimit"),'<div class="row" style="gap:8px">'+sel("ad-m-devmode",[["1",t("deviceOne")],["0",t("deviceUnlimited")],["custom",t("deviceCustom")]],"1")+
+ '<span id="ad-m-devcustom-wrap" style="display:none">'+num("ad-m-devcustom",2,1,10000)+'</span></div>')+
+ '<button class="btn-green big-btn" id="ad-m-add">+ '+esc(t("addGmail"))+'</button></div>'+
  '<h4 style="color:var(--yellow);margin:18px 0 6px">📋 '+esc(t("bulkAdd"))+'</h4>'+
- '<p class="muted">'+esc(t("bulkHint"))+'</p>'+
  '<textarea id="ad-bulk-text" rows="5" style="width:100%" placeholder="name1@gmail.com\nname2@gmail.com"></textarea>'+
  '<div class="row" style="margin:10px 0"><label class="btn-cyan" style="cursor:pointer">'+esc(t("bulkFile"))+
  '<input type="file" id="ad-bulk-file" accept=".csv,.txt,text/csv,text/plain" style="display:none"></label>'+
@@ -5885,7 +5887,11 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
  const load=async()=>{try{const q=encodeURIComponent(val("ad-m-search").trim());
    state=await api("/api/admin/state?page="+adPage+"&per_page=50&q="+q);
    render()}catch(e){toast(e.message)}};
- $$("[data-days]").forEach(b=>b.onclick=()=>{$("#ad-m-days").value=b.dataset.days;$("#ad-m-unit").value="days";$("#ad-m-life").checked=false});
+ const adDurOn=btn=>{$$(".ad-dur-btn").forEach(x=>x.classList.toggle("ad-on",x===btn))};
+ $$("[data-days]").forEach(b=>b.onclick=()=>{$("#ad-m-days").value=b.dataset.days;$("#ad-m-unit").value="days";$("#ad-m-life").checked=false;$("#ad-m-custom-dur").style.display="none";adDurOn(b)});
+ $("#ad-m-life-btn").onclick=e=>{$("#ad-m-life").checked=true;$("#ad-m-custom-dur").style.display="none";adDurOn(e.currentTarget)};
+ $("#ad-m-custom-btn").onclick=e=>{$("#ad-m-life").checked=false;$("#ad-m-custom-dur").style.display="flex";adDurOn(e.currentTarget)};
+ $("#ad-m-devmode").onchange=e=>{$("#ad-m-devcustom-wrap").style.display=e.target.value==="custom"?"":"none"};
  $$("[data-adays]").forEach(b=>b.onclick=()=>{$("#ad-a-days").value=b.dataset.adays;$("#ad-a-unit").value="days";$("#ad-a-life").checked=false});
  $("#ad-m-add").onclick=async()=>{try{
    await api("/api/admin/members",{method:"POST",body:JSON.stringify({
