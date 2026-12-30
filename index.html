@@ -5823,16 +5823,15 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
     '<button class="btn-red" data-mdelete="'+esc(m.email)+'">Delete</button>'+
     '</div></td></tr>').join("")+'</table></div>'
    :'<p class="muted">—</p>';
-  $("#ad-admins").innerHTML='<div class="table-wrap"><table><tr><th>'+esc(t("gmail"))+'</th><th>'+esc(t("added"))+'</th><th>'+esc(t("expires"))+'</th><th>'+esc(t("status"))+'</th><th></th></tr>'+
-   state.admins.map(a=>{const left=a.expires?Math.max(0,Math.ceil((a.expires-Date.now()/1000)/86400)):null;
-    return '<tr><td><b>'+esc(a.main?a.label:a.email)+'</b>'+(a.main?' <span class="muted">('+esc(t("mainAdmin"))+' • '+esc(t("lifetime"))+')</span>':"")+'</td>'+
+  $("#ad-admins").innerHTML='<div class="table-wrap"><table><tr><th>'+esc(t("gmail"))+'</th><th>'+esc(t("added"))+'</th><th>'+esc(t("expires"))+'</th><th></th></tr>'+
+   state.admins.map(a=>'<tr><td><b>'+esc(a.main?a.label:a.email)+'</b>'+(a.main?' <span class="muted">('+esc(t("mainAdmin"))+' • '+esc(t("lifetime"))+')</span>':"")+(a.removed?'<div style="color:#fca5a5">Removed</div>':"")+'</td>'+
     '<td>'+(a.added?fmtDate(a.added):"—")+'</td>'+
-    '<td>'+(a.main||!a.expires?esc(t("lifetime")):fmtDate(a.expires)+' ('+left+' '+esc(t("remainingDays"))+')')+'</td>'+
-    '<td>'+presenceCell(a.main?{online:a.online,last_seen:a.last_seen,plan_active:true}:a)+'</td>'+
-    '<td>'+(a.main?"":'<div class="row"><input type="number" min="1" value="30" style="width:76px" id="aext-'+esc(a.email)+'">'+
-     '<button class="btn-blue" data-aextend="'+esc(a.email)+'">'+esc(t("extend"))+'</button>'+
-     '<button class="btn-pale" data-alife="'+esc(a.email)+'">'+esc(t("convertLifetime"))+'</button>'+
-     '<button class="btn-red" data-adel="'+esc(a.email)+'">'+esc(t("remove"))+'</button></div>')+'</td></tr>'}).join("")+'</table></div>';
+    '<td>'+(a.main||!a.expires?esc(t("lifetime")):fmtDate(a.expires))+'</td>'+
+    '<td>'+(a.main?"":'<div class="row">'+
+     '<button class="btn-blue" data-aedit="'+esc(a.email)+'">Edit</button>'+
+     '<button class="btn-orange" data-aremove="'+esc(a.email)+'">'+esc(t("remove"))+'</button>'+
+     '<button class="btn-red" data-adelete="'+esc(a.email)+'">Delete</button>'+
+     '</div>')+'</td></tr>').join("")+'</table></div>';
   $$("[data-medit]").forEach(b=>b.onclick=()=>{
    const m=members.find(x=>x.email===b.dataset.medit);if(!m)return;
    const expDate=m.expires?new Date(m.expires*1000).toISOString().slice(0,10):"";
@@ -5871,18 +5870,36 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
    ()=>passwordModal(async pw=>{
      await api("/api/admin/members/delete",{method:"POST",body:JSON.stringify({email:b.dataset.mdelete,password:pw})});
      toast(t("removedOk"));load()}),"Delete"));
-  $$("[data-aextend]").forEach(b=>b.onclick=async()=>{try{
-    await api("/api/admin/admins/extend",{method:"POST",body:JSON.stringify(
-      {email:b.dataset.aextend,days:Number(document.getElementById("aext-"+b.dataset.aextend).value)||30})});
-    toast(t("savedOk"));load()}catch(e){toast(e.message)}});
-  $$("[data-alife]").forEach(b=>b.onclick=async()=>{try{
-    await api("/api/admin/admins/extend",{method:"POST",body:JSON.stringify(
-      {email:b.dataset.alife,lifetime:true})});
-    toast(t("savedOk"));load()}catch(e){toast(e.message)}});
-  $$("[data-adel]").forEach(b=>b.onclick=()=>passwordModal(pw=>{
-    scheduleUndo(t("undoDeleted")+": "+b.dataset.adel,async()=>{
-     await api("/api/admin/admins/remove",{method:"POST",body:JSON.stringify({email:b.dataset.adel,password:pw})});
-     toast(t("removedOk"));load()},()=>load())}))};
+  $$("[data-aedit]").forEach(b=>b.onclick=()=>{
+   const a=state.admins.find(x=>x.email===b.dataset.aedit);if(!a)return;
+   const expDate=a.expires?new Date(a.expires*1000).toISOString().slice(0,10):"";
+   modal('<h3>Edit — '+esc(a.email)+'</h3>'+
+    field(t("gmail"),'<input type="email" id="ae-email" value="'+esc(a.email)+'" style="min-width:220px">')+
+    '<label class="check"><input type="checkbox" id="ae-life"'+(a.expires?"":" checked")+'> '+esc(t("lifetime"))+'</label>'+
+    field(t("expires"),'<input type="date" id="ae-expires" value="'+expDate+'">')+
+    '<label class="check"><input type="checkbox" id="ae-access"'+(a.removed?"":" checked")+'> Access ON</label>'+
+    '<div class="row" style="margin-top:12px"><button class="btn-green" id="ae-save">Save</button>'+
+    '<button class="btn-ghost" id="ae-cancel">'+esc(t("cancel"))+'</button></div>');
+   $("#ae-cancel").onclick=closeModal;
+   $("#ae-save").onclick=async()=>{try{
+     const life=chk("ae-life");
+     const expVal=val("ae-expires");
+     await api("/api/admin/admins/edit",{method:"POST",body:JSON.stringify({
+       email:a.email,new_email:val("ae-email").trim(),
+       lifetime:life,
+       expires:(!life&&expVal)?Math.floor(new Date(expVal+"T23:59:59").getTime()/1000):undefined,
+       access_on:chk("ae-access")})});
+     closeModal();toast(t("savedOk"));load()}catch(e){toast(e.message)}}});
+  $$("[data-aremove]").forEach(b=>b.onclick=()=>confirmModal(
+   "Remove "+b.dataset.aremove+"? Admin access band ho jayega, detail record rahega. Edit se access wapas ON ho sakta hai.",
+   ()=>passwordModal(async pw=>{
+     await api("/api/admin/admins/remove",{method:"POST",body:JSON.stringify({email:b.dataset.aremove,password:pw})});
+     toast(t("removedOk"));load()}),t("remove")));
+  $$("[data-adelete]").forEach(b=>b.onclick=()=>confirmModal(
+   "Delete "+b.dataset.adelete+"? Ye Admin aur us ki detail hamesha ke liye delete ho jayegi.",
+   ()=>passwordModal(async pw=>{
+     await api("/api/admin/admins/delete",{method:"POST",body:JSON.stringify({email:b.dataset.adelete,password:pw})});
+     toast(t("removedOk"));load()}),"Delete"))};
  let adPage=1;
  const load=async()=>{try{const q=encodeURIComponent(val("ad-m-search").trim());
    state=await api("/api/admin/state?page="+adPage+"&per_page=50&q="+q);
