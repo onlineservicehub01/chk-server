@@ -178,6 +178,11 @@ def _db_init(conn):
             cur.execute("ALTER TABLE chk_members "
                         "ADD COLUMN IF NOT EXISTS device_limit "
                         "INTEGER DEFAULT 1")
+            # Remove = access band, detail record rehta hai (Delete se
+            # alag). removed=TRUE wala member login nahi kar sakta.
+            cur.execute("ALTER TABLE chk_members "
+                        "ADD COLUMN IF NOT EXISTS removed "
+                        "BOOLEAN DEFAULT FALSE")
             cur.execute("CREATE TABLE IF NOT EXISTS "
                         "chk_member_sessions (jti TEXT PRIMARY KEY, "
                         "email TEXT, created BIGINT)")
@@ -379,7 +384,8 @@ def _session_cache_clear():
 def _member_row(r):
     return {"plan": r[0] or "", "added": r[1], "expires": r[2],
             "price": r[3] or "", "note": r[4] or "", "device_jti": r[5],
-            "device_limit": r[6] if len(r) > 6 and r[6] is not None else 1}
+            "device_limit": r[6] if len(r) > 6 and r[6] is not None else 1,
+            "removed": bool(r[7]) if len(r) > 7 else False}
 
 
 def store_access(email):
@@ -392,10 +398,10 @@ def store_access(email):
             if row:
                 return "admin", {"plan": "Unlimited", "expires": row[1],
                                  "added": row[0]}
-            cur.execute("SELECT plan,added,expires,price,note,device_jti,device_limit "
+            cur.execute("SELECT plan,added,expires,price,note,device_jti,device_limit,removed "
                         "FROM chk_members WHERE email=%s", (email,))
             row = cur.fetchone()
-            if row:
+            if row and not row[7]:
                 return "member", _member_row(row)
             return None, None
     def lookup(data):
@@ -404,7 +410,9 @@ def store_access(email):
                              "expires": data["admins"][email].get("expires"),
                              "added": data["admins"][email].get("added")}
         row = data["members"].get(email)
-        return ("member", row) if row else (None, None)
+        if row and not row.get("removed"):
+            return "member", row
+        return None, None
     return data_read(lookup)
 
 
@@ -926,7 +934,8 @@ def sweep_expired(force=False):
     if DATABASE_URL:
         with _Db() as conn, conn.cursor() as cur:
             cur.execute("SELECT email FROM chk_members "
-                        "WHERE expires IS NOT NULL AND expires<=%s",
+                        "WHERE expires IS NOT NULL AND expires<=%s "
+                        "AND COALESCE(removed,FALSE)=FALSE",
                         (int(now),))
             members = [r[0] for r in cur.fetchall()]
             cur.execute("SELECT email FROM chk_admins "
@@ -967,7 +976,8 @@ def sweep_expired(force=False):
         def sweep(data):
             out = []
             for email, row in list(data["members"].items()):
-                if row.get("expires") and row["expires"] <= now:
+                if (row.get("expires") and row["expires"] <= now
+                        and not row.get("removed")):
                     out.append(email)
                     del data["members"][email]
             for email, row in list(data["admins"].items()):
@@ -1017,20 +1027,22 @@ def store_admin_state(search="", page=1, per_page=50):
                             "WHERE email ILIKE %s", ("%" + search + "%",))
                 filtered = cur.fetchone()[0]
                 cur.execute(
-                    "SELECT email,plan,added,expires,price,note,device_limit "
+                    "SELECT email,plan,added,expires,price,note,device_limit,removed "
                     "FROM chk_members WHERE email ILIKE %s "
                     "ORDER BY email LIMIT %s OFFSET %s",
                     ("%" + search + "%", per_page, offset))
             else:
                 filtered = total
                 cur.execute(
-                    "SELECT email,plan,added,expires,price,note,device_limit "
+                    "SELECT email,plan,added,expires,price,note,device_limit,removed "
                     "FROM chk_members ORDER BY added DESC NULLS LAST, email "
                     "LIMIT %s OFFSET %s", (per_page, offset))
             members = [{"email": r[0], "plan": r[1] or "", "added": r[2],
                         "expires": r[3], "price": r[4] or "",
                         "note": r[5] or "", "device_limit": r[6] if len(r)>6 and r[6] is not None else 1,
-                        "active": r[3] is None or r[3] > time.time()}
+                        "removed": bool(r[7]) if len(r) > 7 else False,
+                        "active": (r[3] is None or r[3] > time.time())
+                        and not (len(r) > 7 and r[7])}
                        for r in cur.fetchall()]
             cur.execute("SELECT email,added,expires FROM chk_admins ORDER BY email")
             added_admins = cur.fetchall()
@@ -1049,7 +1061,9 @@ def store_admin_state(search="", page=1, per_page=50):
                         "added": r.get("added"), "expires": r.get("expires"),
                         "price": r.get("price", ""), "note": r.get("note", ""),
                         "device_limit": r.get("device_limit", 1),
-                        "active": member_active(r)}
+                        "removed": bool(r.get("removed")),
+                        "active": member_active(r)
+                        and not r.get("removed")}
                        for e, r in items[offset:offset + per_page]]
             added_admins = [(e, r.get("added"), r.get("expires"))
                             for e, r in sorted(data["admins"].items())]
@@ -1242,6 +1256,96 @@ def store_member_extend(email, body, days_fn):
 
 
 def store_member_remove(email):
+    """Remove = sirf access band. Detail record rehta hai, Edit se
+    access wapas ON ho sakta hai. Delete record hamesha ke liye
+    khatam karta hai (store_member_delete)."""
+    _session_cache_clear()
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE chk_members SET removed=TRUE, "
+                        "device_jti=NULL WHERE email=%s", (email,))
+            if not cur.rowcount:
+                raise ValueError("This member was not found.")
+            conn.commit()
+            return {"ok": True, "removed": True}
+    def remove(data):
+        if email not in data["members"]:
+            raise ValueError("This member was not found.")
+        data["members"][email]["removed"] = True
+        data["members"][email]["device_jti"] = None
+        return {"ok": True, "removed": True}
+    return data_update(remove)
+
+
+def store_member_edit(email, body):
+    """Admin Edit: saved detail jo marzi badlo — Gmail, note, plan,
+    Amount Paid, device limit, expiry (Lifetime ya date), access
+    ON/OFF. Khali note/price bhi save hota hai (clear ho sakta hai)."""
+    _session_cache_clear()
+    new_email = str(body.get("new_email") or email).strip().lower()
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", new_email):
+        raise ValueError("Please enter a valid Gmail address.")
+    if is_main_admin(new_email):
+        raise ValueError("This Gmail is already a Main Admin.")
+    plan = str(body.get("plan") or "Premium")[:40]
+    price = str(body.get("price") or "")[:60]
+    note = str(body.get("note") or "")[:200]
+    device_limit = _clean_device_limit(body.get("device_limit", 1))
+    removed = not bool(body.get("access_on", True))
+    if body.get("lifetime"):
+        expires = None
+    elif body.get("expires"):
+        expires = int(body["expires"])
+    else:
+        expires = "keep"
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT expires FROM chk_members WHERE email=%s "
+                        "FOR UPDATE", (email,))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError("This member was not found.")
+            if new_email != email:
+                cur.execute("SELECT 1 FROM chk_members WHERE email=%s",
+                            (new_email,))
+                if cur.fetchone():
+                    raise ValueError("This Gmail is already a Member.")
+                cur.execute("SELECT 1 FROM chk_admins WHERE email=%s",
+                            (new_email,))
+                if cur.fetchone():
+                    raise ValueError("This Gmail is already an Admin.")
+            cur.execute(
+                "UPDATE chk_members SET email=%s, plan=%s, price=%s, "
+                "note=%s, device_limit=%s, removed=%s, expires=%s, "
+                "device_jti=CASE WHEN %s THEN NULL ELSE device_jti END "
+                "WHERE email=%s",
+                (new_email, plan, price, note, device_limit, removed,
+                 row[0] if expires == "keep" else expires,
+                 removed or new_email != email, email))
+            conn.commit()
+            return {"ok": True, "email": new_email}
+    def edit(data):
+        row = data["members"].get(email)
+        if not row:
+            raise ValueError("This member was not found.")
+        if new_email != email:
+            if new_email in data["members"]:
+                raise ValueError("This Gmail is already a Member.")
+            if new_email in data["admins"]:
+                raise ValueError("This Gmail is already an Admin.")
+            data["members"][new_email] = data["members"].pop(email)
+            row = data["members"][new_email]
+        row.update({"plan": plan, "price": price, "note": note,
+                    "device_limit": device_limit, "removed": removed})
+        if expires != "keep":
+            row["expires"] = expires
+        if removed or new_email != email:
+            row["device_jti"] = None
+        return {"ok": True, "email": new_email}
+    return data_update(edit)
+
+
+def store_member_delete(email):
     _session_cache_clear()
     if DATABASE_URL:
         with _Db() as conn, conn.cursor() as cur:
@@ -3976,6 +4080,18 @@ class Handler(BaseHTTPRequestHandler):
                      "code": "wrong_password"}, 401)
             email = str(body.get("email") or "").strip().lower()
             return self.send_json(store_member_remove(email))
+        if path == "/api/admin/members/edit" and method == "POST":
+            body = self.read_json()
+            email = str(body.get("email") or "").strip().lower()
+            return self.send_json(store_member_edit(email, body))
+        if path == "/api/admin/members/delete" and method == "POST":
+            body = self.read_json()
+            if not verify_reopen_password(body.get("password")):
+                return self.send_json(
+                    {"error": "Wrong password. Please enter the correct password.",
+                     "code": "wrong_password"}, 401)
+            email = str(body.get("email") or "").strip().lower()
+            return self.send_json(store_member_delete(email))
         if path == "/api/admin/admins" and method == "POST":
             body = self.read_json()
             email = str(body.get("email") or "").strip().lower()

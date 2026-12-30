@@ -5811,25 +5811,15 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
    " ("+(state.filtered_count??state.member_count)+")";
   $("#ad-prev").disabled=state.page<=1;
   $("#ad-next").disabled=state.page>=state.pages;
-  $("#ad-members").innerHTML=members.length?'<div class="table-wrap"><table><tr><th>'+esc(t("gmail"))+'</th><th>'+esc(t("plan"))+'</th><th>'+esc(t("added"))+'</th><th>'+esc(t("expires"))+'</th><th>'+esc(t("status"))+'</th><th></th></tr>'+
-   members.map(m=>{const left=m.expires?Math.max(0,Math.ceil((m.expires-Date.now()/1000)/86400)):null;
-    return '<tr data-ad-row="1" data-active="'+(m.active?1:0)+'" data-lifetime="'+(m.expires?0:1)+'" data-expiring="'+(m.expires&&m.expires>Date.now()/1000&&m.expires<=Date.now()/1000+7*86400?1:0)+'" data-online="'+(m.online?1:0)+'"><td><b>'+esc(m.email)+'</b>'+(m.price?'<div class="muted">'+esc(m.price)+'</div>':"")+(m.note?'<div class="muted">'+esc(m.note)+'</div>':"")+'</td>'+
+  $("#ad-members").innerHTML=members.length?'<div class="table-wrap"><table><tr><th>'+esc(t("gmail"))+'</th><th>'+esc(t("plan"))+'</th><th>'+esc(t("added"))+'</th><th>'+esc(t("expires"))+'</th><th></th></tr>'+
+   members.map(m=>'<tr><td><b>'+esc(m.email)+'</b>'+(m.note?'<div class="muted">'+esc(m.note)+'</div>':"")+(m.price?'<div class="muted">'+esc(m.price)+'</div>':"")+(m.removed?'<div style="color:#fca5a5">Removed</div>':"")+'</td>'+
     '<td>'+esc(m.plan)+'</td><td>'+fmtDate(m.added)+'</td>'+
-    '<td>'+(m.expires?fmtDate(m.expires)+' ('+left+' '+esc(t("remainingDays"))+')':esc(t("lifetime")))+'</td>'+
-    '<td>'+presenceCell(m)+'<div class="muted">📱 '+esc(t("deviceLimit"))+': '+
-    esc(m.device_limit===0?t("deviceUnlimited"):String(m.device_limit??1)+' '+t("devicesWord"))+'</div></td>'+
-    '<td><div class="row"><input type="number" min="1" value="30" style="width:76px" id="ext-'+esc(m.email)+'">'+
-    '<input type="text" placeholder="'+esc(t("price"))+'" style="width:150px" id="extprice-'+esc(m.email)+'">'+
-    '<button class="btn-blue" data-extend="'+esc(m.email)+'">'+esc(t("extend"))+'</button>'+
-    '<button class="btn-pale" data-life="'+esc(m.email)+'">'+esc(t("convertLifetime"))+'</button>'+
-    '<button class="btn-red" data-remove="'+esc(m.email)+'">'+esc(t("remove"))+'</button>'+
-    '<span class="row" style="margin-top:6px"><select id="devmode-'+esc(m.email)+'">'+
-    '<option value="1"'+(m.device_limit===1?' selected':'')+'>'+esc(t("deviceOne"))+'</option>'+
-    '<option value="0"'+(m.device_limit===0?' selected':'')+'>'+esc(t("deviceUnlimited"))+'</option>'+
-    '<option value="custom"'+(m.device_limit>1?' selected':'')+'>'+esc(t("deviceCustom"))+'</option></select>'+
-    '<input type="number" min="1" value="'+esc(m.device_limit>1?m.device_limit:2)+'" style="width:76px" id="devcustom-'+esc(m.email)+'">'+
-    '<button class="btn-cyan" data-devsave="'+esc(m.email)+'">'+esc(t("deviceLimit"))+'</button></span>'+
-    '</div></td></tr>'}).join("")+'</table></div>'
+    '<td>'+(m.expires?fmtDate(m.expires):esc(t("lifetime")))+'</td>'+
+    '<td><div class="row">'+
+    '<button class="btn-blue" data-medit="'+esc(m.email)+'">Edit</button>'+
+    '<button class="btn-orange" data-remove="'+esc(m.email)+'">'+esc(t("remove"))+'</button>'+
+    '<button class="btn-red" data-mdelete="'+esc(m.email)+'">Delete</button>'+
+    '</div></td></tr>').join("")+'</table></div>'
    :'<p class="muted">—</p>';
   $("#ad-admins").innerHTML='<div class="table-wrap"><table><tr><th>'+esc(t("gmail"))+'</th><th>'+esc(t("added"))+'</th><th>'+esc(t("expires"))+'</th><th>'+esc(t("status"))+'</th><th></th></tr>'+
    state.admins.map(a=>{const left=a.expires?Math.max(0,Math.ceil((a.expires-Date.now()/1000)/86400)):null;
@@ -5841,29 +5831,44 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
      '<button class="btn-blue" data-aextend="'+esc(a.email)+'">'+esc(t("extend"))+'</button>'+
      '<button class="btn-pale" data-alife="'+esc(a.email)+'">'+esc(t("convertLifetime"))+'</button>'+
      '<button class="btn-red" data-adel="'+esc(a.email)+'">'+esc(t("remove"))+'</button></div>')+'</td></tr>'}).join("")+'</table></div>';
-  $$("[data-extend]").forEach(b=>b.onclick=async()=>{try{
-    await api("/api/admin/members/extend",{method:"POST",body:JSON.stringify(
-      {email:b.dataset.extend,days:Number(document.getElementById("ext-"+b.dataset.extend).value)||30,
-       price:document.getElementById("extprice-"+b.dataset.extend).value})});
-    toast(t("savedOk"));load()}catch(e){toast(e.message)}});
-  $$("[data-life]").forEach(b=>b.onclick=async()=>{try{
-    await api("/api/admin/members/extend",{method:"POST",body:JSON.stringify(
-      {email:b.dataset.life,lifetime:true,
-       price:document.getElementById("extprice-"+b.dataset.life).value})});
-    toast(t("savedOk"));load()}catch(e){toast(e.message)}});
-  $$("[data-devsave]").forEach(b=>b.onclick=async()=>{try{
-    const mode=document.getElementById("devmode-"+b.dataset.devsave).value;
-    const limit=mode==="custom"?
-      Math.max(1,Number(document.getElementById(
-        "devcustom-"+b.dataset.devsave).value)||1):Number(mode);
-    await api("/api/admin/members/extend",{method:"POST",
-      body:JSON.stringify({email:b.dataset.devsave,
-        device_limit:limit})});
-    toast(t("savedOk"));load()}catch(e){toast(e.message)}});
-  $$("[data-remove]").forEach(b=>b.onclick=()=>passwordModal(pw=>{
-    scheduleUndo(t("undoDeleted")+": "+b.dataset.remove,async()=>{
+  $$("[data-medit]").forEach(b=>b.onclick=()=>{
+   const m=members.find(x=>x.email===b.dataset.medit);if(!m)return;
+   const expDate=m.expires?new Date(m.expires*1000).toISOString().slice(0,10):"";
+   modal('<h3>Edit — '+esc(m.email)+'</h3>'+
+    field(t("gmail"),'<input type="email" id="me-email" value="'+esc(m.email)+'" style="min-width:220px">')+
+    field(t("note"),txt("me-note",m.note||""))+
+    field(t("plan"),sel("me-plan",[...new Set([m.plan||"Premium","Free","Basic","Premium","Unlimited"])].map(x=>[x,x]),m.plan||"Premium"))+
+    field(t("price"),txt("me-price",m.price||""))+
+    field(t("deviceLimit"),sel("me-devmode",[["1",t("deviceOne")],["0",t("deviceUnlimited")],["custom",t("deviceCustom")]],m.device_limit===0?"0":m.device_limit>1?"custom":"1"))+
+    field(t("deviceCustom"),num("me-devcustom",m.device_limit>1?m.device_limit:2,1,10000))+
+    '<label class="check"><input type="checkbox" id="me-life"'+(m.expires?"":" checked")+'> '+esc(t("lifetime"))+'</label>'+
+    field(t("expires"),'<input type="date" id="me-expires" value="'+expDate+'">')+
+    '<label class="check"><input type="checkbox" id="me-access"'+(m.removed?"":" checked")+'> Access ON</label>'+
+    '<div class="row" style="margin-top:12px"><button class="btn-green" id="me-save">Save</button>'+
+    '<button class="btn-ghost" id="me-cancel">'+esc(t("cancel"))+'</button></div>');
+   $("#me-cancel").onclick=closeModal;
+   $("#me-save").onclick=async()=>{try{
+     const life=chk("me-life");
+     const expVal=val("me-expires");
+     await api("/api/admin/members/edit",{method:"POST",body:JSON.stringify({
+       email:m.email,new_email:val("me-email").trim(),
+       note:val("me-note"),plan:val("me-plan"),price:val("me-price"),
+       device_limit:val("me-devmode")==="custom"?
+         Math.max(1,Number(val("me-devcustom"))||1):Number(val("me-devmode")),
+       lifetime:life,
+       expires:(!life&&expVal)?Math.floor(new Date(expVal+"T23:59:59").getTime()/1000):undefined,
+       access_on:chk("me-access")})});
+     closeModal();toast(t("savedOk"));load()}catch(e){toast(e.message)}}});
+  $$("[data-remove]").forEach(b=>b.onclick=()=>confirmModal(
+   "Remove "+b.dataset.remove+"? Access band ho jayega, detail record rahega. Edit se access wapas ON ho sakta hai.",
+   ()=>passwordModal(async pw=>{
      await api("/api/admin/members/remove",{method:"POST",body:JSON.stringify({email:b.dataset.remove,password:pw})});
-     toast(t("removedOk"));load()},()=>load())}));
+     toast(t("removedOk"));load()}),t("remove")));
+  $$("[data-mdelete]").forEach(b=>b.onclick=()=>confirmModal(
+   "Delete "+b.dataset.mdelete+"? Ye member aur us ki detail hamesha ke liye delete ho jayegi.",
+   ()=>passwordModal(async pw=>{
+     await api("/api/admin/members/delete",{method:"POST",body:JSON.stringify({email:b.dataset.mdelete,password:pw})});
+     toast(t("removedOk"));load()}),"Delete"));
   $$("[data-aextend]").forEach(b=>b.onclick=async()=>{try{
     await api("/api/admin/admins/extend",{method:"POST",body:JSON.stringify(
       {email:b.dataset.aextend,days:Number(document.getElementById("aext-"+b.dataset.aextend).value)||30})});
