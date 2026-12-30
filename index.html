@@ -2079,9 +2079,14 @@ window.addEventListener("beforeunload",()=>persistQueue(true));
 document.addEventListener("visibilitychange",()=>{
  if(document.hidden)persistQueue(true)});
 function concurrentLimit(){
- if(S.concurrent==="all"||S.concurrent==null)return Infinity;
+ /* Bulk fix 2026-12-30: 109 simultaneous fetches overwhelmed the
+    server + TikTok resolver (0 downloaded, 4 failed). All selected
+    stay queued/started in UI; max 6 heavy downloads stream at
+    once, next starts automatically as each finishes. A lower
+    user-chosen limit is still respected. */
+ if(S.concurrent==="all"||S.concurrent==null)return 6;
  const n=Number(S.concurrent);
- return Number.isFinite(n)&&n>=1?n:Infinity}
+ return Number.isFinite(n)&&n>=1?Math.min(n,6):6}
 async function pumpQueue(){
  if(isOffline()){updateRunStatus();return 0}
  /* ALL-AT-ONCE: every selected item starts immediately. No 2-at-a-time
@@ -2341,7 +2346,7 @@ async function saveBlob(blob,filename,profileName,opts={}){
  const cancelCheck=opts.cancelCheck||null;
  if(cancelCheck&&cancelCheck())throw new Error("canceled");
  const finalName=ensureExt(numberedName(filename,opts.seq),blob.type);
- if(profileName){
+ if(true){
    await restoreFolderHandle();
    if(folderHandle){
      /* Chosen folder hamesha pehle: purana folderChoice="downloads"
@@ -2356,7 +2361,7 @@ async function saveBlob(blob,filename,profileName,opts={}){
      if(perm==="granted"){
        folderChoice="folder";
        try{
-         const dir=await folderHandle.getDirectoryHandle(safeFolderName(profileName),{create:true});
+         const dir=profileName?await folderHandle.getDirectoryHandle(safeFolderName(profileName),{create:true}):folderHandle;
          if(opts.profileLinks&&opts.profileLinks.length){
            try{await writeToDir(dir,"profile links.txt",
              new Blob([opts.profileLinks.join("\n")+"\n"],{type:"text/plain"}),true,cancelCheck)}catch(e){}}
@@ -2364,7 +2369,7 @@ async function saveBlob(blob,filename,profileName,opts={}){
          const actual=await writeToDir(target,finalName,blob,false,cancelCheck);
          updateFolderStatusUI();
          return {mode:"folder",filename:actual,
-           path:safeFolderName(profileName)+(opts.isClip?"/Clips":"")+"/"+actual};
+           path:(profileName?safeFolderName(profileName)+(opts.isClip?"/Clips":"")+"/":"")+actual};
        }catch(e){
          /* Chuna hua folder moved/deleted ho ya naam masla kare to
             video device mein lazmi save ho: pehle root folder mein
@@ -2377,17 +2382,20 @@ async function saveBlob(blob,filename,profileName,opts={}){
            return {mode:"folder",filename:actual,path:actual};
          }catch(e2){
            if(cancelCheck&&cancelCheck())throw new Error("canceled");
-           const dlName=(profileName?safeFolderName(profileName)+" - ":"")+safeFileName(finalName);
-           await anchorSave(blob,dlName,cancelCheck);
-           toast("Folder not found — saved to Downloads: "+dlName,8000);
-           return {mode:"downloads",filename:dlName,path:dlName};
+           /* Owner 2026-12-30: chosen folder mein nahi gaya, Downloads
+              mein gaya — kabhi nahi. File pending rehti hai, Retry
+              Save par ijazat/folder dobara manga jata hai. */
+           toast("Chosen folder mein save nahi hua — Retry Save dabayein, file Downloads mein nahi bheji gayi.",9000);
+           throw new Error("Chosen folder mein save nahi hua. Retry Save dabayein.");
          }}
      }
-     folderChoice="downloads";folderAutoFallback=true;
-     if(Date.now()-folderDeniedNoticeAt>30000){
-       folderDeniedNoticeAt=Date.now();
-       toast(t("folderDeniedNote"),8000)}
+     /* Folder chosen hai magar ijazat nahi: Downloads fallback
+        kabhi nahi. Pending rakho, saaf batao, Retry Save click
+        par Allow manga jayega. */
+     folderChoice="folder";folderAutoFallback=false;
+     toast("Folder ki ijazat chahiye — Retry Save dabakar Allow karein. File Downloads mein nahi bheji gayi.",9000);
      updateFolderStatusUI();
+     throw new Error("Folder ki ijazat chahiye — Retry Save dabakar Allow karein.");
    }else if(window.showDirectoryPicker&&!autoFolderNoticeShown){
      autoFolderNoticeShown=true;toast(t("folderStatusNone"),6000)}
  }
@@ -2602,9 +2610,17 @@ async function runDownload(item){
       await waitForOnline(item);
       if(item.canceled)throw new Error("canceled");
       resumeAttempt--;continue}
+    const serverRetry=/blocking this download|took too long|server is busy|try again/i.test(e.message||"");
     const retryable=item.watchdogAbort||e.message==="stalled"||
-      e.message==="duration-mismatch"||
+      e.message==="duration-mismatch"||serverRetry||
       e.name==="AbortError"||e instanceof TypeError;
+    if(serverRetry&&!item.watchdogAbort){
+      item.routeAttempt=(item.routeAttempt||0)+1;
+      if(item.routeAttempt>8)throw e;
+      item.retryNote=t("retryingRoute").replace("{n}",item.routeAttempt);
+      renderQueueItem(item);
+      await new Promise(r=>setTimeout(r,Math.min(30000,3000*item.routeAttempt)));
+      if(item.canceled)throw new Error("canceled")}
     if(e.message==="duration-mismatch"){
       /* Truncated file discarded above; routeAttempt=3 already
          set so the retry is the ORIGINAL stream. Never reset it

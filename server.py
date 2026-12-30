@@ -1688,7 +1688,7 @@ class FairDownloadGate:
 _ffmpeg_slots = threading.BoundedSemaphore(
     max(1, _env_int("CHK_FFMPEG_CONCURRENCY", 1)))
 _download_gate = FairDownloadGate(
-    _env_int("CHK_DOWNLOAD_CONCURRENCY", 24),
+    _env_int("CHK_DOWNLOAD_CONCURRENCY", 6),
     _env_int("CHK_DOWNLOAD_WAIT_SECONDS", 900))
 
 
@@ -2861,6 +2861,7 @@ def _tikwm_once(url):
 _resolver_inflight = {}
 _resolver_fail_cache = {}  # url -> (time, reason)
 _resolver_next_slot = [0.0]
+_resolver_sem = threading.Semaphore(1)  # tikwm free: 1 concurrent
 # Resolver free tier is 1 request/second (verified live 2026-12-27:
 # parallel burst -> "Free Api Limit: 1 request/second" on most).
 # Pacing starts at 1.1s keeps every resolve inside the limit; the
@@ -2906,11 +2907,15 @@ def tikwm_resolve(url):
             raise ValueError("The platform is blocking this download "
                              "right now. Please try again in a moment "
                              "or choose another quality.")
+    # Serialize resolver calls: tikwm free tier allows ~1 request
+    # at a time; parallel bursts (109 bulk) got limit answers and
+    # final Failed. Queue here patiently instead of failing.
+    _resolver_sem.acquire()
     try:
-        deadline = time.time() + 22
+        deadline = time.time() + 240
         data = None
         attempts = 0
-        while time.time() < deadline and attempts < 3:
+        while time.time() < deadline and attempts < 6:
             with _resolver_lock:
                 slot = max(time.time(), _resolver_next_slot[0])
                 _resolver_next_slot[0] = slot + _RESOLVER_SPACING
@@ -2923,9 +2928,8 @@ def tikwm_resolve(url):
                 break
             if limit_hit in ("daily", "parse"):
                 break  # fail fast into the yt-dlp route
-            if limit_hit == "net" and attempts >= 2:
-                break
-            time.sleep(1.2 if limit_hit else 0.8)
+            # limit/net: backoff and retry, never final-fail fast
+            time.sleep(min(20, 2 * (2 ** (attempts - 1))))
         if not data:
             with _resolver_lock:
                 _resolver_fail_cache[url] = (time.time(), "fail")
@@ -2942,6 +2946,10 @@ def tikwm_resolve(url):
                 _resolver_cache.popitem(last=False)
         return data
     finally:
+        try:
+            _resolver_sem.release()
+        except Exception:
+            pass
         with _resolver_lock:
             _resolver_inflight.pop(url, None)
         event.set()
@@ -4267,7 +4275,7 @@ class Handler(BaseHTTPRequestHandler):
         results = {}
         cond = threading.Condition()
         stop = threading.Event()
-        slots = threading.Semaphore(6)  # max 6x2MB buffered per download
+        slots = threading.Semaphore(4)  # max 4x2MB buffered per download
 
         def fetch(index, start, end):
             try:
@@ -4331,7 +4339,7 @@ class Handler(BaseHTTPRequestHandler):
                 if index >= len(ranges) or stop.is_set():
                     return
                 fetch(index, *ranges[index])
-        for _ in range(min(8, len(ranges))):
+        for _ in range(min(4, len(ranges))):
             threading.Thread(target=worker, daemon=True).start()
         # First-byte guarantee: headers go out only after the first
         # range actually arrived; a dead route fails here (before

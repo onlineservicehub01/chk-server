@@ -1,4 +1,4 @@
-const CACHE = "chk-shell-ms-downloader-v146";
+const CACHE = "chk-shell-ms-downloader-v147";
 // NOTE: cache cleanup only deletes old shell caches; localStorage
 // (settings, profiles, Google connection) is never touched by updates.
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png",
