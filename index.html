@@ -641,7 +641,7 @@ const DEFAULT_SETTINGS={theme:"dark",outputFormat:"mp4",customSeconds:60,quality
  effects:{brightness:0,contrast:1,saturation:1,flipH:false,flipV:false,rotate:0,crop:{enabled:false,width:0,height:0,x:0,y:0}},
  brand:{enabled:false,useProfileName:true,customText:"",position:"bottom-right",opacity:0.85,logoScale:0.18,logoData:""},
  clips:{enabled:false,perVideo:2,mode:"fixed",fixedSeconds:60,ratio:"original",deleteOriginal:false,watermark:{enabled:false,text:"",position:"bottom-right",opacity:0.8,size:36}},
- originalMode:false,
+ originalMode:false,library:{saveDownloads:true},
  general:{newPerProfile:5,autoRunTime:"09:00",autoRunWhileOpen:true,skipDuplicates:true,askResolution:true,saveThumbnail:false,scrollSpeed:3,smoothScroll:true}};
 /* Settings persistence (owner rule): user settings NEVER reset by the app.
    Defaults fill only missing keys (deep merge, user values incl. false/0/""
@@ -1339,6 +1339,9 @@ Object.assign(I18N.roman,{driveBackup:"Google Drive Backup",driveBackupSub:"Sett
 Object.assign(I18N.en,{ms100:"MS 100",ms100Sub:"Download, Cloud, Title, Folder and Report — five systems in one place.",downloadSystem:"1. Download System",cloudSystem:"6. Cloud System",titleSystem:"8. Title System",folderSystem:"9. Folder System",reportSystem:"10. Report System",mixedLinksSub:"Paste mixed links from every platform together. Duplicates are removed automatically.",checkLinks:"Check Links",linksReady:"links ready",duplicatesRemoved:"duplicates removed",invalidLinks:"invalid",syncNow:"Sync Now",lastSync:"Last sync",neverWord:"Never",googleStatusWord:"Google",titleInputWord:"Video title or link",titleLangWord:"Title language",partNumberWord:"Part number (0 = none)",makeTitlePack:"Make Title Pack",folderRulesSub:"Every profile and platform folder rule in one list. A chosen folder never falls back to Downloads silently.",changeFolderWord:"Change Folder",noFolderChosen:"No folder chosen — profile subfolder inside the chosen root",platformSubfolder:"Platform subfolder inside the chosen root",filenamePattern:"File name: Title - Part 01",todayReport:"Today's Report",copyReport:"Copy Report",downloadReport:"Download Report",refreshReport:"Refresh Report",profilesWord:"Profiles",adminSummary:"Admin Summary",membersWord:"Members",activeWord:"Active",expiringWord:"Expiring in 7 days",devicesWord:"Devices",reportCopied:"Report copied ✔",syncDone:"Sync complete ✔",waitingWord:"Waiting",queueWord:"Queue",backupWord:"Backup"});
 Object.assign(I18N.ur,{ms100:"MS 100",ms100Sub:"ڈاؤن لوڈ، کلاؤڈ، ٹائٹل، فولڈر اور رپورٹ — پانچ سسٹم ایک ہی جگہ۔",downloadSystem:"1. ڈاؤن لوڈ سسٹم",cloudSystem:"6. کلاؤڈ سسٹم",titleSystem:"8. ٹائٹل سسٹم",folderSystem:"9. فولڈر سسٹم",reportSystem:"10. رپورٹ سسٹم",mixedLinksSub:"ہر پلیٹ فارم کے لنکس ایک ساتھ پیسٹ کریں۔ ڈپلیکیٹ خود ختم ہو جائیں گے۔",checkLinks:"لنکس چیک کریں",linksReady:"لنکس تیار",duplicatesRemoved:"ڈپلیکیٹ ختم",invalidLinks:"غلط",syncNow:"ابھی سنک کریں",lastSync:"آخری سنک",neverWord:"کبھی نہیں",googleStatusWord:"گوگل",titleInputWord:"ویڈیو کا عنوان یا لنک",titleLangWord:"عنوان کی زبان",partNumberWord:"پارٹ نمبر (0 = کوئی نہیں)",makeTitlePack:"ٹائٹل پیک بنائیں",folderRulesSub:"ہر پروفائل اور پلیٹ فارم کے فولڈر اصول ایک فہرست میں۔ منتخب فولڈر کبھی خاموشی سے ڈاؤن لوڈز پر نہیں جاتا۔",changeFolderWord:"فولڈر بدلیں",noFolderChosen:"کوئی فولڈر منتخب نہیں — منتخب روٹ کے اندر پروفائل سب فولڈر",platformSubfolder:"منتخب روٹ کے اندر پلیٹ فارم سب فولڈر",filenamePattern:"فائل نام: Title - Part 01",todayReport:"آج کی رپورٹ",copyReport:"رپورٹ کاپی کریں",downloadReport:"رپورٹ ڈاؤن لوڈ کریں",refreshReport:"رپورٹ تازہ کریں",profilesWord:"پروفائلز",adminSummary:"ایڈمن خلاصہ",membersWord:"ممبران",activeWord:"فعال",expiringWord:"7 دن میں ختم",devicesWord:"ڈیوائسز",reportCopied:"رپورٹ کاپی ہو گئی ✔",syncDone:"سنک مکمل ✔",waitingWord:"انتظار",queueWord:"قطار",backupWord:"بیک اپ"});
 Object.assign(I18N.roman,{ms100:"MS 100",ms100Sub:"Download, Cloud, Title, Folder aur Report — paanch systems aik hi jagah.",downloadSystem:"1. Download System",cloudSystem:"6. Cloud System",titleSystem:"8. Title System",folderSystem:"9. Folder System",reportSystem:"10. Report System",mixedLinksSub:"Har platform ke links aik saath paste karain. Duplicate khud khatam ho jain gay.",checkLinks:"Links Check karain",linksReady:"links tayyar",duplicatesRemoved:"duplicate khatam",invalidLinks:"ghalat",syncNow:"Abhi Sync karain",lastSync:"Aakhri sync",neverWord:"Kabhi nahi",googleStatusWord:"Google",titleInputWord:"Video ka title ya link",titleLangWord:"Title ki zubaan",partNumberWord:"Part number (0 = koi nahi)",makeTitlePack:"Title Pack banain",folderRulesSub:"Har profile aur platform ke folder rules aik list mein. Chuna folder kabhi khamoshi se Downloads par nahi jata.",changeFolderWord:"Folder badlain",noFolderChosen:"Koi folder chuna nahi — chunay root ke andar profile subfolder",platformSubfolder:"Chunay root ke andar platform subfolder",filenamePattern:"File naam: Title - Part 01",todayReport:"Aaj ki Report",copyReport:"Report Copy karain",downloadReport:"Report Download karain",refreshReport:"Report taza karain",profilesWord:"Profiles",adminSummary:"Admin Khulasa",membersWord:"Members",activeWord:"Faal",expiringWord:"7 din mein khatam",devicesWord:"Devices",reportCopied:"Report copy ho gayi ✔",syncDone:"Sync mukammal ✔",waitingWord:"Intezar",queueWord:"Queue",backupWord:"Backup"});
+Object.assign(I18N.en,{offlineLibrary:"Offline Library",offlineLibrarySub:"Downloaded videos and photos inside the app — watch without internet, search by name, folders, favorites and one-tap share.",saveToLibrary:"Save downloads to Library"});
+Object.assign(I18N.ur,{offlineLibrary:"آف لائن لائبریری",offlineLibrarySub:"ڈاؤن لوڈ کی ہوئی ویڈیوز اور تصاویر ایپ کے اندر — بغیر انٹرنیٹ دیکھیں، نام سے تلاش کریں، فولڈرز، پسندیدہ اور ایک ٹیپ شیئر۔",saveToLibrary:"ڈاؤن لوڈز لائبریری میں محفوظ کریں"});
+Object.assign(I18N.roman,{offlineLibrary:"Offline Library",offlineLibrarySub:"Download ki hui videos aur photos app ke andar — bina internet dekho, naam se dhoondho, folders, favorites aur ek tap share.",saveToLibrary:"Downloads Library mein save karo"});
 /* ---------------- Auth ---------------- */
 let session=store.get("chk_new_session",null); // {token,role,name,plan,expires,main_admin}
 let googleClientId="",googlePickerKey="";
@@ -1525,7 +1528,7 @@ async function boot(){try{window.__hideSplash&&window.__hideSplash()}catch(e){}
 <script>
 /* ---------------- App shell ---------------- */
 const PAGES=[
- ["run","▶","run"],["ms100","💯","ms100"],["bulk","🗂","bulkProfiles"],["clips","✂","clips"],
+ ["run","▶","run"],["ms100","💯","ms100"],["library","📚","offlineLibrary"],["bulk","🗂","bulkProfiles"],["clips","✂","clips"],
  ["output","🎞","outputFormat"],["captions","💬","captions"],
  ["effects","✨","videoEffects"],["brand","🏷","brandOverlay"],["usage","📊","usage"],["errors","⚠","errors"],
  ["share","🔗","shareApp"],["about","ℹ","about"],
@@ -2378,7 +2381,7 @@ async function requestFolderPermission(){
    return folderPermission})();
  try{return await folderPermRequest}
  finally{folderPermRequest=null}}
-async function prepareFolderForDownload(auto){
+async function prepareFolderForDownload(auto,profileName){
  /* Owner bug 2026-12-27: folder 1 baar choose kiya, phir bhi
     video PC Downloads mein gayi. Wajah: refresh/reopen ke baad
     Chrome folder permission "prompt" par wapas le jata hai, aur
@@ -2412,12 +2415,12 @@ async function prepareFolderForDownload(auto){
  if(!autoFolderNoticeShown){autoFolderNoticeShown=true;
    toast(t("folderStatusNone"),7000)}
  return true}
-async function ensureFolderChoice(auto){
+async function ensureFolderChoice(auto,profileName){
  /* downloadWithClips manual click se aata hai: chosen folder ki
     permission prompt ho to usi click mein Allow manga jata hai.
     Koi modal nahi, downloading 1 click mein start. Auto rasta
     (bina click) kabhi prompt nahi kholta. */
- return prepareFolderForDownload(!!auto)}
+ return prepareFolderForDownload(!!auto,profileName)}
 async function ensureMultiDownloadNotice(count){
  /* 1 CLICK = downloading start: multi-download notice modal
     bhi izafi qadam tha, hata diya. Chrome apni multiple-
@@ -2480,7 +2483,9 @@ async function saveBlob(blob,filename,profileName,opts={}){
    :numberedName(filename,opts.seq),blob.type);
  if(true){
    await restoreFolderHandle();
-   if(folderHandle){
+   const profileDir=await getProfileFolderHandle(profileName);
+   const rootDir=profileDir||folderHandle;
+   if(rootDir){
      /* Chosen folder hamesha pehle: purana folderChoice="downloads"
         faisla folder ko kabhi nahi rokta. Aam save par prompt
         nahi (download minutes pehle start hua tha, gesture khatam);
@@ -2512,7 +2517,7 @@ async function saveBlob(blob,filename,profileName,opts={}){
          const target=opts.isClip?await dir.getDirectoryHandle("Clips",{create:true}):dir;
          const actual=await writeToDir(target,finalName,blob,false,cancelCheck);
          updateFolderStatusUI();
-         return {mode:"folder",filename:actual,
+         return {mode:"folder",filename:actual,dirHandle:target,
            path:(profileDir?(rootDir.name||safeFolderName(profileName))+(opts.isClip?"/Clips":"")+"/"
              :(subName?subName+(opts.isClip?"/Clips":"")+"/":""))+actual};
        }catch(e){
@@ -2524,7 +2529,7 @@ async function saveBlob(blob,filename,profileName,opts={}){
          try{
            const actual=await writeToDir(rootDir,safeFileName(finalName),blob,false,cancelCheck);
            toast("Saved in chosen folder: "+actual,7000);
-           return {mode:"folder",filename:actual,path:actual};
+           return {mode:"folder",filename:actual,path:actual,dirHandle:rootDir};
          }catch(e2){
            if(cancelCheck&&cancelCheck())throw new Error("canceled");
            /* Owner 2026-12-30: chosen folder mein nahi gaya, Downloads
@@ -2804,6 +2809,7 @@ async function runDownload(item){
       {...item.pendingSave.opts,cancelCheck:()=>item.canceled});
     if(item.canceled)throw new Error("canceled");
     finalizeSaved(item,result);
+    try{await libCaptureDownload(item,blob,result)}catch(e){}
     if(!item.canceled&&S.general.saveThumbnail&&item.thumbnail&&item.kind==="video"&&!item.clip){
       try{const tr=await fetch(item.thumbnail);
         if(tr.ok&&!item.canceled){const tb=await tr.blob();
@@ -3070,6 +3076,7 @@ function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
          {...pending.opts,userGesture:true,cancelCheck:()=>item.canceled});
        if(item.canceled)throw new Error("canceled");
        finalizeSaved(item,result);
+       try{await libCaptureDownload(item,pending.blob,result)}catch(e){}
      }catch(saveErr){
        if(item.canceled||saveErr.message==="canceled"){
          item.status="canceled";item.pendingSave=null;persistQueue(true);
@@ -3123,7 +3130,7 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
        {...meta,_gen:gen,title:"",batchTotal:many.length}))}
    return out}
  if(many.length===1)url=many[0];
- if(profileName&&!await ensureFolderChoice(!!meta._auto))return [];
+ if(profileName&&!await ensureFolderChoice(!!meta._auto,profileName))return [];
  if(gen!==dlGeneration)return [];
  const ov=profileName?overrides[profileName]||{}:{};
  const clipsOn=!S.originalMode&&kind==="video"&&(ov.clips!=null?ov.clips:S.clips.enabled);
@@ -4573,6 +4580,7 @@ PAGE_RENDER.settings=function(main){
  checkRow("s-ask-res",t("askResolution"),g.askResolution)+
  checkRow("s-skip-dup",t("skipDuplicates"),g.skipDuplicates)+
  checkRow("s-thumbnail",t("saveThumbnail"),g.saveThumbnail)+
+ checkRow("s-library",t("saveToLibrary"),!(S.library&&S.library.saveDownloads===false))+
  field(t("newPerProfile"),num("s-new",g.newPerProfile,1,1000))+
  field(t("scrollSpeed"),'<input type="range" id="s-scroll" min="1" max="5" step="1" value="'+g.scrollSpeed+'"> <span id="s-scroll-v">'+g.scrollSpeed+'</span>')+
  checkRow("s-smooth",t("smoothScroll"),g.smoothScroll)+'</div>'+
@@ -4613,13 +4621,14 @@ PAGE_RENDER.settings=function(main){
    saveThumbnail:chk("s-thumbnail"),newPerProfile:Number(val("s-new"))||5,
    scrollSpeed:Number(val("s-scroll"))||3,smoothScroll:chk("s-smooth"),
    autoRunWhileOpen:S.general.autoRunWhileOpen,autoRunTime:S.general.autoRunTime||"09:00"});
+   if(!S.library)S.library={};S.library.saveDownloads=chk("s-library");
    S.concurrent=val("s-concurrent")==="all"?"all":Math.max(1,Number(val("s-concurrent"))||1);S.concurrentChosen=true;
    const prevSize=S.sizeMode;
    S.sizeMode=chk("s-datasaver")?"small":val("s-size");S.quality=val("s-quality");
    if(S.sizeMode==="original")S.originalMode=true;
    else if(prevSize==="original")S.originalMode=false;
    saveSettings();applyScrollSettings()};
- ["s-ask-res","s-skip-dup","s-thumbnail","s-new","s-scroll","s-smooth",
+ ["s-ask-res","s-skip-dup","s-thumbnail","s-library","s-new","s-scroll","s-smooth",
   "s-concurrent","s-size","s-quality","s-datasaver"]
   .forEach(id=>{document.getElementById(id).addEventListener("input",sSave);
    document.getElementById(id).addEventListener("change",sSave)});
@@ -6595,5 +6604,739 @@ PAGE_RENDER.ms100=function(main){
 /* MS100 END */
 boot();
 </script>
-<script>setInterval(()=>{document.querySelectorAll("iframe").forEach(f=>{const src=f.src||"";if(src.includes("accounts.google.com")||src.includes("apis.google.com")){f.style.pointerEvents="none";f.style.opacity="0";f.style.position="fixed";f.style.width="1px";f.style.height="1px";f.style.top="-10px"}})},1000)</script><script>setInterval(()=>{if(document.querySelector("#gd-list"))loadAccessibleDocs(false)},30000)</script></body>
+<script>setInterval(()=>{document.querySelectorAll("iframe").forEach(f=>{const src=f.src||"";if(src.includes("accounts.google.com")||src.includes("apis.google.com")){f.style.pointerEvents="none";f.style.opacity="0";f.style.position="fixed";f.style.width="1px";f.style.height="1px";f.style.top="-10px"}})},1000)</script><script>setInterval(()=>{if(document.querySelector("#gd-list"))loadAccessibleDocs(false)},30000)</script><script>
+/* LIBRARY START — MS OFFLINE LIBRARY (Hammad Sir authorized page).
+   Download ki hui videos/photos app ke andar IndexedDB mein,
+   per-Gmail isolation, bina internet play/view, folders,
+   favorite/pin, recently played, continue watching, bulk
+   select (koi limit nahi), duplicates, cleanup, full player.
+   Sirf asal saved files Library mein hain — purani history
+   wali items fake offline nahi dikhtin. */
+function libOwner(){try{return acctKey()}catch(e){return "guest"}}
+function libId(){return "lib"+Date.now().toString(36)+
+ Math.random().toString(36).slice(2,9)}
+function libTypeOf(mime,name,kind){
+ mime=String(mime||"").toLowerCase();name=String(name||"").toLowerCase();
+ if(kind==="photo"||kind==="thumbnail"||kind==="profilePic"||
+    mime.startsWith("image/")||/\.(jpg|jpeg|png|webp|gif|bmp|avif)$/.test(name))
+  return "photo";
+ if(kind==="audio"||mime.startsWith("audio/")||
+    /\.(mp3|m4a|aac|wav|ogg|opus)$/.test(name))return "audio";
+ if(kind==="video"||kind==="original"||mime.startsWith("video/")||
+    /\.(mp4|webm|mov|mkv|avi|3gp)$/.test(name))return "video";
+ return "other"}
+function libNormName(n){return String(n||"").toLowerCase()
+ .replace(/\s*\(\d+\)(?=\.[^.]+$)/,"").replace(/\s+/g," ").trim()}
+function libResumeAt(item){
+ const p=Number(item&&item.playPosition)||0;
+ const d=Number(item&&item.duration)||0;
+ if(p>5&&(!d||p<d-10))return p;return 0}
+function libQuotaCheck(usage,quota,addSize){
+ usage=Number(usage)||0;quota=Number(quota)||0;addSize=Number(addSize)||0;
+ if(!quota)return {ok:true,msg:""};
+ if(usage+addSize>quota*0.95)return {ok:false,
+  msg:"Library storage full hai — bari file Library mein save nahi hui, lekin download folder mein save ho gaya hai. Library se kuch delete karke jagah banayein."};
+ return {ok:true,msg:""}}
+function libFilterSort(items,opts){
+ opts=opts||{};let rows=(items||[]).slice();
+ const view=opts.view||"all";
+ if(view==="favorites")rows=rows.filter(i=>i.favorite);
+ else if(view==="recent")rows=rows.filter(i=>i.lastPlayedAt);
+ else if(view==="continue")rows=rows.filter(i=>libResumeAt(i)>0);
+ else if(view==="duplicates"){
+  const keep=new Set();libDuplicates(rows).forEach(g=>
+   g.items.forEach(i=>keep.add(i.id)));
+  rows=rows.filter(i=>keep.has(i.id))}
+ else if(view==="cleanup")rows=libLargest(rows,50);
+ const q=String(opts.search||"").toLowerCase().trim();
+ if(q)rows=rows.filter(i=>String(i.name||"").toLowerCase().includes(q)||
+  String(i.title||"").toLowerCase().includes(q)||
+  String(i.platform||"").toLowerCase().includes(q)||
+  String(i.profileFolder||"").toLowerCase().includes(q));
+ if(opts.platform)rows=rows.filter(i=>i.platform===opts.platform);
+ if(opts.folderId==="__none")rows=rows.filter(i=>!i.folderId);
+ else if(opts.folderId)rows=rows.filter(i=>i.folderId===opts.folderId);
+ if(opts.type)rows=rows.filter(i=>i.type===opts.type);
+ if(opts.favOnly)rows=rows.filter(i=>i.favorite);
+ const sort=opts.sort||"newest";
+ const by={newest:(a,b)=>(b.createdAt||0)-(a.createdAt||0),
+  oldest:(a,b)=>(a.createdAt||0)-(b.createdAt||0),
+  name:(a,b)=>String(a.name||"").localeCompare(String(b.name||"")),
+  size:(a,b)=>(b.size||0)-(a.size||0),
+  duration:(a,b)=>(b.duration||0)-(a.duration||0),
+  recent:(a,b)=>(b.lastPlayedAt||0)-(a.lastPlayedAt||0)};
+ if(view==="recent"||view==="continue")rows.sort(by.recent);
+ else if(view!=="cleanup")rows.sort(by[sort]||by.newest);
+ if(view==="all"&&sort==="newest")
+  rows.sort((a,b)=>((b.pinned?1:0)-(a.pinned?1:0))||
+   ((b.createdAt||0)-(a.createdAt||0)));
+ return rows}
+function libDuplicates(items){
+ const map=new Map();
+ (items||[]).forEach(i=>{const k=libNormName(i.name)+"|"+(i.size||0);
+  if(!map.has(k))map.set(k,[]);map.get(k).push(i)});
+ return [...map.entries()].filter(([,g])=>g.length>1)
+  .map(([key,g])=>({key,items:g}))}
+function libLargest(items,n){
+ return (items||[]).slice().sort((a,b)=>(b.size||0)-(a.size||0))
+  .slice(0,n||20)}
+function libFmtDur(s){s=Math.round(Number(s)||0);if(!s)return"—";
+ const m=Math.floor(s/60),r=s%60;
+ return m+":"+String(r).padStart(2,"0")}
+function libReportText(items,folders,owner){
+ const fmap={};(folders||[]).forEach(f=>fmap[f.id]=f.name);
+ const total=(items||[]).reduce((a,i)=>a+(i.size||0),0);
+ const lines=["MS DOWNLOADER — Offline Library Report",
+  "Gmail: "+(owner||""),"Date: "+new Date().toLocaleString("en-US"),
+  "Total items: "+(items||[]).length,
+  "Total size: "+(total/1048576).toFixed(1)+" MB",""];
+ (items||[]).slice().sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))
+ .forEach((i,n)=>lines.push((n+1)+". "+i.name+
+  " | "+(i.type||"")+" | "+(i.platform||"-")+
+  " | Folder: "+(fmap[i.folderId]||i.profileFolder||"-")+
+  " | "+((i.size||0)/1048576).toFixed(1)+" MB"+
+  " | "+libFmtDur(i.duration)+
+  " | "+new Date(i.createdAt||0).toLocaleDateString("en-US")+
+  (i.favorite?" | Favorite":"")));
+ lines.push("","Note: Ye sirf Library ki list (metadata) hai. Asal files is device ki Library mein hain.");
+ return lines.join("\n")}
+/* ---------- IndexedDB (per-Gmail owner field har record par) ---------- */
+let libDBPromise=null;
+function libDB(){
+ if(libDBPromise)return libDBPromise;
+ libDBPromise=new Promise((resolve,reject)=>{
+  if(!window.indexedDB){reject(new Error("IndexedDB is browser mein available nahi"));return}
+  const r=indexedDB.open("ms-offline-library",1);
+  r.onupgradeneeded=()=>{const db=r.result;
+   if(!db.objectStoreNames.contains("items"))
+    db.createObjectStore("items",{keyPath:"id"});
+   if(!db.objectStoreNames.contains("folders"))
+    db.createObjectStore("folders",{keyPath:"id"});
+   if(!db.objectStoreNames.contains("play"))
+    db.createObjectStore("play",{keyPath:"id"})};
+  r.onsuccess=()=>resolve(r.result);
+  r.onerror=()=>reject(r.error||new Error("Library open nahi hui"))});
+ return libDBPromise}
+function libReq(req){return new Promise((resolve,reject)=>{
+ req.onsuccess=()=>resolve(req.result);
+ req.onerror=()=>reject(req.error||new Error("Library error"))})}
+async function libStore(name,mode){const db=await libDB();
+ return db.transaction(name,mode||"readonly").objectStore(name)}
+async function libPut(store,rec){return libReq((await libStore(store,"readwrite")).put(rec))}
+async function libGetAll(store){return libReq((await libStore(store)).getAll())}
+async function libDel(store,id){return libReq((await libStore(store,"readwrite")).delete(id))}
+async function libLoadAll(){
+ const owner=libOwner();
+ const [items,folders,play]=await Promise.all(
+  [libGetAll("items"),libGetAll("folders"),libGetAll("play")]);
+ const pmap={};(play||[]).filter(p=>p.owner===owner)
+  .forEach(p=>pmap[p.id]=p);
+ const mine=(items||[]).filter(i=>i.owner===owner).map(i=>{
+  const p=pmap[i.id]||{};
+  return Object.assign({},i,{playPosition:p.position||0,
+   lastPlayedAt:p.lastPlayedAt||0,playCount:p.playCount||0,
+   duration:i.duration||p.duration||0})});
+ return {items:mine,
+  folders:(folders||[]).filter(f=>f.owner===owner)
+   .sort((a,b)=>String(a.name).localeCompare(String(b.name)))}}
+async function libProbeDuration(blob,type){
+ if(type!=="video"&&type!=="audio")return 0;
+ return new Promise(resolve=>{
+  let done=false;const url=URL.createObjectURL(blob);
+  const el=document.createElement(type==="video"?"video":"audio");
+  const finish=v=>{if(done)return;done=true;
+   try{URL.revokeObjectURL(url)}catch(e){}resolve(v||0)};
+  el.preload="metadata";el.onloadedmetadata=()=>
+   finish(isFinite(el.duration)?el.duration:0);
+  el.onerror=()=>finish(0);setTimeout(()=>finish(0),4000);
+  el.src=url})}
+async function libAddBlob(blob,meta){
+ meta=meta||{};const owner=libOwner();
+ const name=meta.name||"MS DOWNLOADER Download";
+ const type=libTypeOf(blob.type,name,meta.kind);
+ if(navigator.storage&&navigator.storage.estimate){
+  try{const est=await navigator.storage.estimate();
+   const chk=libQuotaCheck(est.usage,est.quota,blob.size);
+   if(!chk.ok)return {skipped:true,reason:chk.msg}}catch(e){}}
+ if(meta.dedupe){
+  const {items}=await libLoadAll();
+  const dup=items.find(i=>i.size===blob.size&&
+   libNormName(i.name)===libNormName(name)&&
+   (!meta.sourceUrl||i.sourceUrl===meta.sourceUrl));
+  if(dup)return {skipped:true,reason:"duplicate",item:dup}}
+ const duration=meta.duration||await libProbeDuration(blob,type);
+ const item={id:libId(),owner,name,title:meta.title||name,
+  platform:meta.platform||"",profileFolder:meta.profileFolder||"",
+  folderId:meta.folderId||"",type,mime:blob.type||"",
+  size:blob.size,createdAt:Date.now(),duration,
+  favorite:false,pinned:false,sourceUrl:meta.sourceUrl||"",
+  savedMode:meta.savedMode||"",savedPath:meta.savedPath||"",
+  fileName:meta.fileName||name,
+  fileDirHandle:meta.fileDirHandle||null,blob};
+ try{await libPut("items",item)}
+ catch(e){
+  if(e&&(e.name==="QuotaExceededError"||/quota/i.test(e.message||"")))
+   return {skipped:true,reason:libQuotaCheck(1,1,1).msg};
+  throw e}
+ return {item}}
+function libSaveEnabled(){
+ try{return !(S&&S.library&&S.library.saveDownloads===false)}
+ catch(e){return true}}
+async function libCaptureDownload(item,blob,result){
+ /* Download complete honay par Library copy. Fail ho jaye to
+    download fail nahi hota — sirf saaf message. */
+ try{
+  if(!libSaveEnabled()||!blob)return null;
+  const platform=item.url&&(typeof ms100Platform==="function"
+   ?ms100Platform(item.url):"")||"";
+  const folderPart=result&&result.path&&result.path.includes("/")
+   ?result.path.split("/").slice(0,-1).join("/"):"";
+  const out=await libAddBlob(blob,{
+   name:(result&&result.filename)||item.savedName||item.filename||
+    item.title||"MS DOWNLOADER Download",
+   title:item.title||"",platform,kind:item.kind,
+   profileFolder:folderPart||item.profileName||"",
+   sourceUrl:item.url||"",savedMode:result&&result.mode||"",
+   savedPath:result&&result.path||"",
+   fileName:(result&&result.filename)||"",
+   fileDirHandle:result&&result.dirHandle||null,dedupe:true});
+  if(out.skipped&&out.reason&&out.reason!=="duplicate")
+   toast(out.reason,9000);
+  else if(out.item)toast("📚 Offline Library mein save ho gaya ✔");
+  return out;
+ }catch(e){toast("Library copy save nahi hui, download folder mein save ho gaya hai.",8000);
+  return null}}
+window.libCaptureDownload=libCaptureDownload;
+async function libImportFiles(files){
+ let added=0,skipped=0,msgs=[];
+ for(const f of files){
+  try{const out=await libAddBlob(f,{name:f.name,title:f.name,
+    platform:"Imported",profileFolder:"Imported"});
+   if(out.item)added++;else{skipped++;
+    if(out.reason&&out.reason!=="duplicate")msgs.push(out.reason)}}
+  catch(e){skipped++;msgs.push(e.message)}}
+ return {added,skipped,msgs}}
+/* ---------- Delete: asal delete, folder file bhi jahan ijazat ho ---------- */
+async function libTryDeleteFolderFile(item){
+ if(!item.fileDirHandle||!item.fileName)return "no-handle";
+ try{
+  let perm="prompt";
+  try{perm=await item.fileDirHandle.queryPermission({mode:"readwrite"})}
+  catch(e){}
+  if(perm!=="granted"){
+   try{perm=await item.fileDirHandle.requestPermission({mode:"readwrite"})}
+   catch(e){perm="denied"}}
+  if(perm!=="granted")return "no-permission";
+  await item.fileDirHandle.removeEntry(item.fileName);
+  return "deleted";
+ }catch(e){
+  if(e&&e.name==="NotFoundError")return "deleted";
+  return "failed"}}
+async function libDeleteItems(ids){
+ const {items}=await libLoadAll();
+ const targets=items.filter(i=>ids.includes(i.id));
+ let folderDeleted=0,folderKept=0;
+ for(const item of targets){
+  const r=await libTryDeleteFolderFile(item);
+  if(r==="deleted")folderDeleted++;else folderKept++;
+  await libDel("items",item.id);
+  try{await libDel("play",item.id)}catch(e){}}
+ return {deleted:targets.length,folderDeleted,folderKept,
+  snapshot:targets}}
+async function libRestoreItems(snapshot){
+ for(const item of snapshot||[]){
+  const rec=Object.assign({},item);
+  const pos=rec.playPosition,last=rec.lastPlayedAt,cnt=rec.playCount;
+  delete rec.playPosition;delete rec.lastPlayedAt;delete rec.playCount;
+  await libPut("items",rec);
+  if(pos||last)await libPut("play",{id:item.id,owner:item.owner,
+   position:pos||0,lastPlayedAt:last||0,playCount:cnt||0,
+   duration:item.duration||0});
+  /* Folder file bhi delete hui thi to Undo par wapas likho. */
+  if(item.fileDirHandle&&item.fileName&&item.blob){
+   try{let perm=await item.fileDirHandle.queryPermission({mode:"readwrite"});
+    if(perm==="granted"){
+     const fh=await item.fileDirHandle.getFileHandle(item.fileName,{create:true});
+     const w=await fh.createWritable();await w.write(item.blob);await w.close()}}
+   catch(e){}}}}
+window.__chkLibrary={libTypeOf,libNormName,libResumeAt,libQuotaCheck,
+ libFilterSort,libDuplicates,libLargest,libReportText,libOwner,
+ libAddBlob,libLoadAll,libDeleteItems,libRestoreItems,libImportFiles,
+ libSaveEnabled};
+/* ---------- Library page UI ---------- */
+const libState={items:[],folders:[],selected:new Set(),view:"all",
+ search:"",platform:"",folderId:"",type:"",favOnly:false,
+ sort:"newest",urls:[],playerId:null,zoom:1};
+function libRevokeUrls(){libState.urls.forEach(u=>{
+ try{URL.revokeObjectURL(u)}catch(e){}});libState.urls=[]}
+function libBlobUrl(item){const u=URL.createObjectURL(item.blob);
+ libState.urls.push(u);return u}
+function libFiltered(){return libFilterSort(libState.items,libState)}
+function libFolderName(id){const f=libState.folders.find(x=>x.id===id);
+ return f?f.name:""}
+async function libRefresh(){
+ const data=await libLoadAll();
+ libState.items=data.items;libState.folders=data.folders;
+ const ids=new Set(data.items.map(i=>i.id));
+ libState.selected=new Set([...libState.selected].filter(id=>ids.has(id)))}
+function libStatsHtml(){
+ const total=libState.items.reduce((a,i)=>a+(i.size||0),0);
+ return "📚 "+libState.items.length+" items • "+fmtMB(total)+
+  " • ⭐ "+libState.items.filter(i=>i.favorite).length+
+  " • 📁 "+libState.folders.length+" folders"+
+  ' <span id="lib-quota" class="muted"></span>'}
+async function libQuotaHtml(){
+ const el=document.getElementById("lib-quota");if(!el)return;
+ if(navigator.storage&&navigator.storage.estimate){
+  try{const est=await navigator.storage.estimate();
+   el.textContent="• Storage: "+fmtMB(est.usage||0)+" / "+
+    fmtMB(est.quota||0)}catch(e){}}}
+function libCardHtml(item){
+ const sel=libState.selected.has(item.id);
+ const folder=libFolderName(item.folderId)||item.profileFolder||"";
+ let thumb="";
+ if(item.type==="photo")
+  thumb='<img class="lib-thumb" src="'+libBlobUrl(item)+'" alt="">';
+ else if(item.type==="video")
+  thumb='<video class="lib-thumb" preload="metadata" muted playsinline src="'+
+   libBlobUrl(item)+'#t=0.1"></video>';
+ else thumb='<div class="lib-thumb lib-thumb-icon">'+
+  (item.type==="audio"?"🎵":"📄")+"</div>";
+ const resume=libResumeAt(item);
+ return '<div class="lib-card'+(sel?" lib-sel":"")+'" data-lib-card="'+item.id+'">'+
+  '<label class="lib-check"><input type="checkbox" data-lib-select="'+item.id+'"'+
+  (sel?" checked":"")+"></label>"+thumb+
+  '<div class="lib-name" title="'+esc(item.name)+'">'+
+  (item.pinned?"📌 ":"")+esc(item.name)+"</div>"+
+  '<div class="muted lib-meta">'+esc(item.platform||"-")+" • "+
+  esc(item.type)+" • "+fmtMB(item.size)+" • "+libFmtDur(item.duration)+
+  "<br>"+esc(folder||"-")+" • "+
+  esc(new Date(item.createdAt||0).toLocaleDateString("en-US"))+
+  (resume?'<br>▶ Continue: '+libFmtDur(resume):"")+"</div>"+
+  '<div class="row lib-actions">'+
+  '<button class="btn-green" data-lib-act="play" data-id="'+item.id+'">▶ Play</button>'+
+  '<button class="btn-ghost" data-lib-act="fav" data-id="'+item.id+'">'+(item.favorite?"⭐":"☆")+"</button>"+
+  '<button class="btn-ghost" data-lib-act="pin" data-id="'+item.id+'">📌</button>'+
+  '<button class="btn-blue" data-lib-act="share" data-id="'+item.id+'">Share</button>'+
+  '<button class="btn-ghost" data-lib-act="download" data-id="'+item.id+'">⬇</button>'+
+  '<button class="btn-ghost" data-lib-act="rename" data-id="'+item.id+'">✏️</button>'+
+  '<button class="btn-ghost" data-lib-act="details" data-id="'+item.id+'">ℹ️</button>'+
+  '<button class="btn-red" data-lib-act="delete" data-id="'+item.id+'">🗑</button>'+
+  "</div>"+
+  '<select data-lib-move="'+item.id+'" class="lib-move">'+
+  '<option value="">📁 Move to folder…</option>'+
+  '<option value="__none"'+(!item.folderId?" selected":"")+">No folder</option>"+
+  libState.folders.map(f=>'<option value="'+f.id+'"'+
+   (item.folderId===f.id?" selected":"")+">"+esc(f.name)+"</option>").join("")+
+  "</select></div>"}
+function libRenderGrid(){
+ const host=document.getElementById("lib-grid");if(!host)return;
+ libRevokeUrls();
+ const rows=libFiltered();
+ const countEl=document.getElementById("lib-count");
+ if(countEl)countEl.textContent=rows.length+" shown • "+
+  libState.selected.size+" selected (koi limit nahi)";
+ const stats=document.getElementById("lib-stats");
+ if(stats)stats.innerHTML=libStatsHtml();
+ libQuotaHtml();
+ if(!libState.items.length){
+  host.innerHTML='<div class="panel"><h3>📚 Offline Library khaali hai</h3>'+
+  '<p class="muted" style="line-height:1.7">Nayi downloads khud yahan ayengi aur bina internet chalen gi. '+
+  'Purani history wali files yahan nahi hain kyun ke un ki asal file Library mein save nahi hui thi. '+
+  'Device se file Import bhi kar sakte hain.</p></div>';return}
+ if(!rows.length){host.innerHTML='<div class="panel"><p class="muted">'+
+  "Is search/filter mein koi item nahi mila.</p></div>";return}
+ let extra="";
+ if(libState.view==="duplicates"){
+  const groups=libDuplicates(libState.items);
+  extra='<div class="panel"><h3>👥 Duplicate Finder</h3><p class="muted">'+
+   (groups.length?groups.length+" duplicate groups mile — delete ka faisla aap ka hai.":
+   "Koi duplicate nahi mila.")+"</p></div>"}
+ if(libState.view==="cleanup"){
+  extra='<div class="panel"><h3>🧹 Storage Cleanup</h3><p class="muted">'+
+   "Sab se bari files pehle hain. Jo nahi chahiye, ek tap delete kar dein.</p></div>"}
+ host.innerHTML=extra+'<div class="lib-grid">'+
+  rows.map(libCardHtml).join("")+"</div>";
+ host.querySelectorAll("[data-lib-select]").forEach(cb=>
+  cb.onchange=()=>{if(cb.checked)libState.selected.add(cb.dataset.libSelect);
+   else libState.selected.delete(cb.dataset.libSelect);libRenderGrid()});
+ host.querySelectorAll("[data-lib-act]").forEach(b=>
+  b.onclick=()=>libItemAction(b.dataset.libAct,b.dataset.id));
+ host.querySelectorAll("[data-lib-move]").forEach(sel=>
+  sel.onchange=async()=>{if(!sel.value)return;
+   await libMoveItems([sel.dataset.libMove],
+    sel.value==="__none"?"":sel.value);libRenderGrid()})}
+async function libUpdateItem(id,patch){
+ const {items}=await libLoadAll();
+ const item=items.find(i=>i.id===id);if(!item)return;
+ const rec=Object.assign({},item,patch);
+ delete rec.playPosition;delete rec.lastPlayedAt;delete rec.playCount;
+ await libPut("items",rec);await libRefresh()}
+async function libMoveItems(ids,folderId){
+ for(const id of ids)await libUpdateItem(id,{folderId});
+ toast(ids.length+" item(s) folder mein move ho gaye ✔")}
+function libDownloadItem(item){
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(item.blob);a.download=item.name;
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+async function libShareItems(items){
+ const files=items.map(i=>new File([i.blob],i.name,
+  {type:i.mime||i.blob.type||"application/octet-stream"}));
+ if(navigator.canShare&&navigator.share&&
+    navigator.canShare({files})){
+  try{await navigator.share({files,title:"MS DOWNLOADER"});
+   return "shared"}catch(e){if(e.name==="AbortError")return "cancelled"}}
+ items.forEach((item,n)=>setTimeout(()=>libDownloadItem(item),n*400));
+ toast("Share is browser mein support nahi — file download kar di gayi hai.",7000);
+ return "downloaded"}
+function libConfirmDelete(ids,label){
+ if(!ids.length){toast("Pehle item select karein.");return}
+ confirmModal(label+" — "+ids.length+" item(s) asal mein delete hon ge. "+
+  "Library copy hamesha delete hogi. Folder wali file bhi delete karne ki koshish hogi jahan browser ijazat de.",
+  async()=>{
+   const out=await libDeleteItems(ids);
+   libState.selected=new Set([...libState.selected]
+    .filter(id=>!ids.includes(id)));
+   if(libState.playerId&&ids.includes(libState.playerId))
+    libClosePlayer();
+   await libRefresh();libRenderGrid();libRenderFolders();
+   let msg=out.deleted+" item(s) Library se delete ho gaye ✔";
+   if(out.folderDeleted)msg+=" Folder se bhi "+out.folderDeleted+" delete huin.";
+   if(out.folderKept)msg+=" "+out.folderKept+
+    " folder/Downloads wali file browser delete karne ki ijazat nahi deta — wahan se khud delete karni hogi.";
+   toast(msg,10000);
+   scheduleUndo("🗑 "+out.deleted+" Library item(s) delete",null,
+    async()=>{await libRestoreItems(out.snapshot);
+     await libRefresh();libRenderGrid();libRenderFolders();
+     toast("Library item(s) wapas aa gaye ✔")});
+  },"🗑 Delete "+ids.length)}
+async function libItemAction(act,id){
+ const item=libState.items.find(i=>i.id===id);if(!item)return;
+ if(act==="play")libOpenPlayer(id);
+ else if(act==="fav"){await libUpdateItem(id,{favorite:!item.favorite});
+  libRenderGrid()}
+ else if(act==="pin"){await libUpdateItem(id,{pinned:!item.pinned});
+  libRenderGrid()}
+ else if(act==="share")libShareItems([item]);
+ else if(act==="download")libDownloadItem(item);
+ else if(act==="delete")libConfirmDelete([id],"Delete");
+ else if(act==="rename"){
+  modal('<h3>✏️ Rename</h3><input type="text" id="lib-rename" value="'+
+   esc(item.name)+'" style="width:100%;margin-bottom:12px">'+
+   '<div class="row"><button class="btn-green" id="lib-rename-yes">Save</button>'+
+   '<button class="btn-ghost" id="lib-rename-no">Cancel</button></div>');
+  document.getElementById("lib-rename-no").onclick=closeModal;
+  document.getElementById("lib-rename-yes").onclick=async()=>{
+   const name=document.getElementById("lib-rename").value.trim();
+   if(!name)return;closeModal();
+   await libUpdateItem(id,{name,title:name});libRenderGrid();
+   toast("Naam badal gaya ✔")}}
+ else if(act==="details"){
+  modal('<h3>ℹ️ Details</h3><div style="line-height:1.9">'+
+   "<b>Naam:</b> "+esc(item.name)+"<br><b>Type:</b> "+esc(item.type)+
+   "<br><b>Platform:</b> "+esc(item.platform||"-")+
+   "<br><b>Folder:</b> "+esc(libFolderName(item.folderId)||
+    item.profileFolder||"-")+
+   "<br><b>Size:</b> "+fmtMB(item.size)+
+   "<br><b>Duration:</b> "+libFmtDur(item.duration)+
+   "<br><b>Date:</b> "+esc(new Date(item.createdAt||0).toLocaleString("en-US"))+
+   "<br><b>Favorite:</b> "+(item.favorite?"⭐ Yes":"No")+
+   "<br><b>Saved:</b> "+esc(item.savedPath||item.savedMode||"Library")+
+   '</div><div class="row" style="margin-top:12px">'+
+   '<button class="btn-gold" onclick="closeModal()">OK</button></div>')}}
+function libClosePlayer(){
+ const host=document.getElementById("lib-player");
+ if(host)host.innerHTML="";libState.playerId=null}
+async function libSavePlay(item,position,duration){
+ try{await libPut("play",{id:item.id,owner:libOwner(),
+  position:position||0,lastPlayedAt:Date.now(),
+  playCount:(item.playCount||0)+1,
+  duration:duration||item.duration||0})}catch(e){}}
+function libOpenPlayer(id){
+ const item=libState.items.find(i=>i.id===id);if(!item)return;
+ libState.playerId=id;libState.zoom=1;
+ const host=document.getElementById("lib-player");if(!host)return;
+ const url=URL.createObjectURL(item.blob);libState.urls.push(url);
+ const rows=libFiltered();const idx=rows.findIndex(i=>i.id===id);
+ let media="";
+ if(item.type==="video")
+  media='<video id="lib-media" controls playsinline style="width:100%;max-height:70vh;background:#000" src="'+url+'"></video>';
+ else if(item.type==="audio")
+  media='<div style="font-size:64px;text-align:center;padding:24px">🎵</div>'+
+   '<audio id="lib-media" controls style="width:100%" src="'+url+'"></audio>';
+ else if(item.type==="photo")
+  media='<div style="overflow:auto;text-align:center;background:#000">'+
+   '<img id="lib-photo" src="'+url+'" style="max-width:100%;transition:transform .2s" alt=""></div>';
+ else media='<p class="muted">Is type ka preview nahi — Download/Share karein.</p>';
+ host.innerHTML='<div class="panel" id="lib-player-panel"><h3>▶ '+
+  esc(item.name)+'</h3><div id="lib-player-wrap">'+media+"</div>"+
+  '<div class="row" style="margin-top:10px;flex-wrap:wrap">'+
+  '<button class="btn-ghost" id="lib-prev">⏮ Previous</button>'+
+  '<button class="btn-ghost" id="lib-next">Next ⏭</button>'+
+  (item.type==="video"||item.type==="audio"
+   ?'<label>Speed <select id="lib-speed"><option>0.5</option><option>0.75</option>'+
+    '<option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>'+
+    '<label class="check"><input type="checkbox" id="lib-loop"> Loop</label>'
+   :"")+
+  (item.type==="photo"
+   ?'<button class="btn-ghost" id="lib-zoom-in">🔍 Zoom +</button>'+
+    '<button class="btn-ghost" id="lib-zoom-out">Zoom −</button>':"")+
+  '<button class="btn-blue" id="lib-full">⛶ Fullscreen</button>'+
+  '<button class="btn-ghost" id="lib-share-one">Share</button>'+
+  '<button class="btn-ghost" id="lib-dl-one">⬇ Download</button>'+
+  '<button class="btn-red" id="lib-close-player">✕ Close</button>'+
+  "</div></div>";
+ host.scrollIntoView({behavior:"smooth",block:"start"});
+ const mediaEl=document.getElementById("lib-media");
+ if(mediaEl){
+  const resume=libResumeAt(item);
+  mediaEl.addEventListener("loadedmetadata",()=>{
+   if(resume&&mediaEl.duration&&resume<mediaEl.duration-5)
+    mediaEl.currentTime=resume;
+   if(mediaEl.duration&&isFinite(mediaEl.duration)&&
+      Math.abs((item.duration||0)-mediaEl.duration)>1)
+    libUpdateItem(id,{duration:mediaEl.duration}).catch(()=>{})});
+  let lastSave=0;
+  mediaEl.addEventListener("timeupdate",()=>{
+   if(Date.now()-lastSave>3000){lastSave=Date.now();
+    libSavePlay(item,mediaEl.currentTime,mediaEl.duration)}});
+  mediaEl.addEventListener("pause",()=>
+   libSavePlay(item,mediaEl.currentTime,mediaEl.duration));
+  mediaEl.addEventListener("ended",async()=>{
+   await libSavePlay(item,0,mediaEl.duration);
+   await libRefresh();libRenderGrid()});
+  mediaEl.addEventListener("play",()=>
+   libSavePlay(item,mediaEl.currentTime,mediaEl.duration));
+  const speed=document.getElementById("lib-speed");
+  if(speed)speed.onchange=()=>mediaEl.playbackRate=Number(speed.value)||1;
+  const loop=document.getElementById("lib-loop");
+  if(loop)loop.onchange=()=>mediaEl.loop=loop.checked;
+  mediaEl.play().catch(()=>{})}
+ const photo=document.getElementById("lib-photo");
+ const zoomIn=document.getElementById("lib-zoom-in");
+ const zoomOut=document.getElementById("lib-zoom-out");
+ if(zoomIn)zoomIn.onclick=()=>{libState.zoom=Math.min(4,libState.zoom+0.25);
+  if(photo)photo.style.transform="scale("+libState.zoom+")"};
+ if(zoomOut)zoomOut.onclick=()=>{libState.zoom=Math.max(0.5,libState.zoom-0.25);
+  if(photo)photo.style.transform="scale("+libState.zoom+")"};
+ document.getElementById("lib-full").onclick=()=>{
+  const wrap=document.getElementById("lib-player-wrap");
+  if(wrap&&wrap.requestFullscreen)wrap.requestFullscreen().catch(()=>toast("Fullscreen is browser mein support nahi."));
+  else toast("Fullscreen is browser mein support nahi.")};
+ document.getElementById("lib-close-player").onclick=async()=>{
+  if(mediaEl)await libSavePlay(item,mediaEl.currentTime,mediaEl.duration);
+  libClosePlayer();await libRefresh();libRenderGrid()};
+ document.getElementById("lib-share-one").onclick=()=>libShareItems([item]);
+ document.getElementById("lib-dl-one").onclick=()=>libDownloadItem(item);
+ document.getElementById("lib-prev").onclick=()=>{
+  if(idx>0)libOpenPlayer(rows[idx-1].id);else toast("Pehli item hai.")};
+ document.getElementById("lib-next").onclick=()=>{
+  if(idx>=0&&idx<rows.length-1)libOpenPlayer(rows[idx+1].id);
+  else toast("Aakhri item hai.")}}
+function libRenderFolders(){
+ const host=document.getElementById("lib-folders");if(!host)return;
+ host.innerHTML='<button class="btn-ghost" data-lib-folder="">📚 All</button>'+
+  '<button class="btn-ghost" data-lib-folder="__none">No Folder</button>'+
+  libState.folders.map(f=>{
+   const n=libState.items.filter(i=>i.folderId===f.id).length;
+   return '<span class="lib-folder-chip"><button class="btn-blue" data-lib-folder="'+
+    f.id+'">📁 '+esc(f.name)+" ("+n+')</button>'+
+    '<button class="btn-ghost" data-lib-folder-rename="'+f.id+'">✏️</button>'+
+    '<button class="btn-red" data-lib-folder-delete="'+f.id+'">🗑</button></span>'}).join("");
+ host.querySelectorAll("[data-lib-folder]").forEach(b=>
+  b.onclick=()=>{libState.folderId=b.dataset.libFolder;
+   const sel=document.getElementById("lib-filter-folder");
+   if(sel)sel.value=libState.folderId;libRenderGrid()});
+ host.querySelectorAll("[data-lib-folder-rename]").forEach(b=>
+  b.onclick=()=>{const f=libState.folders.find(x=>x.id===b.dataset.libFolderRename);
+   if(!f)return;
+   modal('<h3>📁 Folder Rename</h3><input type="text" id="lib-folder-name" value="'+
+    esc(f.name)+'" style="width:100%;margin-bottom:12px">'+
+    '<div class="row"><button class="btn-green" id="lib-folder-yes">Save</button>'+
+    '<button class="btn-ghost" id="lib-folder-no">Cancel</button></div>');
+   document.getElementById("lib-folder-no").onclick=closeModal;
+   document.getElementById("lib-folder-yes").onclick=async()=>{
+    const name=document.getElementById("lib-folder-name").value.trim();
+    if(!name)return;closeModal();
+    await libPut("folders",Object.assign({},f,{name}));
+    await libRefresh();libRenderFolders();libRenderGrid();
+    toast("Folder ka naam badal gaya ✔")}});
+ host.querySelectorAll("[data-lib-folder-delete]").forEach(b=>
+  b.onclick=()=>{const f=libState.folders.find(x=>x.id===b.dataset.libFolderDelete);
+   if(!f)return;
+   confirmModal('Folder "'+f.name+'" delete ho jaye ga. Us ke items delete nahi hon ge, No Folder mein chale jayen ge.',
+    async()=>{
+     for(const item of libState.items.filter(i=>i.folderId===f.id))
+      await libUpdateItem(item.id,{folderId:""});
+     await libDel("folders",f.id);
+     if(libState.folderId===f.id)libState.folderId="";
+     await libRefresh();libRenderFolders();libRenderGrid();
+     toast("Folder delete ho gaya, items mehfooz hain ✔")},"🗑 Delete Folder")});
+ const sel=document.getElementById("lib-filter-folder");
+ if(sel){const cur=libState.folderId;
+  sel.innerHTML='<option value="">All Folders</option>'+
+   '<option value="__none">No Folder</option>'+
+   libState.folders.map(f=>'<option value="'+f.id+'">'+esc(f.name)+"</option>").join("");
+  sel.value=cur}}
+PAGE_RENDER.library=async function(main){
+ main.innerHTML=pageHead("offlineLibrary","offlineLibrarySub")+
+ '<style>.lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}'+
+ '.lib-card{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(4,18,54,.55);position:relative}'+
+ 'html[data-theme="light"] .lib-card{background:#ffffff!important;color:#0f1e42!important}'+
+ 'html[data-theme="dark"] .lib-card{background:#111111!important;border-color:#262626!important}'+
+ '.lib-card.lib-sel{outline:3px solid var(--yellow)}'+
+ '.lib-thumb{width:100%;height:150px;object-fit:cover;border-radius:8px;background:#000;display:block}'+
+ '.lib-thumb-icon{display:flex;align-items:center;justify-content:center;font-size:54px}'+
+ '.lib-name{font-weight:800;margin:8px 0 4px;word-break:break-word}'+
+ '.lib-meta{font-size:12.5px}.lib-actions{margin-top:8px}.lib-actions button{padding:7px 10px}'+
+ '.lib-check{position:absolute;top:8px;inset-inline-start:8px;z-index:2;background:rgba(0,0,0,.55);padding:4px 6px;border-radius:6px}'+
+ '.lib-check input{width:20px;height:20px}.lib-move{width:100%;margin-top:8px}'+
+ '.lib-folder-chip{display:inline-flex;gap:4px;align-items:center;margin:2px}'+
+ '.lib-drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center}'+
+ '@media(max-width:560px){.lib-grid{grid-template-columns:1fr 1fr}.lib-thumb{height:110px}}'+
+ '@media(max-width:380px){.lib-grid{grid-template-columns:1fr}}</style>'+
+ '<div class="panel"><h3>📚 Offline Library</h3>'+
+ '<div id="lib-stats" style="font-weight:800;margin-bottom:10px"></div>'+
+ '<label class="check"><input type="checkbox" id="lib-toggle"'+
+ (libSaveEnabled()?" checked":"")+"> Save downloads to Library (ON/OFF)</label>"+
+ '<div class="lib-drop" id="lib-drop" style="margin-top:12px">'+
+ '<p class="muted">Device se files yahan drag-drop karein, ya Import dabayein. Multiple files ek saath aa sakti hain.</p>'+
+ '<input type="file" id="lib-import" multiple accept="video/*,image/*,audio/*" style="display:none">'+
+ '<button class="btn-green big-btn" id="lib-import-btn">⬆ Import Files</button></div>'+
+ '<div class="row" style="margin-top:12px;flex-wrap:wrap">'+
+ '<input type="text" id="lib-search" placeholder="🔍 Naam se dhoondho…" style="flex:1;min-width:180px">'+
+ '<select id="lib-view"><option value="all">📚 All</option>'+
+ '<option value="favorites">⭐ Favorites</option>'+
+ '<option value="recent">🕐 Recently Played</option>'+
+ '<option value="continue">▶ Continue Watching</option>'+
+ '<option value="duplicates">👥 Duplicates</option>'+
+ '<option value="cleanup">🧹 Cleanup (Bari Files)</option></select>'+
+ '<select id="lib-filter-platform"><option value="">All Platforms</option></select>'+
+ '<select id="lib-filter-folder"><option value="">All Folders</option></select>'+
+ '<select id="lib-filter-type"><option value="">All Types</option>'+
+ '<option value="video">Video</option><option value="photo">Photo</option>'+
+ '<option value="audio">Audio</option></select>'+
+ '<label class="check"><input type="checkbox" id="lib-fav-only"> ⭐ Favorite only</label>'+
+ '<select id="lib-sort"><option value="newest">Newest</option>'+
+ '<option value="oldest">Oldest</option><option value="name">Name</option>'+
+ '<option value="size">Size</option><option value="duration">Duration</option>'+
+ '<option value="recent">Recently Played</option></select></div>'+
+ '<div class="row" style="margin-top:12px;flex-wrap:wrap">'+
+ '<input type="text" id="lib-new-folder" placeholder="📁 Naya folder naam">'+
+ '<button class="btn-blue" id="lib-create-folder">+ Folder Banao</button>'+
+ '<span id="lib-folders" class="row"></span></div>'+
+ '<div class="row" style="margin-top:12px;flex-wrap:wrap">'+
+ '<b id="lib-count"></b>'+
+ '<button class="btn-ghost" id="lib-select-shown">☑ Select All Shown</button>'+
+ '<button class="btn-ghost" id="lib-select-all">☑ Select All Library</button>'+
+ '<button class="btn-ghost" id="lib-select-none">Select None</button>'+
+ '<button class="btn-blue" id="lib-bulk-share">Share Selected</button>'+
+ '<button class="btn-ghost" id="lib-bulk-download">⬇ Download Selected</button>'+
+ '<select id="lib-bulk-move"><option value="">📁 Move Selected…</option></select>'+
+ '<button class="btn-red" id="lib-bulk-delete">🗑 Delete Selected</button>'+
+ '<button class="btn-red" id="lib-clear">🗑 Clear Library</button>'+
+ '<button class="btn-ghost" id="lib-report-copy">📋 Copy List Report</button>'+
+ '<button class="btn-ghost" id="lib-report-download">⬇ Download List Report</button>'+
+ "</div></div>"+
+ '<div id="lib-player"></div><div id="lib-grid"></div></div>';
+ const refreshAll=async()=>{await libRefresh();
+  const platforms=[...new Set(libState.items.map(i=>i.platform).filter(Boolean))].sort();
+  const psel=document.getElementById("lib-filter-platform");
+  if(psel){const cur=libState.platform;
+   psel.innerHTML='<option value="">All Platforms</option>'+
+    platforms.map(p=>'<option value="'+esc(p)+'">'+esc(p)+"</option>").join("");
+   psel.value=cur}
+  const mv=document.getElementById("lib-bulk-move");
+  if(mv)mv.innerHTML='<option value="">📁 Move Selected…</option>'+
+   '<option value="__none">No folder</option>'+
+   libState.folders.map(f=>'<option value="'+f.id+'">'+esc(f.name)+"</option>").join("");
+  libRenderFolders();libRenderGrid()};
+ try{await refreshAll()}
+ catch(e){document.getElementById("lib-grid").innerHTML=
+  '<div class="panel"><p>Library open nahi hui: '+esc(e.message)+"</p></div>"}
+ document.getElementById("lib-toggle").onchange=e=>{
+  if(!S.library)S.library={};
+  S.library.saveDownloads=e.target.checked;saveSettings();
+  toast(e.target.checked?"Library save ON ✔":"Library save OFF")};
+ const importInput=document.getElementById("lib-import");
+ document.getElementById("lib-import-btn").onclick=()=>importInput.click();
+ const doImport=async files=>{
+  if(!files||!files.length)return;
+  toast(files.length+" file(s) Library mein add ho rahi hain…");
+  const out=await libImportFiles([...files]);
+  await refreshAll();
+  toast(out.added+" file(s) Library mein add ho gayin ✔"+
+   (out.skipped?" "+out.skipped+" skip huin.":""),8000);
+  out.msgs.slice(0,2).forEach(m=>toast(m,9000))};
+ importInput.onchange=()=>{doImport(importInput.files);importInput.value=""};
+ const drop=document.getElementById("lib-drop");
+ drop.ondragover=e=>{e.preventDefault();drop.style.outline="3px solid var(--yellow)"};
+ drop.ondragleave=()=>drop.style.outline="";
+ drop.ondrop=e=>{e.preventDefault();drop.style.outline="";
+  doImport(e.dataTransfer&&e.dataTransfer.files)};
+ document.getElementById("lib-search").oninput=e=>{
+  libState.search=e.target.value;libRenderGrid()};
+ document.getElementById("lib-view").onchange=e=>{
+  libState.view=e.target.value;libRenderGrid()};
+ document.getElementById("lib-filter-platform").onchange=e=>{
+  libState.platform=e.target.value;libRenderGrid()};
+ document.getElementById("lib-filter-folder").onchange=e=>{
+  libState.folderId=e.target.value;libRenderGrid()};
+ document.getElementById("lib-filter-type").onchange=e=>{
+  libState.type=e.target.value;libRenderGrid()};
+ document.getElementById("lib-fav-only").onchange=e=>{
+  libState.favOnly=e.target.checked;libRenderGrid()};
+ document.getElementById("lib-sort").onchange=e=>{
+  libState.sort=e.target.value;libRenderGrid()};
+ document.getElementById("lib-create-folder").onclick=async()=>{
+  const name=document.getElementById("lib-new-folder").value.trim();
+  if(!name){toast("Folder ka naam likhein.");return}
+  if(libState.folders.some(f=>f.name.toLowerCase()===name.toLowerCase())){
+   toast("Is naam ka folder pehle se hai.");return}
+  await libPut("folders",{id:libId(),owner:libOwner(),name,
+   createdAt:Date.now()});
+  document.getElementById("lib-new-folder").value="";
+  await refreshAll();toast("📁 Folder ban gaya: "+name)};
+ document.getElementById("lib-select-shown").onclick=()=>{
+  libFiltered().forEach(i=>libState.selected.add(i.id));libRenderGrid()};
+ document.getElementById("lib-select-all").onclick=()=>{
+  libState.items.forEach(i=>libState.selected.add(i.id));libRenderGrid()};
+ document.getElementById("lib-select-none").onclick=()=>{
+  libState.selected.clear();libRenderGrid()};
+ const selectedItems=()=>libState.items.filter(i=>libState.selected.has(i.id));
+ document.getElementById("lib-bulk-share").onclick=()=>{
+  const items=selectedItems();
+  if(!items.length){toast("Pehle item select karein.");return}
+  libShareItems(items)};
+ document.getElementById("lib-bulk-download").onclick=()=>{
+  const items=selectedItems();
+  if(!items.length){toast("Pehle item select karein.");return}
+  items.forEach((item,n)=>setTimeout(()=>libDownloadItem(item),n*500));
+  toast(items.length+" file(s) download ho rahi hain…")};
+ document.getElementById("lib-bulk-move").onchange=async e=>{
+  if(!e.target.value)return;
+  const ids=[...libState.selected];
+  if(!ids.length){toast("Pehle item select karein.");e.target.value="";return}
+  await libMoveItems(ids,e.target.value==="__none"?"":e.target.value);
+  e.target.value="";await refreshAll()};
+ document.getElementById("lib-bulk-delete").onclick=()=>
+  libConfirmDelete([...libState.selected],"Delete Selected");
+ document.getElementById("lib-clear").onclick=()=>
+  libConfirmDelete(libState.items.map(i=>i.id),"Clear Library — saari");
+ document.getElementById("lib-report-copy").onclick=async()=>{
+  const text=libReportText(libState.items,libState.folders,libOwner());
+  try{await navigator.clipboard.writeText(text);
+   toast("Library list report copy ho gayi ✔")}
+  catch(e){toast(text,9000)}};
+ document.getElementById("lib-report-download").onclick=()=>{
+  const blob=new Blob([libReportText(libState.items,libState.folders,libOwner())],
+   {type:"text/plain"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download="MS-DOWNLOADER-Library-List.txt";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+};
+/* LIBRARY END */
+</script>
+</body>
 </html>
