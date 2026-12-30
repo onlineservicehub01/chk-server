@@ -1078,6 +1078,7 @@ async function pushAccountSync(keepalive){
      local copy + stamped times stand either way. */
   const d=await api("/api/account-state",{method:"POST",body,
    ...(keepalive&&body.length<60000?{keepalive:true}:{})});
+  try{store.set("chk_last_sync",String(Math.floor(Date.now()/1000)))}catch(e){}
   if(d&&d.ignored&&d.state)applyRemoteAccountState(d.state)}
  catch(e){/* offline/server error: local keeps working, next save retries */}}
 function scheduleAccountSync(){
@@ -1335,6 +1336,9 @@ Object.assign(I18N.roman,{smartQueue:"Smart Queue Center",attemptedCount:"Shuru 
 Object.assign(I18N.en,{driveBackup:"Google Drive Backup",driveBackupSub:"Settings, profiles and history backup to your Google Drive. On a new phone, log in and restore — everything comes back. Your backup belongs only to your Gmail.",backupNow:"Backup to Google Drive",restoreNow:"Restore from Google Drive",autoBackup:"Auto backup (daily, when Google is connected)",backupDone:"Backup saved to Google Drive ✔",restoreDone:"Restore complete — settings, profiles and history are back ✔",backupNone:"No backup found in Google Drive yet.",lastBackup:"Last backup",titlePack:"Title Pack",copyTitlePack:"Copy Title Pack",titlePackCopied:"Title Pack copied ✔"});
 Object.assign(I18N.ur,{driveBackup:"گوگل ڈرائیو بیک اپ",driveBackupSub:"سیٹنگز، پروفائلز اور ہسٹری کا بیک اپ آپ کی گوگل ڈرائیو پر۔ نئے فون پر لاگ ان کر کے بحال کریں — سب واپس آ جائے گا۔ آپ کا بیک اپ صرف آپ کی Gmail کا ہے۔",backupNow:"گوگل ڈرائیو پر بیک اپ کریں",restoreNow:"گوگل ڈرائیو سے بحال کریں",autoBackup:"خودکار بیک اپ (روزانہ، جب گوگل منسلک ہو)",backupDone:"بیک اپ گوگل ڈرائیو پر محفوظ ہو گیا ✔",restoreDone:"بحالی مکمل — سیٹنگز، پروفائلز اور ہسٹری واپس آ گئے ✔",backupNone:"گوگل ڈرائیو میں ابھی کوئی بیک اپ نہیں ملا۔",lastBackup:"آخری بیک اپ",titlePack:"ٹائٹل پیک",copyTitlePack:"ٹائٹل پیک کاپی کریں",titlePackCopied:"ٹائٹل پیک کاپی ہو گیا ✔"});
 Object.assign(I18N.roman,{driveBackup:"Google Drive Backup",driveBackupSub:"Settings, profiles aur history ka backup aap ki Google Drive par. Naye phone par login kar ke restore karain — sab wapas aa jaye ga. Aap ka backup sirf aap ki Gmail ka hai.",backupNow:"Google Drive par Backup karain",restoreNow:"Google Drive se Restore karain",autoBackup:"Auto backup (rozana, jab Google connected ho)",backupDone:"Backup Google Drive par mehfooz ho gaya ✔",restoreDone:"Restore mukammal — settings, profiles aur history wapas aa gaye ✔",backupNone:"Google Drive mein abhi koi backup nahi mila.",lastBackup:"Aakhri backup",titlePack:"Title Pack",copyTitlePack:"Title Pack Copy karain",titlePackCopied:"Title Pack copy ho gaya ✔"});
+Object.assign(I18N.en,{ms100:"MS 100",ms100Sub:"Download, Cloud, Title, Folder and Report — five systems in one place.",downloadSystem:"1. Download System",cloudSystem:"6. Cloud System",titleSystem:"8. Title System",folderSystem:"9. Folder System",reportSystem:"10. Report System",mixedLinksSub:"Paste mixed links from every platform together. Duplicates are removed automatically.",checkLinks:"Check Links",linksReady:"links ready",duplicatesRemoved:"duplicates removed",invalidLinks:"invalid",syncNow:"Sync Now",lastSync:"Last sync",neverWord:"Never",googleStatusWord:"Google",titleInputWord:"Video title or link",titleLangWord:"Title language",partNumberWord:"Part number (0 = none)",makeTitlePack:"Make Title Pack",folderRulesSub:"Every profile and platform folder rule in one list. A chosen folder never falls back to Downloads silently.",changeFolderWord:"Change Folder",noFolderChosen:"No folder chosen — profile subfolder inside the chosen root",platformSubfolder:"Platform subfolder inside the chosen root",filenamePattern:"File name: Title - Part 01",todayReport:"Today's Report",copyReport:"Copy Report",downloadReport:"Download Report",refreshReport:"Refresh Report",profilesWord:"Profiles",adminSummary:"Admin Summary",membersWord:"Members",activeWord:"Active",expiringWord:"Expiring in 7 days",devicesWord:"Devices",reportCopied:"Report copied ✔",syncDone:"Sync complete ✔",waitingWord:"Waiting",queueWord:"Queue",backupWord:"Backup"});
+Object.assign(I18N.ur,{ms100:"MS 100",ms100Sub:"ڈاؤن لوڈ، کلاؤڈ، ٹائٹل، فولڈر اور رپورٹ — پانچ سسٹم ایک ہی جگہ۔",downloadSystem:"1. ڈاؤن لوڈ سسٹم",cloudSystem:"6. کلاؤڈ سسٹم",titleSystem:"8. ٹائٹل سسٹم",folderSystem:"9. فولڈر سسٹم",reportSystem:"10. رپورٹ سسٹم",mixedLinksSub:"ہر پلیٹ فارم کے لنکس ایک ساتھ پیسٹ کریں۔ ڈپلیکیٹ خود ختم ہو جائیں گے۔",checkLinks:"لنکس چیک کریں",linksReady:"لنکس تیار",duplicatesRemoved:"ڈپلیکیٹ ختم",invalidLinks:"غلط",syncNow:"ابھی سنک کریں",lastSync:"آخری سنک",neverWord:"کبھی نہیں",googleStatusWord:"گوگل",titleInputWord:"ویڈیو کا عنوان یا لنک",titleLangWord:"عنوان کی زبان",partNumberWord:"پارٹ نمبر (0 = کوئی نہیں)",makeTitlePack:"ٹائٹل پیک بنائیں",folderRulesSub:"ہر پروفائل اور پلیٹ فارم کے فولڈر اصول ایک فہرست میں۔ منتخب فولڈر کبھی خاموشی سے ڈاؤن لوڈز پر نہیں جاتا۔",changeFolderWord:"فولڈر بدلیں",noFolderChosen:"کوئی فولڈر منتخب نہیں — منتخب روٹ کے اندر پروفائل سب فولڈر",platformSubfolder:"منتخب روٹ کے اندر پلیٹ فارم سب فولڈر",filenamePattern:"فائل نام: Title - Part 01",todayReport:"آج کی رپورٹ",copyReport:"رپورٹ کاپی کریں",downloadReport:"رپورٹ ڈاؤن لوڈ کریں",refreshReport:"رپورٹ تازہ کریں",profilesWord:"پروفائلز",adminSummary:"ایڈمن خلاصہ",membersWord:"ممبران",activeWord:"فعال",expiringWord:"7 دن میں ختم",devicesWord:"ڈیوائسز",reportCopied:"رپورٹ کاپی ہو گئی ✔",syncDone:"سنک مکمل ✔",waitingWord:"انتظار",queueWord:"قطار",backupWord:"بیک اپ"});
+Object.assign(I18N.roman,{ms100:"MS 100",ms100Sub:"Download, Cloud, Title, Folder aur Report — paanch systems aik hi jagah.",downloadSystem:"1. Download System",cloudSystem:"6. Cloud System",titleSystem:"8. Title System",folderSystem:"9. Folder System",reportSystem:"10. Report System",mixedLinksSub:"Har platform ke links aik saath paste karain. Duplicate khud khatam ho jain gay.",checkLinks:"Links Check karain",linksReady:"links tayyar",duplicatesRemoved:"duplicate khatam",invalidLinks:"ghalat",syncNow:"Abhi Sync karain",lastSync:"Aakhri sync",neverWord:"Kabhi nahi",googleStatusWord:"Google",titleInputWord:"Video ka title ya link",titleLangWord:"Title ki zubaan",partNumberWord:"Part number (0 = koi nahi)",makeTitlePack:"Title Pack banain",folderRulesSub:"Har profile aur platform ke folder rules aik list mein. Chuna folder kabhi khamoshi se Downloads par nahi jata.",changeFolderWord:"Folder badlain",noFolderChosen:"Koi folder chuna nahi — chunay root ke andar profile subfolder",platformSubfolder:"Chunay root ke andar platform subfolder",filenamePattern:"File naam: Title - Part 01",todayReport:"Aaj ki Report",copyReport:"Report Copy karain",downloadReport:"Report Download karain",refreshReport:"Report taza karain",profilesWord:"Profiles",adminSummary:"Admin Khulasa",membersWord:"Members",activeWord:"Faal",expiringWord:"7 din mein khatam",devicesWord:"Devices",reportCopied:"Report copy ho gayi ✔",syncDone:"Sync mukammal ✔",waitingWord:"Intezar",queueWord:"Queue",backupWord:"Backup"});
 /* ---------------- Auth ---------------- */
 let session=store.get("chk_new_session",null); // {token,role,name,plan,expires,main_admin}
 let googleClientId="",googlePickerKey="";
@@ -1521,7 +1525,7 @@ async function boot(){try{window.__hideSplash&&window.__hideSplash()}catch(e){}
 <script>
 /* ---------------- App shell ---------------- */
 const PAGES=[
- ["run","▶","run"],["bulk","🗂","bulkProfiles"],["clips","✂","clips"],
+ ["run","▶","run"],["ms100","💯","ms100"],["bulk","🗂","bulkProfiles"],["clips","✂","clips"],
  ["output","🎞","outputFormat"],["captions","💬","captions"],
  ["effects","✨","videoEffects"],["brand","🏷","brandOverlay"],["usage","📊","usage"],["errors","⚠","errors"],
  ["share","🔗","shareApp"],["about","ℹ","about"],
@@ -6315,6 +6319,280 @@ field(t("durationNumber"),num("ad-a-days",30,1,100000))+
    load()},30000);
  load();
 };
+/* MS100 START */
+/* MS 100 — sirf 5 authorized systems: 1 Download, 6 Cloud,
+   8 Title, 9 Folder, 10 Report. Maujooda engines reuse:
+   downloadWithClips/enqueue, Drive Backup, Title Pack,
+   Profile Folder, Queue Center, Usage/History. */
+function ms100Platform(url){
+ let host="";
+ try{host=new URL(/^https?:\/\//i.test(url)?url:"https://"+url)
+   .hostname.toLowerCase().replace(/^www\./,"")}catch(e){return""}
+ const map=[["tiktok.com","TikTok"],["youtube.com","YouTube"],
+  ["youtu.be","YouTube"],["facebook.com","Facebook"],
+  ["fb.watch","Facebook"],["instagram.com","Instagram"],
+  ["threads.net","Threads"],["twitter.com","X"],["x.com","X"],
+  ["snapchat.com","Snapchat"],["t.me","Telegram"],
+  ["telegram.org","Telegram"],["pinterest.","Pinterest"],
+  ["reddit.com","Reddit"],["twitch.tv","Twitch"],
+  ["vimeo.com","Vimeo"],["dailymotion.com","Dailymotion"],
+  ["linkedin.com","LinkedIn"],["whatsapp.com","WhatsApp"]];
+ for(const m of map)if(host===m[0]||host.endsWith("."+m[0])||
+   host.includes(m[0]))return m[1];
+ return host.includes(".")?"Website":""}
+function ms100ParseLinks(text){
+ const src=String(text||"");
+ const found=src.match(/https?:\/\/[^\s,;"'<>\]\)]+/gi)||[];
+ const bare=src.match(/(?:^|[\s,;"'(\[])((?:[A-Za-z0-9-]+\.)+(?:com|net|org|io|co|me|tv|watch|be|gg|ly|gl|in|pk)\/[^\s,;"'<>\]\)]*)/gi)||[];
+ for(const b of bare){const u=b.replace(/^[\s,;"'(\[]+/,"");
+  if(!found.some(f=>f.toLowerCase().includes(u.toLowerCase())))
+   found.push(u)}
+ const seen=new Set(),rows=[];let duplicates=0,invalid=0;
+ for(let raw of found){
+  raw=raw.replace(/[.,;]+$/,"");
+  const url=canonicalYoutubeUrl(raw);
+  const platform=ms100Platform(url);
+  if(!platform){invalid++;continue}
+  const key=url.toLowerCase();
+  if(seen.has(key)){duplicates++;continue}
+  seen.add(key);rows.push({url,platform,valid:true})}
+ return {rows,duplicates,invalid}}
+function ms100TitlePack(input){
+ const lang=(input&&input.lang)||"en";
+ const part=Number(input&&input.part)||0;
+ let title=String((input&&input.title)||"").trim();
+ if(/^https?:\/\//i.test(title)||/\.[a-z]{2,}\//i.test(title)){
+  try{const u=new URL(/^https?:\/\//i.test(title)?title:"https://"+title);
+   title=decodeURIComponent(u.pathname.split("/").filter(Boolean)
+     .pop()||"").replace(/[-_]+/g," ")}catch(e){title=""}}
+ title=cleanPackText(title);
+ if(!title||/^\d+$/.test(title))
+  title=lang==="ur"?"زبردست ویڈیو، آخر تک دیکھیں!":
+   lang==="roman"?"Zabardast Video, Aakhir Tak Dekhain!":
+   "Amazing Video You Must Watch!";
+ title=title.replace(/\s*[-|]\s*part\s*0*\d+\s*$/i,"").trim();
+ if(part)title=title+" | Part "+part;
+ let desc=cleanPackText(input&&input.description);
+ if(!desc||desc.length<20)
+  desc=lang==="ur"?"یہ زبردست ویڈیو آخر تک دیکھیں! پسند آئے تو لائک، شیئر اور فالو کریں۔":
+   lang==="roman"?"Ye zabardast video aakhir tak dekhain! Pasand aye to like, share aur follow karain.":
+   "Watch this amazing video till the end! Like, share and follow for more.";
+ const words=title.toLowerCase().replace(/[^a-z0-9\s]/g," ")
+  .split(/\s+/).filter(w=>w.length>3&&
+   !["part","watch","video","must","this","that","with","from",
+     "your","amazing","zabardast","aakhir"].includes(w));
+ const tags=[],seen=new Set();
+ const addTag=w=>{const tag="#"+String(w).replace(/[^a-z0-9]/gi,"")
+   .toLowerCase();
+  if(tag.length>2&&!seen.has(tag)){seen.add(tag);tags.push(tag)}};
+ words.slice(0,4).forEach(addTag);
+ ["viralvideo","trendingnow","mustwatch","watchtillend"]
+  .forEach(addTag);
+ return title+"\n\n"+desc.slice(0,400)+"\n\n"+tags.slice(0,8).join(" ")}
+function ms100FolderRules(profiles,direct,folderNames){
+ const rows=[],seen=new Set();
+ for(const p of (Array.isArray(profiles)?profiles:[])){
+  const name=String(p&&p.name||"").trim();if(!name)continue;
+  const key="profile::"+name.toLowerCase();if(seen.has(key))continue;
+  seen.add(key);
+  rows.push({name,type:"profile",
+   folder:(folderNames||{})[name.toLowerCase()]||""})}
+ const platforms=new Set(["TikTok","YouTube","Facebook",
+  "Instagram","X","Snapchat","Telegram","Pinterest"]);
+ for(const d of (Array.isArray(direct)?direct:[]))
+  if(d&&d.platform)platforms.add(String(d.platform));
+ for(const name of platforms)
+  rows.push({name,type:"platform",folder:""});
+ return rows}
+function ms100QueueCounts(q){
+ const list=Array.isArray(q)?q:[];
+ return {attempted:list.length,
+  downloading:list.filter(i=>["downloading","saving"]
+   .includes(i.status)&&!i.paused).length,
+  waiting:list.filter(i=>i.status==="waiting"||i.paused).length,
+  done:list.filter(i=>i.status==="done").length,
+  failed:list.filter(i=>["failed","save-failed"]
+   .includes(i.status)).length}}
+function ms100Report(d){
+ const lines=["MS DOWNLOADER — Report "+(d.date||""),
+  "Gmail: "+(d.email||"-"),
+  "Downloads done today: "+(d.todayDone||0),
+  "Queue: attempted "+d.queue.attempted+", downloading "+
+   d.queue.downloading+", waiting "+d.queue.waiting+
+   ", done "+d.queue.done+", failed "+d.queue.failed,
+  "Total downloaded: "+(d.totalDownloaded||0)+
+   ", total failed: "+(d.totalFailed||0),
+  "Profiles: "+(d.profiles||0),
+  "Google: "+(d.google||"-"),
+  "Last backup: "+(d.lastBackup||"Never"),
+  "Last sync: "+(d.lastSync||"Never")];
+ if(d.admin)lines.push("Admin: members "+d.admin.members+
+  ", active "+d.admin.active+", expiring 7d "+
+  d.admin.expiring+", admins "+d.admin.admins+
+  ", devices "+d.admin.devices);
+ return lines.join("\n")}
+window.__chkMs100={ms100Platform,ms100ParseLinks,ms100TitlePack,
+ ms100FolderRules,ms100QueueCounts,ms100Report};
+PAGE_RENDER.ms100=function(main){
+ const qOpts=[["best",t("best")],["17280",t("quality32k")],
+  ["8640",t("quality16k")],["4320",t("quality8k")],
+  ["2160",t("quality4k")],["1440","1440p"],["1080","1080p"],
+  ["720","720p"],["480","480p"],["360","360p"],["240","240p"],
+  ["144","144p"]];
+ main.innerHTML=pageHead("ms100","ms100Sub")+
+ '<div class="panel"><h3>⬇ '+esc(t("downloadSystem"))+'</h3>'+
+ '<p class="muted" style="margin-bottom:10px">'+esc(t("mixedLinksSub"))+'</p>'+
+ '<textarea class="links" id="m100-links" placeholder="https://..."></textarea>'+
+ '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px;align-items:center">'+
+ field(t("kind"),sel("m100-kind",[["video",t("video")],
+  ["photo",t("photo")],["audio",t("audio")]],"video"))+
+ field(t("quality"),sel("m100-quality",qOpts,S.quality||"best"))+
+ '<button class="btn-blue big-btn" id="m100-check">🔍 '+esc(t("checkLinks"))+'</button>'+
+ '<button class="btn-green big-btn" id="m100-download">⬇ '+esc(t("downloadAll"))+'</button></div>'+
+ '<div id="m100-link-list" style="margin-top:10px"></div></div>'+
+ '<div class="panel"><h3>☁️ '+esc(t("cloudSystem"))+'</h3>'+
+ '<div id="m100-cloud" class="muted" style="line-height:1.9"></div>'+
+ '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">'+
+ '<button class="btn-green big-btn" id="m100-backup">☁️ '+esc(t("backupNow"))+'</button>'+
+ '<button class="btn-blue big-btn" id="m100-restore">↩ '+esc(t("restoreNow"))+'</button>'+
+ '<button class="btn-orange big-btn" id="m100-sync">🔄 '+esc(t("syncNow"))+'</button></div></div>'+
+ '<div class="panel"><h3>🎬 '+esc(t("titleSystem"))+'</h3>'+
+ field(t("titleInputWord"),txt("m100-title","",""))+
+ '<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">'+
+ field(t("titleLangWord"),sel("m100-title-lang",
+  [["en","English"],["ur","اردو"],["roman","Roman Urdu"]],"en"))+
+ field(t("partNumberWord"),num("m100-part",0,0,9999))+
+ '<button class="btn-green big-btn" id="m100-make-title">🎬 '+esc(t("makeTitlePack"))+'</button>'+
+ '<button class="btn-blue big-btn" id="m100-copy-title">📋 '+esc(t("copyTitlePack"))+'</button></div>'+
+ '<pre id="m100-title-out" style="white-space:pre-wrap;line-height:1.6;margin-top:10px"></pre></div>'+
+ '<div class="panel"><h3>📁 '+esc(t("folderSystem"))+'</h3>'+
+ '<p class="muted" style="margin-bottom:10px">'+esc(t("folderRulesSub"))+'<br>'+esc(t("filenamePattern"))+'</p>'+
+ '<div id="m100-folders"></div></div>'+
+ '<div class="panel"><h3>🧾 '+esc(t("reportSystem"))+'</h3>'+
+ '<pre id="m100-report" style="white-space:pre-wrap;line-height:1.7"></pre>'+
+ '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">'+
+ '<button class="btn-blue big-btn" id="m100-copy-report">📋 '+esc(t("copyReport"))+'</button>'+
+ '<button class="btn-green big-btn" id="m100-download-report">⬇ '+esc(t("downloadReport"))+'</button>'+
+ '<button class="btn-ghost big-btn" id="m100-refresh-report">↻ '+esc(t("refreshReport"))+'</button></div></div></div>';
+ let parsed={rows:[],duplicates:0,invalid:0};
+ const renderLinks=()=>{
+  parsed=ms100ParseLinks(val("m100-links"));
+  const host=$("#m100-link-list");if(!host)return;
+  host.innerHTML='<b>'+parsed.rows.length+" "+esc(t("linksReady"))+'</b>'+
+   (parsed.duplicates?' <span class="muted">• '+parsed.duplicates+" "+
+    esc(t("duplicatesRemoved"))+"</span>":"")+
+   (parsed.invalid?' <span class="muted">• '+parsed.invalid+" "+
+    esc(t("invalidLinks"))+"</span>":"")+
+   parsed.rows.map((r,i)=>'<div style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:13px">'+
+    '<span style="font-weight:800">'+(i+1)+". "+esc(r.platform)+'</span>'+
+    '<span class="muted" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(r.url)+'</span>'+
+    '<span style="color:#4ade80;font-weight:800">✔</span></div>').join("")};
+ $("#m100-links").oninput=renderLinks;
+ $("#m100-check").onclick=renderLinks;
+ $("#m100-download").onclick=async()=>{
+  renderLinks();
+  if(!parsed.rows.length){toast(t("enterLinks"));return}
+  try{await ensureFolderChoice(false)}catch(e){}
+  const kind=val("m100-kind"),quality=val("m100-quality");
+  parsed.rows.forEach(r=>downloadWithClips(r.url,kind,quality,
+   "Direct Links",{batchTotal:parsed.rows.length,
+    explicitQuality:true,force:true}));
+  toast(t("directLinkStarted").replace("{n}",
+   String(parsed.rows.length)),5000);
+  showPage("run")};
+ const cloudHtml=()=>{
+  const lastB=Number(store.get("chk_last_backup",0))||0;
+  const lastS=Number(store.get("chk_last_sync",0))||0;
+  const g=typeof googleState==="function"?googleState():"off";
+  return esc(t("googleStatusWord"))+": <b>"+
+   esc(g==="on"?t("googleConnectedStatus"):
+    g==="reconnect"?t("googleExpired"):t("googleNotConnected"))+
+   "</b>"+(typeof gEmail!=="undefined"&&gEmail?
+    " ("+esc(gEmail)+")":"")+"<br>"+
+   esc(t("lastBackup"))+": <b>"+
+   esc(lastB?fmtDT(lastB):t("neverWord"))+"</b><br>"+
+   esc(t("lastSync"))+": <b>"+
+   esc(lastS?fmtDT(lastS):t("neverWord"))+"</b>"};
+ const renderCloud=()=>{const el=$("#m100-cloud");
+  if(el)el.innerHTML=cloudHtml()};
+ renderCloud();
+ $("#m100-backup").onclick=async e=>{e.target.disabled=true;
+  try{await backupToDrive(false)}catch(err){toast(err.message)}
+  e.target.disabled=false;renderCloud();renderReport()};
+ $("#m100-restore").onclick=async e=>{e.target.disabled=true;
+  try{if(await restoreFromDrive())showPage("ms100")}
+  catch(err){toast(err.message)}e.target.disabled=false};
+ $("#m100-sync").onclick=async e=>{e.target.disabled=true;
+  try{syncRestoredFor="";await restoreAccountSync();
+   await pushAccountSync();toast(t("syncDone"))}
+  catch(err){toast(err.message)}
+  e.target.disabled=false;renderCloud();renderReport()};
+ const makeTitle=()=>{
+  const out=ms100TitlePack({title:val("m100-title"),
+   lang:val("m100-title-lang"),part:Number(val("m100-part"))||0});
+  $("#m100-title-out").textContent=out;return out};
+ $("#m100-make-title").onclick=makeTitle;
+ $("#m100-copy-title").onclick=async()=>{
+  const out=$("#m100-title-out").textContent||makeTitle();
+  try{await navigator.clipboard.writeText(out);
+   toast(t("titlePackCopied"))}catch(e){toast(out)}};
+ const renderFolders=()=>{
+  const rows=ms100FolderRules(bulkProfiles,directProfiles,
+   profileFolderNames());
+  $("#m100-folders").innerHTML=rows.map(r=>
+   '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">'+
+   '<span>'+(r.type==="profile"?"🗂":"🌐")+'</span><b>'+esc(r.name)+'</b>'+
+   '<span class="muted">'+esc(r.folder?
+     t("profileFolderChosen")+": "+r.folder:
+     r.type==="profile"?t("noFolderChosen"):
+     t("platformSubfolder"))+'</span>'+
+   (r.type==="profile"?'<button class="btn-blue" data-m100-folder="'+
+     esc(r.name)+'" style="padding:5px 12px;font-size:12px">📁 '+
+     esc(t("changeFolderWord"))+"</button>":"")+"</div>").join("");
+  $$("[data-m100-folder]").forEach(b=>b.onclick=async()=>{
+   await chooseProfileFolder(b.dataset.m100Folder);
+   renderFolders()})};
+ renderFolders();
+ let adminSummary=null;
+ const reportText=()=>{
+  const dayStart=new Date();dayStart.setHours(0,0,0,0);
+  const from=Math.floor(dayStart.getTime()/1000);
+  const lastB=Number(store.get("chk_last_backup",0))||0;
+  const lastS=Number(store.get("chk_last_sync",0))||0;
+  const g=typeof googleState==="function"?googleState():"off";
+  return ms100Report({
+   date:new Date().toLocaleDateString("en-US"),
+   email:(session&&session.email)||acctKey(),
+   todayDone:(historyLog||[]).filter(h=>(h.time||0)>=from).length,
+   queue:ms100QueueCounts(dlQueue),
+   totalDownloaded:(usage&&usage.downloaded)||0,
+   totalFailed:(usage&&usage.failed)||0,
+   profiles:(bulkProfiles||[]).length,
+   google:g==="on"?"Connected":g==="reconnect"?"Reconnect":"Not connected",
+   lastBackup:lastB?fmtDT(lastB):"Never",
+   lastSync:lastS?fmtDT(lastS):"Never",
+   admin:adminSummary})};
+ const renderReport=()=>{const el=$("#m100-report");
+  if(el)el.textContent=reportText()};
+ renderReport();
+ if(isAdmin())api("/api/admin/report-summary").then(d=>{
+  adminSummary={members:d.member_count||0,
+   active:(d.stats&&d.stats.active)||0,
+   expiring:(d.stats&&d.stats.expiring_7d)||0,
+   admins:d.admin_count||0,devices:d.total_devices||0};
+  renderReport()}).catch(()=>{});
+ $("#m100-copy-report").onclick=async()=>{
+  try{await navigator.clipboard.writeText(reportText());
+   toast(t("reportCopied"))}catch(e){toast(reportText())}};
+ $("#m100-download-report").onclick=()=>{
+  const blob=new Blob([reportText()],{type:"text/plain"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="MS-DOWNLOADER-Report.txt";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+ $("#m100-refresh-report").onclick=()=>showPage("ms100");
+};
+/* MS100 END */
 boot();
 </script>
 <script>setInterval(()=>{document.querySelectorAll("iframe").forEach(f=>{const src=f.src||"";if(src.includes("accounts.google.com")||src.includes("apis.google.com")){f.style.pointerEvents="none";f.style.opacity="0";f.style.position="fixed";f.style.width="1px";f.style.height="1px";f.style.top="-10px"}})},1000)</script><script>setInterval(()=>{if(document.querySelector("#gd-list"))loadAccessibleDocs(false)},30000)</script></body>

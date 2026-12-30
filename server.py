@@ -4335,6 +4335,16 @@ class Handler(BaseHTTPRequestHandler):
             off = platform_set_connected(name, bool(body.get("connected")))
             return self.send_json({"ok": True, "name": name,
                                    "connected": name not in off})
+        if path == "/api/admin/report-summary" and method == "GET":
+            # MS 100 Report System: Admin summary only. admin_api is
+            # already admin-only, so members get 403 before this.
+            state = store_admin_state("", 1, 1)
+            groups = store_list_device_sessions()
+            return self.send_json({
+                "member_count": state["member_count"],
+                "admin_count": state["admin_count"],
+                "stats": state["stats"],
+                "total_devices": sum(g["device_count"] for g in groups)})
         if path == "/api/admin/state" and method == "GET":
             # Paginated + server-side search: with millions of members
             # the full list must never be loaded or sent.
