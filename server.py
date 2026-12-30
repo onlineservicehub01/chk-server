@@ -194,6 +194,17 @@ def _db_init(conn):
             cur.execute("CREATE INDEX IF NOT EXISTS "
                         "chk_member_sessions_email_idx ON "
                         "chk_member_sessions (email, created)")
+            # Device Control (New Year update): har Gmail ki device
+            # sessions device/browser/os/last_seen ke saath, taake
+            # Admin dekh sakay konsa member kitni devices par hai.
+            for _col, _typ in (("role", "TEXT DEFAULT ''"),
+                               ("device", "TEXT DEFAULT ''"),
+                               ("browser", "TEXT DEFAULT ''"),
+                               ("os", "TEXT DEFAULT ''"),
+                               ("last_seen", "BIGINT")):
+                cur.execute("ALTER TABLE chk_member_sessions "
+                            "ADD COLUMN IF NOT EXISTS %s %s"
+                            % (_col, _typ))
             cur.execute("CREATE TABLE IF NOT EXISTS chk_meta ("
                         "key TEXT PRIMARY KEY, value TEXT)")
             # Live presence heartbeat: Active sirf tab jab member
@@ -462,6 +473,184 @@ def _clean_device_limit(value, default=1):
     return max(0, min(10000, n))
 
 
+def device_info_from_ua(user_agent):
+    ua = user_agent or ""
+    device = "Mobile" if re.search(r"Mobi|Android|iPhone", ua) else (
+        "Tablet" if re.search(r"Tablet|iPad", ua) else "Computer")
+    browser = ("Edge" if "Edg/" in ua else "Chrome" if "Chrome/" in ua else
+               "Firefox" if "Firefox/" in ua else
+               "Safari" if "Safari/" in ua else "Browser")
+    system = ("Android" if "Android" in ua else
+              "iOS" if re.search(r"iPhone|iPad", ua)
+              else "Windows" if "Windows" in ua else
+              "macOS" if "Mac OS" in ua
+              else "Linux" if "Linux" in ua else "Unknown")
+    return device, browser, system
+
+
+def store_register_device_session(email, jti, role, user_agent, limit):
+    """Device Control: har Gmail login ki device session record.
+    Member par device limit waisa hi (zyada hon to sab se purani
+    automatic logout); Admin/Main Admin par limit nahi. Revoke
+    sirf Admin Board se, Main Admin kabhi revoke nahi hoti."""
+    email = (email or "").strip().lower()
+    if not email or not jti:
+        return []
+    if role != "member":
+        limit = 0
+    limit = _clean_device_limit(limit)
+    now = int(time.time())
+    device, browser, system = device_info_from_ua(user_agent)
+    revoked = []
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO chk_member_sessions "
+                "(jti,email,created,role,device,browser,os,last_seen) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT (jti) DO UPDATE SET email=EXCLUDED.email,"
+                "role=EXCLUDED.role,device=EXCLUDED.device,"
+                "browser=EXCLUDED.browser,os=EXCLUDED.os,"
+                "last_seen=EXCLUDED.last_seen",
+                (jti, email, now, role or "", device, browser, system, now))
+            if limit:
+                cur.execute("SELECT jti FROM chk_member_sessions "
+                            "WHERE email=%s ORDER BY created ASC, jti",
+                            (email,))
+                rows = [r[0] for r in cur.fetchall()]
+                excess = rows[:-limit] if len(rows) > limit else []
+                for old in excess:
+                    cur.execute("DELETE FROM chk_member_sessions "
+                                "WHERE jti=%s", (old,))
+                    revoked.append(old)
+            conn.commit()
+    else:
+        def reg(data):
+            lst = data["member_sessions"].setdefault(email, [])
+            entry = {"jti": jti, "created": now, "role": role or "",
+                     "device": device, "browser": browser, "os": system,
+                     "last_seen": now}
+            for i, x in enumerate(lst):
+                if x["jti"] == jti:
+                    lst[i] = {**x, **entry}
+                    break
+            else:
+                lst.append(entry)
+            if limit and len(lst) > limit:
+                excess = lst[:-limit]
+                revoked.extend(x["jti"] for x in excess)
+                data["member_sessions"][email] = lst[-limit:]
+        data_update(reg)
+    for old in revoked:
+        if old != jti:
+            store_revoke(old, email)
+    return revoked
+
+
+def store_list_device_sessions():
+    """Admin Device Control list: har Gmail + uski devices.
+    jti sirf Admin API mein jata hai (revoke ke liye), member ko
+    kabhi nahi milta."""
+    rows = []
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT jti,email,created,COALESCE(role,''),"
+                "COALESCE(device,''),COALESCE(browser,''),"
+                "COALESCE(os,''),last_seen FROM chk_member_sessions "
+                "ORDER BY email, created DESC")
+            rows = [{"jti": r[0], "email": r[1] or "", "created": r[2],
+                     "role": r[3], "device": r[4], "browser": r[5],
+                     "os": r[6], "last_seen": r[7] or r[2]}
+                    for r in cur.fetchall()]
+    else:
+        def read(data):
+            out = []
+            for email, lst in (data.get("member_sessions") or {}).items():
+                for x in lst:
+                    out.append({"jti": x.get("jti", ""), "email": email,
+                                "created": x.get("created"),
+                                "role": x.get("role", "member"),
+                                "device": x.get("device", ""),
+                                "browser": x.get("browser", ""),
+                                "os": x.get("os", ""),
+                                "last_seen": x.get("last_seen")
+                                or x.get("created")})
+            return sorted(out, key=lambda r: (r["email"],
+                                              -(r["created"] or 0)))
+        rows = data_read(read)
+    grouped = {}
+    for r in rows:
+        if not r["email"]:
+            continue
+        g = grouped.setdefault(r["email"], {
+            "email": r["email"], "role": r["role"] or "member",
+            "main_admin": is_main_admin(r["email"]), "devices": []})
+        if r["role"]:
+            g["role"] = r["role"]
+        g["devices"].append(r)
+    out = sorted(grouped.values(),
+                 key=lambda g: (-len(g["devices"]), g["email"]))
+    for g in out:
+        g["device_count"] = len(g["devices"])
+    return out
+
+
+def store_revoke_device_session(jti, current_jti):
+    """Ek device logout. Main Admin 1/2 aur apni current device
+    kabhi revoke nahi — lock out mumkin nahi."""
+    jti = str(jti or "")
+    if not jti:
+        return False, "Device not found."
+    if jti == current_jti:
+        return False, "This is your current device — it cannot be logged out here."
+    target = None
+    for g in store_list_device_sessions():
+        for d in g["devices"]:
+            if d["jti"] == jti:
+                target = (g["email"], g["main_admin"])
+                break
+    if not target:
+        return False, "Device not found."
+    email, main_admin = target
+    if main_admin or is_main_admin(email):
+        return False, "Main Admin devices cannot be logged out."
+    if DATABASE_URL:
+        with _Db() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM chk_member_sessions WHERE jti=%s",
+                        (jti,))
+            conn.commit()
+    else:
+        def drop(data):
+            lst = data["member_sessions"].get(email) or []
+            data["member_sessions"][email] = [
+                x for x in lst if x.get("jti") != jti]
+        data_update(drop)
+    store_revoke(jti, email)
+    return True, ""
+
+
+def store_touch_device(jti):
+    if not jti:
+        return
+    now = int(time.time())
+    try:
+        if DATABASE_URL:
+            with _Db() as conn, conn.cursor() as cur:
+                cur.execute("UPDATE chk_member_sessions SET last_seen=%s "
+                            "WHERE jti=%s", (now, jti))
+                conn.commit()
+        else:
+            def touch(data):
+                for lst in (data.get("member_sessions") or {}).values():
+                    for x in lst:
+                        if x.get("jti") == jti:
+                            x["last_seen"] = now
+            data_update(touch)
+    except Exception:
+        pass
+
+
 def store_register_member_session(email, jti, limit):
     """Nayi device login: session register; limit se zyada hon to
     sab se purani session automatic logout (revoke). 0=Unlimited."""
@@ -553,9 +742,15 @@ def store_revoke(jti, email):
             cur.execute("DELETE FROM chk_locked WHERE jti=%s", (jti,))
             cur.execute("UPDATE chk_members SET device_jti=NULL "
                         "WHERE email=%s AND device_jti=%s", (email, jti))
+            cur.execute("DELETE FROM chk_member_sessions WHERE jti=%s",
+                        (jti,))
             conn.commit()
         return
     def revoke(data):
+        if email:
+            lst = data.get("member_sessions", {}).get(email) or []
+            data["member_sessions"][email] = [
+                x for x in lst if x.get("jti") != jti]
         data["revoked"][jti] = int(time.time())
         data["locked"].pop(jti, None)
         row = data["members"].get(email)
@@ -3913,6 +4108,18 @@ class Handler(BaseHTTPRequestHandler):
             if not payload:
                 return
             return self.send_json({"plans": PLANS})
+        if path == "/api/my-devices" and method == "GET":
+            payload, info = self.require_session()
+            if not payload:
+                return
+            mine = [g for g in store_list_device_sessions()
+                    if g["email"] == (info.get("email") or "").lower()]
+            devices = mine[0]["devices"] if mine else []
+            for d in devices:
+                d["current"] = d["jti"] == payload.get("jti")
+                d.pop("jti", None)
+            return self.send_json({"devices": devices,
+                                   "device_count": len(devices)})
         if path.startswith("/api/admin/"):
             payload, info = self.require_session(admin=True)
             if not payload:
@@ -3951,9 +4158,10 @@ class Handler(BaseHTTPRequestHandler):
         payload, token = new_session(email, name, role, "gmail", main, plan, expires)
         if role == "member":
             store_bind_device(email, payload["jti"])
-            store_register_member_session(
-                email, payload["jti"],
-                (row or {}).get("device_limit", 1))
+        store_register_device_session(
+            email, payload["jti"], role,
+            self.headers.get("User-Agent", ""),
+            (row or {}).get("device_limit", 1) if role == "member" else 0)
         record_login("gmail", role, name, email,
                      self.headers.get("User-Agent", ""), self.client_ip())
         try:
@@ -4039,6 +4247,7 @@ class Handler(BaseHTTPRequestHandler):
         ok, message, info = session_state(payload)
         if not ok:
             return self.send_session_error(message, info)
+        store_touch_device(payload.get("jti", ""))
         self.send_json({"token": renew_token(payload), **info})
 
     # ---------- Google Doc / Sheet (public link) ----------
@@ -4091,6 +4300,21 @@ class Handler(BaseHTTPRequestHandler):
     def admin_api(self, path, payload, info, query=None):
         method = self.command
         query = query or {}
+        if path == "/api/admin/devices" and method == "GET":
+            groups = store_list_device_sessions()
+            for g in groups:
+                for d in g["devices"]:
+                    d["current"] = d["jti"] == payload.get("jti")
+            return self.send_json({
+                "accounts": groups,
+                "total_devices": sum(g["device_count"] for g in groups)})
+        if path == "/api/admin/devices/revoke" and method == "POST":
+            body = self.read_json()
+            ok, message = store_revoke_device_session(
+                body.get("jti"), payload.get("jti"))
+            if not ok:
+                return self.send_json({"error": message}, 400)
+            return self.send_json({"ok": True})
         if path == "/api/admin/platforms" and method == "GET":
             # Sirf Admin ko dikhe ke kaun si platforms connected hain.
             # Members ko bilkul nahi (admin_api pehle hi admin-only).
