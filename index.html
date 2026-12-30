@@ -171,7 +171,7 @@ input[type=color]{width:64px;height:36px;padding:2px}
 .undo-bar{position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;width:100%;background:#06206e;border:1px solid var(--yellow);color:#fff;padding:10px 14px 14px;border-radius:12px;font-size:14.5px;box-shadow:0 12px 34px rgba(0,0,0,.55)}
 .undo-msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .undo-count{color:var(--yellow);font-weight:900;min-width:28px;text-align:center}
-.undo-btn{background:linear-gradient(180deg,#fde047,#eab308);color:#041236;border:0;border-radius:9px;padding:9px 18px;font-weight:900;font-size:15px;cursor:pointer;min-height:40px}
+.undo-btn{background:linear-gradient(180deg,#fde047,#eab308);color:#041236;border:0;border-radius:11px;padding:14px 30px;font-weight:900;font-size:17px;cursor:pointer;min-height:54px;min-width:128px;flex:0 0 auto}
 .undo-progress{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.18)}
 .undo-progress>span{display:block;height:100%;background:var(--yellow);transition:width .2s linear}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#06206e;border:1px solid var(--yellow);color:#fff;padding:12px 20px;border-radius:10px;z-index:99;font-size:14.5px;box-shadow:0 12px 34px rgba(0,0,0,.5);max-width:92vw;text-align:center}
@@ -603,7 +603,7 @@ function renderUndoBar(){
   if(undoTick){clearInterval(undoTick);undoTick=null}return}
  host.innerHTML=undoQueue.map(e=>{
   const left=Math.max(0,Math.ceil((e.expires-Date.now())/1000));
-  const pct=Math.max(0,Math.min(100,(e.expires-Date.now())/UNDO_MS*100));
+  const pct=Math.max(0,Math.min(100,(e.expires-Date.now())/(e.ms||UNDO_MS)*100));
   return '<div class="undo-bar"><span class="undo-msg">\u{1F5D1} '+
    esc(e.label)+'</span><span class="undo-count">'+left+
    's</span><button class="undo-btn" data-undo="'+e.id+'">\u21A9 '+
@@ -612,10 +612,11 @@ function renderUndoBar(){
  host.querySelectorAll("[data-undo]").forEach(b=>b.onclick=()=>{
   const e=undoQueue.find(x=>x.id==b.dataset.undo);if(e)undoEntry(e)});
  if(!undoTick)undoTick=setInterval(renderUndoBar,200)}
-function scheduleUndo(label,commit,restore){
+function scheduleUndo(label,commit,restore,ms){
+ const wait=Math.max(UNDO_MS,Number(ms)||UNDO_MS);
  const e={id:++undoSeq,label:label,commit:commit,restore:restore,
-  done:false,expires:Date.now()+UNDO_MS,timer:null};
- e.timer=setTimeout(()=>commitUndo(e),UNDO_MS);
+  done:false,ms:wait,expires:Date.now()+wait,timer:null};
+ e.timer=setTimeout(()=>commitUndo(e),wait);
  undoQueue.push(e);renderUndoBar();return e}
 let undoRestoring=false;
 function undoEntry(e){if(!e||e.done)return false;e.done=true;
@@ -641,7 +642,7 @@ const DEFAULT_SETTINGS={theme:"dark",outputFormat:"mp4",customSeconds:60,quality
  effects:{brightness:0,contrast:1,saturation:1,flipH:false,flipV:false,rotate:0,crop:{enabled:false,width:0,height:0,x:0,y:0}},
  brand:{enabled:false,useProfileName:true,customText:"",position:"bottom-right",opacity:0.85,logoScale:0.18,logoData:""},
  clips:{enabled:false,perVideo:2,mode:"fixed",fixedSeconds:60,ratio:"original",deleteOriginal:false,watermark:{enabled:false,text:"",position:"bottom-right",opacity:0.8,size:36}},
- originalMode:false,library:{saveDownloads:true},
+ originalMode:false,library:{saveDownloads:true},background:{enabled:true,notifications:true},
  general:{newPerProfile:5,autoRunTime:"09:00",autoRunWhileOpen:true,skipDuplicates:true,askResolution:true,saveThumbnail:false,scrollSpeed:3,smoothScroll:true}};
 /* Settings persistence (owner rule): user settings NEVER reset by the app.
    Defaults fill only missing keys (deep merge, user values incl. false/0/""
@@ -1528,9 +1529,10 @@ async function boot(){try{window.__hideSplash&&window.__hideSplash()}catch(e){}
 <script>
 /* ---------------- App shell ---------------- */
 const PAGES=[
- ["run","▶","run"],["ms100","💯","ms100"],["library","📚","offlineLibrary"],["bulk","🗂","bulkProfiles"],["clips","✂","clips"],
+ ["run","▶","run"],["bulk","🗂","bulkProfiles"],["clips","✂","clips"],
  ["output","🎞","outputFormat"],["captions","💬","captions"],
- ["effects","✨","videoEffects"],["brand","🏷","brandOverlay"],["usage","📊","usage"],["errors","⚠","errors"],
+ ["effects","✨","videoEffects"],["brand","🏷","brandOverlay"],["usage","📊","usage"],
+ ["ms100","💯","ms100"],["library","📚","offlineLibrary"],["errors","⚠","errors"],
  ["share","🔗","shareApp"],["about","ℹ","about"],
  ["admin","👑","adminBoard"],["settings","⚙","settings"],["myplan","💳","myPlan"],
  ["record","🧾","yourRecord"]];
@@ -1775,6 +1777,8 @@ async function enterApp(){appUnlocked=true;
  /* Refresh/reopen/login: saved queue of THIS Gmail auto-resumes
     by itself, no click needed. Completed items are not repeated. */
  if(window.restoreDownloadQueue)restoreDownloadQueue();
+ if(window.__bgProcessPending)
+  setTimeout(()=>__bgProcessPending(),1500);
  if(window.__chkShare)applyShareLink();
  if(window.__chkBackup)setTimeout(maybeAutoBackup,4000);
  if(window.restoreGoogleSync)restoreGoogleSync();maybeAutoRun();if(window.flushAllDocRemovals)setTimeout(flushAllDocRemovals,3000);
@@ -2046,7 +2050,8 @@ function serializeQueueItems(items){
    loaded:Number(i.loaded)||0,total:Number(i.total)||0,
    paused:!!i.paused,status:i.status,filename:i.filename||"",
    autoRetryCount:Number(i.autoRetryCount)||0,error:i.error||"",
-   force:!!i.force,batchTotal:i.batchTotal||0,duration:i.duration||0});
+   force:!!i.force,batchTotal:i.batchTotal||0,duration:i.duration||0,
+   bgId:i.bgId||"",background:!!i.background});
   if(out.length>=1000)break}
  return out}
 function restoreQueueItems(saved,isDone){
@@ -2062,12 +2067,16 @@ function restoreQueueItems(saved,isDone){
    loaded:i.status==="save-failed"||i.status==="failed"?0:(Number(i.loaded)||0),
    total:Number(i.total)||0,pendingSave:null,running:false,
    error:i.status==="failed"?(i.error||""):"",speed:0,retryNote:"",
+   bgId:i.bgId||"",background:false,
    routeAttempt:0,restored:true})}
  return out}
-function cancelQueueItems(items){
+function cancelQueueItems(items,keepBg){
  let n=0;
  for(const i of (Array.isArray(items)?items:[])){
   if(!i)continue;n++;
+  if(i.background&&!keepBg&&window.__bgAbortItem)
+   __bgAbortItem(i,"canceled");
+  i.background=false;
   i.canceled=true;i.paused=false;i.pendingSave=null;i.speed=0;
   try{i.controller&&i.controller.abort()}catch(e){}
   try{if(i.reader)i.reader.cancel()}catch(e){}}
@@ -2092,11 +2101,15 @@ function restoreDownloadQueue(){
   if(dlQueue.length||acctKey()==="guest")return 0;
   const data=store.get("chk_dl_queue",null);
   const saved=(data&&Date.now()-(data.savedAt||0)<7*864e5&&Array.isArray(data.items))?data.items:[];
-  if(!saved.length)return 0;
+  if(!saved.length){
+   if(window.__bgProcessPending)__bgProcessPending();
+   return 0}
   const items=restoreQueueItems(saved,i=>{
    const p=bulkProfiles.find(x=>x.name===i.profileName);
    return !!(p&&Array.isArray(p.done)&&p.done.includes(i.url))});
-  if(!items.length){persistQueue(true);return 0}
+  if(!items.length){persistQueue(true);
+   if(window.__bgProcessPending)__bgProcessPending();
+   return 0}
   for(const it of items){
    it.id=++dlSeq;it.gen=dlGeneration;
    it.controller=new AbortController();dlQueue.push(it);
@@ -2104,7 +2117,14 @@ function restoreDownloadQueue(){
      bulkProfiles.find(x=>x.name===it.profileName)||{name:it.profileName})
      .add(it.url)}catch(e){}}}
   startQueueWatchdog();renderQueue();updateRunStatus();
-  const go=()=>{queuePaused=false;pumpQueue();updateRunStatus()};
+  const go=async()=>{
+   /* Background complete/fail/running pehle reconcile:
+      complete item dobara download kabhi nahi (duplicate). */
+   try{if(window.__bgReconcile)await __bgReconcile(items)}
+   catch(e){}
+   try{if(window.__bgProcessPending)await __bgProcessPending()}
+   catch(e){}
+   queuePaused=false;pumpQueue();updateRunStatus()};
   /* Auto-resume must never prompt: granted folder if already
      allowed, otherwise Downloads fallback (existing auto rule). */
   try{Promise.resolve(prepareFolderForDownload(true)).then(go,go)}
@@ -2119,7 +2139,9 @@ function suspendQueueForLogout(){
     under this Gmail's namespaced key; login resumes it. */
  persistQueue(true);
  dlGeneration++;
- cancelQueueItems(dlQueue);
+ /* Logout par background download peeche chalta rehta hai
+    (per-Gmail); wahi Gmail login par reconcile ho jata hai. */
+ cancelQueueItems(dlQueue,true);
  dlQueue.length=0;queuePaused=false;
  try{bulkReserved.clear()}catch(e){}
  renderQueue();updateRunStatus()}
@@ -2584,6 +2606,7 @@ function finalizeSaved(item,result){
 async function runDownload(item){
  if(item.running||item.canceled)return;
  if(item.gen!=null&&item.gen!==dlGeneration)return;
+ if(window.__bgTryStart&&__bgTryStart(item))return;
  item.running=true;
  item.status="downloading";item.phase="starting";
  item.startedAt=Date.now();item.lastProgressAt=Date.now();
@@ -2810,6 +2833,10 @@ async function runDownload(item){
     if(item.canceled)throw new Error("canceled");
     finalizeSaved(item,result);
     try{await libCaptureDownload(item,blob,result)}catch(e){}
+    if(window.__chkBackground)
+     __chkBackground.bgNotify(
+      "MS DOWNLOADER — Download complete ✔",
+      item.title||item.filename||"");
     if(!item.canceled&&S.general.saveThumbnail&&item.thumbnail&&item.kind==="video"&&!item.clip){
       try{const tr=await fetch(item.thumbnail);
         if(tr.ok&&!item.canceled){const tb=await tr.blob();
@@ -2830,6 +2857,11 @@ async function runDownload(item){
     /* Smart Queue Center: failed khud limited dobara try (2 baar).
        Google Doc/Sheet items par nahi — wahan bad-link replacement
        exactly utni hi chalti hai, auto-retry usay duplicate kar deta. */
+    if((item.docId||(item.autoRetryCount||0)>=2)&&
+       window.__chkBackground)
+     __chkBackground.bgNotify(
+      "MS DOWNLOADER — Download failed ✖",
+      item.title||item.url||"");
     if(!item.docId&&(item.autoRetryCount||0)<2&&!item.canceled){
      item.autoRetryCount=(item.autoRetryCount||0)+1;
      const waitMs=15000*item.autoRetryCount;
@@ -3002,7 +3034,9 @@ function renderQueue(){const host=$("#dl-queue");if(!host)return;
   (failedN?'<div class="muted" style="margin-top:6px">ℹ '+esc(t("autoRetryNote"))+'</div>':"")+'</div>':"";
  host.innerHTML=head+dlQueue.filter(i=>i.status!=="done").map(itemHtml).join("")+completedListHtml(dlQueue);
  host.querySelectorAll("[data-all]").forEach(b=>b.onclick=()=>{
-  if(b.dataset.all==="pause"){queuePaused=true;dlQueue.forEach(i=>{if(i.status==="downloading"||i.status==="waiting")i.paused=true})}
+  if(b.dataset.all==="pause"){queuePaused=true;dlQueue.forEach(i=>{
+    if(i.background&&window.__bgPauseItem){__bgPauseItem(i);return}
+    if(i.status==="downloading"||i.status==="waiting")i.paused=true})}
   if(b.dataset.all==="resume"){resumeAllDownloads()}
   if(b.dataset.all==="cancel"){cancelAllDownloads()}
   if(b.dataset.all==="clear"){cancelAllDownloads("cleared")}
@@ -3019,6 +3053,8 @@ function itemHtml(item){
  return '<div class="dl-item" id="dl-'+item.id+'"><div class="row" style="align-items:flex-start">'+
   (item.thumbnail?'<img class="thumb" src="'+esc(item.thumbnail)+'" alt="">':"")+
   '<div style="flex:1;min-width:200px"><b>'+esc(item.title||item.url)+'</b>'+
+  (item.background?' <span style="background:var(--panel2,#1e293b);border:1px solid var(--border,#334155);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800">🌙 Background</span>':"")+
+  (item.offlineHeld?' <span style="font-size:11px;font-weight:800">⏳ Internet waiting</span>':"")+
   (item.author?'<div class="muted">'+esc(item.author)+'</div>':"")+
   (item.description?'<div class="muted">'+esc(item.description.slice(0,180))+'</div>':"")+
   '<div class="progress"><div style="width:'+pct+'%"></div></div>'+
@@ -3050,7 +3086,10 @@ function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
    catch(e){toast(buildTitlePack(item),9000)}});
  host.querySelectorAll("[data-act]").forEach(b=>b.onclick=async()=>{
    const item=dlQueue.find(i=>i.id==b.dataset.id);if(!item)return;
-   if(b.dataset.act==="pause"){item.paused=!item.paused;item.speed=0;
+   if(b.dataset.act==="pause"){
+     if(!item.paused&&item.background&&window.__bgPauseItem&&
+        __bgPauseItem(item))return;
+     item.paused=!item.paused;item.speed=0;
      if(!item.paused){queuePaused=false;prepareResume(item)}
      renderQueue();pumpQueue()}
    if(b.dataset.act==="cancel"){
@@ -3060,6 +3099,9 @@ function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
      if(item.status==="save-failed"){item.pendingSave=null;item.status="canceled";
        item.canceled=true;if(item.onDone)item.onDone(false);renderQueue();pumpQueue();updateRunStatus()}
      else{item.canceled=true;item.paused=false;
+      if(item.background&&window.__bgAbortItem)
+       __bgAbortItem(item,"canceled");
+      item.background=false;
       try{item.controller&&item.controller.abort()}catch(e){}
       if(item.status==="waiting"){item.status="canceled";renderQueue();pumpQueue()}
       else renderQueue()}
@@ -3076,6 +3118,10 @@ function renderQueueButtons(){const host=$("#dl-queue");if(!host)return;
          {...pending.opts,userGesture:true,cancelCheck:()=>item.canceled});
        if(item.canceled)throw new Error("canceled");
        finalizeSaved(item,result);
+       if(item.bgPendingId&&window.__chkBackground){
+        try{await bgDel("pending",item.bgPendingId);
+         await bgDel("meta",item.bgPendingId);
+         item.bgPendingId=null}catch(e){}}
        try{await libCaptureDownload(item,pending.blob,result)}catch(e){}
      }catch(saveErr){
        if(item.canceled||saveErr.message==="canceled"){
@@ -4586,6 +4632,7 @@ PAGE_RENDER.settings=function(main){
  checkRow("s-smooth",t("smoothScroll"),g.smoothScroll)+'</div>'+
  '<div class="panel"><h3>⬇ '+esc(t("downloadToday"))+'</h3>'+
  '<p class="muted" style="line-height:1.7">ℹ '+esc(t("manualDownloadNote"))+'</p></div>'+
+ (window.__bgSettingsHtml?__bgSettingsHtml():"")+
  '<div class="panel"><h3>⚡ '+esc(t("speed"))+'</h3>'+
  field(t("concurrent"),sel("s-concurrent",[["all",t("concurrentAll")],["1","1"],["2","2"],["4","4"],["8","8"],["16","16"],["32","32"],["64","64"],["128","128"],["256","256"],["400","400"],["1000","1000"]],String(S.concurrent)),t("allAtOnce"))+
  field(t("sizeMode"),sel("s-size",[["balanced","Balanced"],["small","Small"],["turbo","Turbo"],["original","Original"]],S.sizeMode),t("sizeNote"))+
@@ -4642,6 +4689,7 @@ PAGE_RENDER.settings=function(main){
  $("#s-restore").onclick=async e=>{e.target.disabled=true;
    try{if(await restoreFromDrive())showPage("settings")}
    catch(err){toast(err.message)}e.target.disabled=false};
+ if(window.__bgBindSettings)__bgBindSettings();
  $("#s-auto-backup").onchange=e=>{
    try{store.set("chk_auto_backup",e.target.checked?"1":"0")}catch(err){}
    if(e.target.checked)maybeAutoBackup()};
@@ -6630,7 +6678,9 @@ function libNormName(n){return String(n||"").toLowerCase()
 function libResumeAt(item){
  const p=Number(item&&item.playPosition)||0;
  const d=Number(item&&item.duration)||0;
- if(p>5&&(!d||p<d-10))return p;return 0}
+ if(p<=0)return 0;
+ if(d>0)return (p>d*0.05&&p<d*0.95)?p:0;
+ return p>3?p:0}
 function libQuotaCheck(usage,quota,addSize){
  usage=Number(usage)||0;quota=Number(quota)||0;addSize=Number(addSize)||0;
  if(!quota)return {ok:true,msg:""};
@@ -6965,7 +7015,8 @@ function libRenderGrid(){
  host.querySelectorAll("[data-lib-move]").forEach(sel=>
   sel.onchange=async()=>{if(!sel.value)return;
    await libMoveItems([sel.dataset.libMove],
-    sel.value==="__none"?"":sel.value);libRenderGrid()})}
+    sel.value==="__none"?"":sel.value);
+   libRenderFolders();libRenderGrid()})}
 async function libUpdateItem(id,patch){
  const {items}=await libLoadAll();
  const item=items.find(i=>i.id===id);if(!item)return;
@@ -6974,6 +7025,7 @@ async function libUpdateItem(id,patch){
  await libPut("items",rec);await libRefresh()}
 async function libMoveItems(ids,folderId){
  for(const id of ids)await libUpdateItem(id,{folderId});
+ try{libRenderFolders()}catch(e){}
  toast(ids.length+" item(s) folder mein move ho gaye ✔")}
 function libDownloadItem(item){
  const a=document.createElement("a");
@@ -7001,15 +7053,14 @@ function libConfirmDelete(ids,label){
    if(libState.playerId&&ids.includes(libState.playerId))
     libClosePlayer();
    await libRefresh();libRenderGrid();libRenderFolders();
-   let msg=out.deleted+" item(s) Library se delete ho gaye ✔";
-   if(out.folderDeleted)msg+=" Folder se bhi "+out.folderDeleted+" delete huin.";
-   if(out.folderKept)msg+=" "+out.folderKept+
-    " folder/Downloads wali file browser delete karne ki ijazat nahi deta — wahan se khud delete karni hogi.";
-   toast(msg,10000);
-   scheduleUndo("🗑 "+out.deleted+" Library item(s) delete",null,
+   let msg=out.deleted+" Library item(s) delete ho gaye";
+   if(out.folderDeleted)msg+=" • Folder se bhi "+out.folderDeleted+" delete huin";
+   if(out.folderKept)msg+=" • "+out.folderKept+
+    " folder/Downloads wali file browser delete karne ki ijazat nahi deta — wahan se khud delete karni hogi";
+   scheduleUndo(msg,null,
     async()=>{await libRestoreItems(out.snapshot);
      await libRefresh();libRenderGrid();libRenderFolders();
-     toast("Library item(s) wapas aa gaye ✔")});
+     toast("Library item(s) wapas aa gaye ✔")},15000);
   },"🗑 Delete "+ids.length)}
 async function libItemAction(act,id){
  const item=libState.items.find(i=>i.id===id);if(!item)return;
@@ -7049,10 +7100,19 @@ function libClosePlayer(){
  const host=document.getElementById("lib-player");
  if(host)host.innerHTML="";libState.playerId=null}
 async function libSavePlay(item,position,duration){
+ let pos=Number(position)||0;
+ const dur=Number(duration)||Number(item.duration)||0;
+ if(dur>0&&pos>=dur*0.95)pos=0;
+ const now=Date.now();
+ item.playPosition=pos;item.lastPlayedAt=now;
+ if(dur>0)item.duration=dur;
+ const live=libState.items.find(i=>i.id===item.id);
+ if(live&&live!==item){live.playPosition=pos;
+  live.lastPlayedAt=now;if(dur>0)live.duration=dur}
  try{await libPut("play",{id:item.id,owner:libOwner(),
-  position:position||0,lastPlayedAt:Date.now(),
+  position:pos,lastPlayedAt:now,
   playCount:(item.playCount||0)+1,
-  duration:duration||item.duration||0})}catch(e){}}
+  duration:dur})}catch(e){}}
 function libOpenPlayer(id){
  const item=libState.items.find(i=>i.id===id);if(!item)return;
  libState.playerId=id;libState.zoom=1;
@@ -7092,14 +7152,14 @@ function libOpenPlayer(id){
  if(mediaEl){
   const resume=libResumeAt(item);
   mediaEl.addEventListener("loadedmetadata",()=>{
-   if(resume&&mediaEl.duration&&resume<mediaEl.duration-5)
+   if(resume&&mediaEl.duration&&resume<mediaEl.duration*0.95)
     mediaEl.currentTime=resume;
    if(mediaEl.duration&&isFinite(mediaEl.duration)&&
       Math.abs((item.duration||0)-mediaEl.duration)>1)
     libUpdateItem(id,{duration:mediaEl.duration}).catch(()=>{})});
   let lastSave=0;
   mediaEl.addEventListener("timeupdate",()=>{
-   if(Date.now()-lastSave>3000){lastSave=Date.now();
+   if(Date.now()-lastSave>1000){lastSave=Date.now();
     libSavePlay(item,mediaEl.currentTime,mediaEl.duration)}});
   mediaEl.addEventListener("pause",()=>
    libSavePlay(item,mediaEl.currentTime,mediaEl.duration));
@@ -7125,19 +7185,26 @@ function libOpenPlayer(id){
   if(wrap&&wrap.requestFullscreen)wrap.requestFullscreen().catch(()=>toast("Fullscreen is browser mein support nahi."));
   else toast("Fullscreen is browser mein support nahi.")};
  document.getElementById("lib-close-player").onclick=async()=>{
-  if(mediaEl)await libSavePlay(item,mediaEl.currentTime,mediaEl.duration);
+  if(mediaEl){const pos=mediaEl.currentTime,dur=mediaEl.duration;
+   try{mediaEl.pause()}catch(e){}
+   await libSavePlay(item,pos,dur)}
   libClosePlayer();await libRefresh();libRenderGrid()};
  document.getElementById("lib-share-one").onclick=()=>libShareItems([item]);
  document.getElementById("lib-dl-one").onclick=()=>libDownloadItem(item);
- document.getElementById("lib-prev").onclick=()=>{
-  if(idx>0)libOpenPlayer(rows[idx-1].id);else toast("Pehli item hai.")};
- document.getElementById("lib-next").onclick=()=>{
-  if(idx>=0&&idx<rows.length-1)libOpenPlayer(rows[idx+1].id);
+ document.getElementById("lib-prev").onclick=async()=>{
+  if(idx>0){if(mediaEl)await libSavePlay(item,mediaEl.currentTime,mediaEl.duration);
+   libOpenPlayer(rows[idx-1].id)}else toast("Pehli item hai.")};
+ document.getElementById("lib-next").onclick=async()=>{
+  if(idx>=0&&idx<rows.length-1){
+   if(mediaEl)await libSavePlay(item,mediaEl.currentTime,mediaEl.duration);
+   libOpenPlayer(rows[idx+1].id)}
   else toast("Aakhri item hai.")}}
 function libRenderFolders(){
  const host=document.getElementById("lib-folders");if(!host)return;
- host.innerHTML='<button class="btn-ghost" data-lib-folder="">📚 All</button>'+
-  '<button class="btn-ghost" data-lib-folder="__none">No Folder</button>'+
+ host.innerHTML='<button class="btn-ghost" data-lib-folder="">📚 All ('+
+  libState.items.length+')</button>'+
+  '<button class="btn-ghost" data-lib-folder="__none">No Folder ('+
+  libState.items.filter(i=>!i.folderId).length+')</button>'+
   libState.folders.map(f=>{
    const n=libState.items.filter(i=>i.folderId===f.id).length;
    return '<span class="lib-folder-chip"><button class="btn-blue" data-lib-folder="'+
@@ -7175,9 +7242,11 @@ function libRenderFolders(){
      toast("Folder delete ho gaya, items mehfooz hain ✔")},"🗑 Delete Folder")});
  const sel=document.getElementById("lib-filter-folder");
  if(sel){const cur=libState.folderId;
-  sel.innerHTML='<option value="">All Folders</option>'+
-   '<option value="__none">No Folder</option>'+
-   libState.folders.map(f=>'<option value="'+f.id+'">'+esc(f.name)+"</option>").join("");
+  const noFolder=libState.items.filter(i=>!i.folderId).length;
+  sel.innerHTML='<option value="">All Folders ('+libState.items.length+')</option>'+
+   '<option value="__none">No Folder ('+noFolder+')</option>'+
+   libState.folders.map(f=>'<option value="'+f.id+'">'+esc(f.name)+" ("+
+    libState.items.filter(i=>i.folderId===f.id).length+")</option>").join("");
   sel.value=cur}}
 PAGE_RENDER.library=async function(main){
  main.innerHTML=pageHead("offlineLibrary","offlineLibrarySub")+
@@ -7277,8 +7346,10 @@ PAGE_RENDER.library=async function(main){
   doImport(e.dataTransfer&&e.dataTransfer.files)};
  document.getElementById("lib-search").oninput=e=>{
   libState.search=e.target.value;libRenderGrid()};
- document.getElementById("lib-view").onchange=e=>{
-  libState.view=e.target.value;libRenderGrid()};
+ document.getElementById("lib-view").onchange=async e=>{
+  libState.view=e.target.value;
+  try{await libRefresh()}catch(err){}
+  libRenderGrid()};
  document.getElementById("lib-filter-platform").onchange=e=>{
   libState.platform=e.target.value;libRenderGrid()};
  document.getElementById("lib-filter-folder").onchange=e=>{
@@ -7338,5 +7409,434 @@ PAGE_RENDER.library=async function(main){
 };
 /* LIBRARY END */
 </script>
+<script>
+/* ---------------- MS BACKGROUND DOWNLOAD ----------------
+   Hammad Sir ki last update: download shuru karo, app band /
+   screen off / doosra kaam karo, download peeche chalta rahe,
+   notification mein progress, complete par notification, file
+   Library + folder dono mein save.
+   Asal background sirf wahan jahan browser Background Fetch API
+   deta hai (Chrome / Android installed PWA): service worker
+   download karta hai, complete file Library (IndexedDB,
+   per-Gmail) mein save hoti hai aur folder save pending queue
+   mein rehta hai jo app khultay hi save ho jata hai (ijazat na
+   ho to Retry Save saaf dikhta hai, Downloads fallback kabhi
+   khamoshi se nahi).
+   Jahan support nahi: queue persist + app dobara khultay hi
+   khud resume (pehle se tha) + complete/fail notification
+   jahan Notification API ijazat de. UI mein had saaf likhi hai,
+   fake "band app mein chal raha hai" kahin nahi. */
+/* BG PURE START */
+function bgSupportOf(env){
+ env=env||{};
+ return !!(env.serviceWorker&&env.backgroundFetch&&env.indexedDB)}
+function bgEnabledOf(settings){
+ return !(settings&&settings.background&&
+  settings.background.enabled===false)}
+function bgNotifyEnabledOf(settings){
+ return !(settings&&settings.background&&
+  settings.background.notifications===false)}
+function bgEligible(item,settings,supported){
+ if(!item||item.canceled||item.paused)return false;
+ if(!supported||!bgEnabledOf(settings))return false;
+ if(item.bgNoRetry)return false;
+ /* Partial foreground bytes background mein transfer nahi ho
+    saktay; route-retry items foreground hi rehtay hain taake
+    bad-link/server retry ka exact system na tootay. */
+ if((Number(item.loaded)||0)>0&&!item.background)return false;
+ if((Number(item.routeAttempt)||0)>0)return false;
+ return true}
+function bgIdFor(item,owner){
+ const src=String(owner||"")+"|"+(item&&item.profileName||"")+
+  "|"+(item&&item.url||"")+"|"+(item&&item.kind||"video")+"|"+
+  (item&&item.clip?(item.clip.start+":"+item.clip.duration):"")+
+  "|"+(item&&item.seq||0);
+ let h=5381;for(let i=0;i<src.length;i++)
+  h=((h<<5)+h+src.charCodeAt(i))>>>0;
+ return "msbg-"+h.toString(36)+"-"+src.length.toString(36)}
+function bgMetaFor(item,owner,librarySave){
+ return {id:item.bgId,owner:owner||"",status:"downloading",
+  url:item.url||"",kind:item.kind||"video",
+  profileName:item.profileName||"",title:item.title||"",
+  author:item.author||"",description:item.description||"",
+  thumbnail:item.thumbnail||"",seq:item.seq||0,
+  clip:item.clip||null,docId:item.docId||"",
+  docName:item.docName||"",docMime:item.docMime||"",
+  profileLinks:(Array.isArray(item.profileLinks)&&
+   item.profileLinks.length<=200)?item.profileLinks:null,
+  librarySave:!!librarySave,createdAt:Date.now(),filename:""}}
+function bgStatusText(supported,permission){
+ if(supported)return "Is browser mein Background Download "+
+  "asal chalta hai: app band ya screen off honay par bhi "+
+  "download peeche chale gi aur notification mein progress "+
+  "dikhe gi. Pause karne par background download ruk jati "+
+  "hai; Resume par dobara shuru hoti hai.";
+ return "Is browser mein asal Background Download support "+
+  "nahi hai — ye is browser ki had hai. Download queue "+
+  "mehfooz rehti hai aur app dobara khultay hi khud wahi se "+
+  "resume ho jati hai; app band honay par download aage "+
+  "nahi barhti."}
+function bgPermissionText(permission){
+ if(permission==="granted")return "Notification: ON ✔";
+ if(permission==="denied")return "Notification: band hai — "+
+  "browser/app settings se allow karein.";
+ if(permission==="unsupported")return "Notification: is "+
+  "browser mein support nahi hai.";
+ return "Notification: abhi ijazat nahi di gayi."}
+/* BG PURE END */
+function bgSupported(){
+ try{return bgSupportOf({
+  serviceWorker:"serviceWorker" in navigator,
+  backgroundFetch:!!(window.BackgroundFetchManager||
+   (navigator.serviceWorker&&
+    "backgroundFetch" in ServiceWorkerRegistration.prototype)),
+  indexedDB:!!window.indexedDB})}catch(e){return false}}
+function bgEnabled(){try{return bgEnabledOf(S)}catch(e){return true}}
+function bgPermission(){
+ try{if(!("Notification" in window))return "unsupported";
+  return Notification.permission||"default"}
+ catch(e){return "unsupported"}}
+async function bgNotify(title,body){
+ try{
+  if(!bgNotifyEnabledOf(S)||bgPermission()!=="granted")return false;
+  const reg=swReg||await navigator.serviceWorker.ready;
+  await reg.showNotification(title,{body:body||"",
+   icon:"/icon-192.png",badge:"/icon-192.png",
+   tag:"ms-downloader-download"});
+  return true}catch(e){return false}}
+/* ---- Background meta/pending store (page + service worker) ---- */
+let bgDBPromise=null;
+function bgDB(){
+ if(bgDBPromise)return bgDBPromise;
+ bgDBPromise=new Promise((resolve,reject)=>{
+  const r=indexedDB.open("ms-background",1);
+  r.onupgradeneeded=()=>{const db=r.result;
+   if(!db.objectStoreNames.contains("meta"))
+    db.createObjectStore("meta",{keyPath:"id"});
+   if(!db.objectStoreNames.contains("pending"))
+    db.createObjectStore("pending",{keyPath:"id"})};
+  r.onsuccess=()=>resolve(r.result);
+  r.onerror=()=>reject(r.error||new Error("Background store"))});
+ return bgDBPromise}
+function bgReq(req){return new Promise((resolve,reject)=>{
+ req.onsuccess=()=>resolve(req.result);
+ req.onerror=()=>reject(req.error||new Error("Background store"))})}
+async function bgStore(name,mode){const db=await bgDB();
+ return db.transaction(name,mode||"readonly").objectStore(name)}
+async function bgPut(store,rec){
+ return bgReq((await bgStore(store,"readwrite")).put(rec))}
+async function bgGet(store,id){
+ try{return await bgReq((await bgStore(store)).get(id))||null}
+ catch(e){return null}}
+async function bgGetAll(store){
+ try{return await bgReq((await bgStore(store)).getAll())||[]}
+ catch(e){return []}}
+async function bgDel(store,id){
+ try{return await bgReq((await bgStore(store,"readwrite"))
+  .delete(id))}catch(e){}}
+async function bgSetMetaStatus(id,status,extra){
+ const meta=await bgGet("meta",id);if(!meta)return null;
+ Object.assign(meta,{status},extra||{});
+ await bgPut("meta",meta);return meta}
+/* ---- Item fail (foreground jaisa hi exact system) ---- */
+function bgFailItem(item,message){
+ if(!item||item.canceled)return;
+ item.background=false;item.bgReg=null;item.running=false;
+ item.status="failed";item.error=message||t("wrongTry");
+ item.speed=0;
+ try{bumpUsage(false,item.profileName)}catch(e){}
+ try{logError(item.profileName,item.error+" — "+item.url)}catch(e){}
+ try{setWorker("download","error")}catch(e){}
+ if(item.onDone)item.onDone(false);
+ const willRetry=!item.docId&&(item.autoRetryCount||0)<2;
+ if(willRetry){
+  item.autoRetryCount=(item.autoRetryCount||0)+1;
+  item.retryNote=t("autoRetryNote");
+  setTimeout(()=>{if(item.status==="failed"&&!item.canceled&&
+    !item.paused&&!queuePaused&&!isOffline()&&
+    dlQueue.includes(item)){prepareResume(item);
+    renderQueue();pumpQueue();updateRunStatus()}},
+   15000*item.autoRetryCount)}
+ else bgNotify("MS DOWNLOADER — Download failed ✖",
+  (item.title||item.url||"")+"");
+ persistQueue(true);renderQueue();pumpQueue();updateRunStatus()}
+/* ---- Pending folder saves (background complete ke baad) ---- */
+const bgProcessing=new Set();
+async function bgProcessPending(onlyId){
+ if(acctKey()==="guest")return 0;
+ const rows=await bgGetAll("pending");
+ let done=0;
+ for(const rec of rows){
+  if(!rec||rec.owner!==acctKey())continue;
+  if(onlyId&&rec.id!==onlyId)continue;
+  if(bgProcessing.has(rec.id))continue;
+  bgProcessing.add(rec.id);
+  try{
+   let item=dlQueue.find(i=>i.bgId===rec.id);
+   if(item&&item.canceled){await bgDel("pending",rec.id);
+    await bgDel("meta",rec.id);continue}
+   if(!item){
+    item={id:++dlSeq,url:rec.url,kind:rec.kind||"video",
+     profileName:rec.profileName||"",title:rec.title||"",
+     author:rec.author||"",description:rec.description||"",
+     thumbnail:rec.thumbnail||"",seq:rec.seq||0,
+     clip:rec.clip||null,docId:rec.docId||"",
+     docName:rec.docName||"",docMime:rec.docMime||"",
+     profileLinks:rec.profileLinks||null,
+     filename:rec.filename||"MS DOWNLOADER Download.mp4",
+     loaded:rec.blob?rec.blob.size:0,
+     total:rec.blob?rec.blob.size:0,status:"saving",
+     paused:false,canceled:false,gen:dlGeneration,
+     controller:new AbortController(),bgId:rec.id,
+     background:true};
+    dlQueue.push(item)}
+   item.background=true;item.bgPendingId=rec.id;
+   item.filename=rec.filename||item.filename;
+   item.loaded=rec.blob?rec.blob.size:item.loaded;
+   item.total=item.loaded;item.status="saving";
+   item.savingSince=Date.now();
+   item.pendingSave={blob:rec.blob,filename:item.filename,
+    profileName:item.profileName,
+    opts:{seq:item.seq,profileLinks:item.profileLinks,
+     isClip:!!item.clip,title:item.title||"",
+     url:item.url||"",
+     part:item.clip?(item.clip.part||item.clip.index||
+      item.seq||0):0}};
+   renderQueue();
+   try{
+    const result=await saveBlob(rec.blob,item.filename,
+     item.profileName,{...item.pendingSave.opts,
+      cancelCheck:()=>item.canceled});
+    if(item.canceled)throw new Error("canceled");
+    finalizeSaved(item,result);
+    if(!rec.libSaved&&typeof libCaptureDownload==="function"){
+     try{await libCaptureDownload(item,rec.blob,result)}
+     catch(e){}}
+    await bgDel("pending",rec.id);
+    await bgDel("meta",rec.id);
+    item.bgPendingId=null;done++;
+   }catch(saveErr){
+    if(item.canceled||saveErr.message==="canceled"){
+     item.status="canceled";item.pendingSave=null;
+     await bgDel("pending",rec.id);await bgDel("meta",rec.id)}
+    else{
+     /* Folder ijazat/save masla: file pending rehti hai,
+        Retry Save saaf dikhta hai, Downloads fallback nahi. */
+     item.status="save-failed";item.error=saveErr.message;
+     try{logError(item.profileName,
+      saveErr.message+" — "+item.url)}catch(e){}}}
+  }finally{bgProcessing.delete(rec.id)}
+ }
+ persistQueue(true);renderQueue();pumpQueue();updateRunStatus();
+ return done}
+window.__bgProcessPending=bgProcessPending;
+/* ---- Background registration attach / progress ---- */
+function bgAttach(item,reg){
+ item.bgReg=reg;item.background=true;item.running=true;
+ item.status="downloading";item.phase="streaming";
+ item.lastProgressAt=Date.now();
+ const onProgress=()=>{
+  try{
+   if(reg.downloadTotal)item.total=reg.downloadTotal;
+   if(typeof reg.downloaded==="number")
+    item.loaded=Math.max(item.loaded||0,reg.downloaded);
+   item.lastProgressAt=Date.now();
+   if(reg.result==="success"){bgOnComplete(item.bgId)}
+   else if(reg.result==="failure"){
+    bgOnFailed(item.bgId,reg.failureReason||"")}
+   else if(!document.hidden)renderQueueItem(item);
+   persistQueue();
+  }catch(e){}};
+ try{reg.addEventListener("progress",onProgress)}catch(e){}
+ onProgress();
+ clearInterval(item._bgPoll);
+ item._bgPoll=setInterval(async()=>{
+  if(!dlQueue.includes(item)||item.canceled||
+     item.status!=="downloading"||!item.background){
+   clearInterval(item._bgPoll);return}
+  const meta=await bgGet("meta",item.bgId);
+  if(meta&&meta.status==="complete")bgOnComplete(item.bgId);
+  else if(meta&&meta.status==="failed")
+   bgOnFailed(item.bgId,meta.error||"");
+  else onProgress();
+ },5000);
+ renderQueue();updateRunStatus()}
+async function bgOnComplete(id){
+ const item=dlQueue.find(i=>i.bgId===id);
+ if(item){clearInterval(item._bgPoll);item.bgReg=null;
+  item.running=false}
+ await bgProcessPending(id)}
+async function bgOnFailed(id,reason){
+ const item=dlQueue.find(i=>i.bgId===id);
+ const meta=await bgGet("meta",id);
+ if(meta&&meta.status==="canceled")return;
+ await bgDel("meta",id);
+ if(!item)return;
+ clearInterval(item._bgPoll);
+ if(meta&&meta.fixupFailed)item.bgNoRetry=true;
+ bgFailItem(item,(meta&&meta.error)||
+  (reason?String(reason):"")||t("wrongTry"))}
+if("serviceWorker" in navigator){
+ navigator.serviceWorker.addEventListener("message",e=>{
+  const d=e.data||{};
+  if(d.type==="ms-bg-complete")bgOnComplete(d.id);
+  if(d.type==="ms-bg-failed")bgOnFailed(d.id,d.error||"")})}
+/* ---- Start: pumpQueue -> runDownload hook se aata hai ---- */
+function __bgTryStart(item){
+ if(item._bgForeground)return false;
+ if(!bgEligible(item,S,bgSupported()))return false;
+ if(typeof session==="undefined"||!session||!session.token)
+  return false;
+ if(S.general.skipDuplicates&&!item.clip&&!item.force&&
+    historyLog.some(h=>h.url===item.url&&h.kind===item.kind)){
+  return false; /* foreground duplicate-skip exact waisa hi */}
+ item.running=true;item.status="downloading";
+ item.phase="starting";item.startedAt=Date.now();
+ item.lastProgressAt=Date.now();item.background=true;
+ item.bgId=item.bgId||bgIdFor(item,acctKey());
+ renderQueue();updateRunStatus();
+ (async()=>{
+  try{
+   const reg=swReg||await navigator.serviceWorker.ready;
+   if(!reg.backgroundFetch)throw new Error("no-bg");
+   /* Duplicate registration kabhi nahi: wahi id pehle se ho
+      to usi ko attach karo. */
+   let existing=null;
+   try{existing=await reg.backgroundFetch.get(item.bgId)}
+   catch(e){}
+   if(existing&&!item.canceled){bgAttach(item,existing);return}
+   const meta=bgMetaFor(item,acctKey(),
+    typeof libSaveEnabled==="function"?libSaveEnabled():true);
+   await bgPut("meta",meta);
+   const req=new Request("/api/download",{method:"POST",
+    headers:{"Content-Type":"application/json",
+     Authorization:"Bearer "+session.token},
+    body:JSON.stringify(buildDownloadBody(item))});
+   const bgReg=await reg.backgroundFetch.fetch(item.bgId,[req],{
+    title:"MS DOWNLOADER — "+(item.title||"Downloading…"),
+    icons:[{src:"/icon-192.png",sizes:"192x192",
+     type:"image/png"}],
+    downloadTotal:item.total||0});
+   if(item.canceled){try{await bgReg.abort()}catch(e){}
+    await bgSetMetaStatus(item.bgId,"canceled");return}
+   if(item.paused){try{await bgReg.abort()}catch(e){}
+    await bgSetMetaStatus(item.bgId,"paused");
+    item.background=false;item.running=false;
+    item.status="waiting";renderQueue();pumpQueue();return}
+   bgAttach(item,bgReg);
+   persistQueue(true);
+  }catch(e){
+   /* Registration fail = foreground exact purana rasta. */
+   item.background=false;item.running=false;
+   item._bgForeground=true;item.status="waiting";
+   try{await bgDel("meta",item.bgId)}catch(x){}
+   if(!item.canceled&&!item.paused)runDownload(item);
+   else{renderQueue();pumpQueue()}
+  }
+ })();
+ return true}
+window.__bgTryStart=__bgTryStart;
+/* ---- Pause / Cancel ---- */
+async function bgAbortItem(item,status){
+ if(!item||!item.bgId)return false;
+ clearInterval(item._bgPoll);
+ const reg=item.bgReg;item.bgReg=null;
+ await bgSetMetaStatus(item.bgId,status||"canceled");
+ if(reg){try{await reg.abort()}catch(e){}}
+ else{
+  try{const sw=swReg||await navigator.serviceWorker.ready;
+   const found=sw.backgroundFetch&&
+    await sw.backgroundFetch.get(item.bgId);
+   if(found)await found.abort()}catch(e){}}
+ return true}
+function bgPauseItem(item){
+ if(!item||!item.background)return false;
+ item.paused=true;item.speed=0;item.loaded=0;item.status="waiting";
+ item.background=false;item.running=false;
+ bgAbortItem(item,"paused");
+ persistQueue(true);renderQueue();pumpQueue();
+ updateRunStatus();return true}
+window.__bgPauseItem=bgPauseItem;
+window.__bgAbortItem=bgAbortItem;
+/* ---- Reopen/login reconcile: duplicate kabhi nahi ---- */
+async function bgReconcile(items){
+ if(!bgSupported()&&!(await bgGetAll("pending")).length)
+  return 0;
+ let n=0;
+ for(const item of (items||[])){
+  if(!item.bgId||item.canceled)continue;
+  const pending=await bgGet("pending",item.bgId);
+  if(pending&&pending.owner===acctKey()){
+   item.background=true;item.status="saving";n++;continue}
+  const meta=await bgGet("meta",item.bgId);
+  if(meta&&meta.owner!==acctKey()){
+   item.bgId="";item.background=false;continue}
+  if(meta&&meta.status==="failed"){
+   item.status="waiting";
+   setTimeout(()=>bgOnFailed(item.bgId,meta.error||""),0);
+   n++;continue}
+  if(meta&&meta.status==="complete"){
+   item.background=true;item.status="saving";n++;continue}
+  let reg=null;
+  try{const sw=swReg||await navigator.serviceWorker.ready;
+   if(sw.backgroundFetch)
+    reg=await sw.backgroundFetch.get(item.bgId)}catch(e){}
+  if(reg&&!item.paused){bgAttach(item,reg);n++}
+  else if(!reg){item.background=false;
+   if(meta&&(meta.status==="paused"||
+      meta.status==="canceled"))item.bgId=item.bgId;
+   else if(!meta)item.bgId=""}
+ }
+ if(n)renderQueue();
+ return n}
+window.__bgReconcile=bgReconcile;
+/* ---- Settings panel ---- */
+function bgSettingsHtml(){
+ const supported=bgSupported(),perm=bgPermission();
+ return '<div class="panel"><h3>🌙 Background Download</h3>'+
+  checkRow("s-background","Background Download (app band / screen off par bhi download chale)",bgEnabled())+
+  '<p class="muted" style="line-height:1.7;margin:8px 0">'+
+  esc(bgStatusText(supported,perm))+'</p>'+
+  '<div class="row" style="flex-wrap:wrap;gap:8px;'+
+  'align-items:center">'+
+  (perm!=="unsupported"
+   ?'<button class="btn-blue" id="s-bg-notif">🔔 '+
+    'Notification ijazat dein</button>':"")+
+  '<span class="muted" id="s-bg-status">'+
+  esc(bgPermissionText(perm))+'</span></div>'+
+  '<p class="muted" style="line-height:1.7;margin-top:8px">'+
+  'Complete honay par file Offline Library aur folder dono '+
+  'mein save hoti hai. Internet band ho jaye to download '+
+  'waiting mein rehti hai aur internet wapas aane par khud '+
+  'dobara try/resume ho jati hai.</p></div>'}
+function bgBindSettings(){
+ const box=document.getElementById("s-background");
+ if(box)box.onchange=()=>{
+  if(!S.background)S.background={};
+  S.background.enabled=box.checked;saveSettings();
+  toast(t("savedOk"))};
+ const btn=document.getElementById("s-bg-notif");
+ if(btn)btn.onclick=async()=>{
+  try{
+   const perm=await Notification.requestPermission();
+   const el=document.getElementById("s-bg-status");
+   if(el)el.textContent=bgPermissionText(perm);
+   if(perm==="granted"){
+    if(!S.background)S.background={};
+    S.background.notifications=true;saveSettings();
+    bgNotify("MS DOWNLOADER",
+     "Notification ON ho gayi ✔ Download complete/fail "+
+     "par yahan khabar mile gi.")}
+   else toast(bgPermissionText(perm),7000);
+  }catch(e){toast(e.message)}}}
+window.__bgSettingsHtml=bgSettingsHtml;
+window.__bgBindSettings=bgBindSettings;
+window.__chkBackground={bgSupportOf,bgEnabledOf,
+ bgNotifyEnabledOf,bgEligible,bgIdFor,bgMetaFor,
+ bgStatusText,bgPermissionText,bgSupported,bgEnabled,
+ bgPermission,bgNotify,bgProcessPending,bgReconcile,
+ bgPauseItem,bgAbortItem};
+</script>
+
 </body>
 </html>
