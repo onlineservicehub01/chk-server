@@ -2001,7 +2001,7 @@ function buildDownloadBody(item){
    body.clip={start:0,duration:Number(ov.customSeconds||S.customSeconds)||60};
  if(item.clip)body.clip=item.clip;
  const cleanClip=!!(item.clip&&item.clip.no_watermark);
- if(cleanClip)body.output_format="mp4";
+ if(cleanClip){body.output_format="mp4";body.enhance=false}
  if(item.resumeOffset)body.resume_from=item.resumeOffset;
  if(item.routeAttempt)body.route_attempt=item.routeAttempt;
  if(!original&&!cleanClip){
@@ -3183,7 +3183,7 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
  if(!clipsOn){const items=[{url,kind,quality,profileName,...meta}];
    return enqueue(items,gen)}
  let duration=meta.duration;
- if(!duration){try{const info=await api("/api/info?url="+encodeURIComponent(url));
+ if(!duration){try{const info=await api("/api/info?clips=1&url="+encodeURIComponent(url));
    duration=info.duration;meta={...meta,title:info.title||"Amazing Video You Must Watch!",author:info.author,description:info.description||"Watch this amazing video till the end! Like, share and follow for more.",thumbnail:info.thumbnail}}catch(e){toast(e.message);return[]}}
  if(gen!==dlGeneration)return [];
  if(!duration){toast(t("clipsProbeFail"));return[]}
@@ -4435,7 +4435,7 @@ PAGE_RENDER.clips=function(main){
   const ready=[];
   for(const u of links){
    try{
-    const info=await api("/api/info?url="+encodeURIComponent(u));
+    const info=await api("/api/info?clips=1&url="+encodeURIComponent(u));
     const dur=Number(info.duration)||0;
     if(!dur)throw new Error(t("clipsProbeFail"));
     const plan=clipPlan(dur,cmode,cvalue);

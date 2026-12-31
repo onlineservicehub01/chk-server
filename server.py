@@ -3418,6 +3418,106 @@ def extract_profile_links(url, limit=200):
             "count": len(seen)}
 
 
+
+def clips_info(url):
+    """Clips Check only needs duration/title, fast. Full extraction
+    (proven-bytes formats) is for downloading and can fail/slow on
+    YouTube bot-checks even when metadata answers in seconds, so
+    Clips check uses metadata routes first and never caches them
+    as download formats. Raises ValueError with a clear message."""
+    url = canonical_youtube_url(validate_public_url(url))
+    def shape(title, author, desc, thumb, duration, platform):
+        return {"title": title or "MS DOWNLOADER Download",
+                "author": author or "", "description": (desc or "")[:10000],
+                "thumbnail": thumb or "", "duration": duration,
+                "platform": platform, "formats": [],
+                "caption_languages": []}
+    if is_youtube_url(url):
+        vid = youtube_video_id(url)
+        results = queue.Queue()
+        def inv(base):
+            try:
+                d = _http_json("%s/api/v1/videos/%s" % (base, vid),
+                               timeout=10)
+                if d.get("lengthSeconds"):
+                    thumbs = d.get("videoThumbnails") or []
+                    results.put(shape(d.get("title"), d.get("author"),
+                                      d.get("description"),
+                                      thumbs[0].get("url") if thumbs else "",
+                                      float(d["lengthSeconds"]), "Youtube"))
+            except Exception:
+                pass
+        def pip(base):
+            try:
+                d = _http_json("%s/streams/%s" % (base, vid), timeout=10)
+                if d.get("duration"):
+                    results.put(shape(d.get("title"), d.get("uploader"),
+                                      d.get("description"),
+                                      d.get("thumbnailUrl"),
+                                      float(d["duration"]), "Youtube"))
+            except Exception:
+                pass
+        for b in _INVIDIOUS:
+            threading.Thread(target=inv, args=(b,), daemon=True).start()
+        for b in _PIPED:
+            threading.Thread(target=pip, args=(b,), daemon=True).start()
+        try:
+            return results.get(timeout=15)
+        except queue.Empty:
+            pass
+        # Metadata routes down: full extraction is the last resort,
+        # but fail with a clear Clips message, not a silent hang.
+        try:
+            return public_info(extract_info(url))
+        except Exception:
+            raise ValueError("This YouTube link could not be checked "
+                             "right now. Please try again in a moment.")
+    if is_tiktok_url(url):
+        try:
+            data = tikwm_resolve(url)
+            if data.get("duration"):
+                return shape(data.get("title"), data.get("author"),
+                             "", data.get("cover"),
+                             float(data["duration"]), "TikTok")
+        except Exception:
+            pass
+        return public_info(extract_info(url))
+    host = _host_of(url)
+    if host.endswith("vimeo.com"):
+        try:
+            d = _http_json("https://vimeo.com/api/oembed.json?url="
+                           + quote(url, safe=""), timeout=10)
+            if d.get("duration"):
+                return shape(d.get("title"), d.get("author_name"), "",
+                             d.get("thumbnail_url"),
+                             float(d["duration"]), "Vimeo")
+        except Exception:
+            pass
+    if re.search(r"\.(mp4|webm|mov|mkv)(\?|$)", url, re.I):
+        ffmpeg = ffmpeg_path()
+        if ffmpeg:
+            try:
+                proc = subprocess.run(
+                    [ffmpeg, "-v", "info", "-rw_timeout", "10000000",
+                     "-user_agent", "Mozilla/5.0", "-i",
+                     validate_public_url(url, max_length=16384),
+                     "-frames:v", "1", "-f", "null", "-"],
+                    capture_output=True, timeout=15)
+                m = re.search(r"Duration:\s*(\d+):(\d+):([\d.]+)",
+                              proc.stderr.decode("utf-8", "replace"))
+                if m:
+                    dur = (int(m.group(1)) * 3600 + int(m.group(2)) * 60
+                           + float(m.group(3)))
+                    if dur > 0:
+                        return shape("MS DOWNLOADER Download", "", "",
+                                     "", dur, "Direct")
+            except Exception:
+                pass
+        raise ValueError("This video link could not be checked. "
+                         "Please try another link.")
+    return public_info(extract_info(url))
+
+
 def public_info(info):
     formats = []
     seen = set()
@@ -4076,6 +4176,8 @@ class Handler(BaseHTTPRequestHandler):
             if not payload:
                 return
             url = (query.get("url") or [""])[0]
+            if (query.get("clips") or [""])[0] == "1":
+                return self.send_json(clips_info(url))
             return self.send_json(public_info(extract_info(url)))
         if path == "/api/profile" and method == "GET":
             payload, info = self.require_session()
@@ -5068,6 +5170,8 @@ class Handler(BaseHTTPRequestHandler):
         _hb_stop = threading.Event()
         def _heartbeat():
             while not _hb_stop.wait(20):
+                if self._client_gone():
+                    break  # dead client: slot reclaims, queue moves
                 _download_gate.touch(ticket)
         threading.Thread(target=_heartbeat, daemon=True).start()
         try:
@@ -5433,9 +5537,13 @@ class Handler(BaseHTTPRequestHandler):
                         raise
             raise ValueError("Processing could not finish. Please try again.")
 
-    def _ffmpeg_input_args(self, fmt):
+    def _ffmpeg_input_args(self, fmt, clip=False):
         args = ["-reconnect", "1",
                 "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
+        if clip:
+            # A stalled clip source must fail, never hang the single
+            # ffmpeg slot (and every queued part behind it) forever.
+            args += ["-rw_timeout", "30000000"]
         headers = fmt.get("http_headers") or {}
         if "tiktok" in (fmt.get("url") or ""):
             headers = tiktok_headers(headers)
@@ -5672,7 +5780,13 @@ class Handler(BaseHTTPRequestHandler):
         logo_data = "" if clean_clip else str(body.get("logo_data") or "")
         captions_burn = False if clean_clip else bool(
             (body.get("captions") or {}).get("burn"))
-        enhance = self._enhance_enabled(body) \
+        # Clean Clips = plain cut only (owner: no watermark/logo/
+        # captions). The enhance chain (denoise/canvas/loudnorm at
+        # up to 1920p, single ffmpeg slot) made 3 parts sit at 0%
+        # for 10+ minutes on Render free; a plain accurate cut is
+        # the Clips job and finishes fast. Normal downloads keep
+        # enhance exactly as before.
+        enhance = self._enhance_enabled(body) and not clean_clip \
             and output_format not in ("webm", "mkv")
         quality_req = str(body.get("quality") or "best")
         # FAST PATH (owner 2026-12-28, exact link etdv4aeQJtw):
@@ -5900,10 +6014,17 @@ class Handler(BaseHTTPRequestHandler):
                     audio_index = 1
             else:
                 feeders = []
-                cmd += self._ffmpeg_input_args(video_fmt)
+                # Clean clip: seek BEFORE the input so ffmpeg range-
+                # seeks to the part instead of decoding from 0:00
+                # (output seek decoded the whole head of every part).
+                _pre_ss = (["-ss", str(eff_start)]
+                           if clean_clip and eff_start else [])
+                cmd += _pre_ss + self._ffmpeg_input_args(
+                    video_fmt, clip=clean_clip)
                 audio_index = None
                 if audio_fmt:
-                    cmd += self._ffmpeg_input_args(audio_fmt)
+                    cmd += _pre_ss + self._ffmpeg_input_args(
+                        audio_fmt, clip=clean_clip)
                     audio_index = 1
             logo_index = None
             if (logo_data.startswith("data:image/") and len(logo_data) < 2_000_000
@@ -5915,7 +6036,7 @@ class Handler(BaseHTTPRequestHandler):
                 temp_files.append(logo_path)
                 cmd += ["-i", logo_path]
                 logo_index = 2 if audio_fmt else 1
-            if eff_start:
+            if eff_start and not clean_clip:
                 cmd += ["-ss", str(eff_start)]
             if eff_duration:
                 cmd += ["-t", str(eff_duration)]
@@ -5986,6 +6107,11 @@ class Handler(BaseHTTPRequestHandler):
                 chain.append("format=yuv420p")
                 chain.append("setpts=PTS-STARTPTS")
             elif reencode and output_format != "webm":
+                if clean_clip and quality_req in ("best", "original", ""):
+                    # No quality was picked on the Clips page; cap the
+                    # plain cut at 1280 height so parts finish on the
+                    # free server instead of crawling at 1920p.
+                    chain.append("scale=-2:min(1280\\,ih)")
                 chain.append("format=yuv420p")
                 chain.append("setpts=PTS-STARTPTS")
             if canvas_w and reencode:
