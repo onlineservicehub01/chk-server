@@ -3179,7 +3179,7 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
  if(profileName&&!await ensureFolderChoice(!!meta._auto,profileName))return [];
  if(gen!==dlGeneration)return [];
  const ov=profileName?overrides[profileName]||{}:{};
- const clipsOn=!S.originalMode&&kind==="video"&&(ov.clips!=null?ov.clips:S.clips.enabled);
+ const clipsOn=kind==="video"&&(meta.forceClips||(!S.originalMode&&(ov.clips!=null?ov.clips:S.clips.enabled)));
  if(!clipsOn){const items=[{url,kind,quality,profileName,...meta}];
    return enqueue(items,gen)}
  let duration=meta.duration;
@@ -3190,12 +3190,13 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
  /* Bulk profile Clip Count = exact parts per video (3 videos x
     2 clips = 6 parts), whatever the global clips mode is. */
  const bulkExact=!!meta.exactParts;
- const mode=bulkExact?"parts":(S.clips.mode==="fixed"?"seconds":"parts");
- const value=mode==="seconds"?(Number(S.clips.fixedSeconds)||60)
-   :Math.max(1,Number(ov.clipCount||S.clips.perVideo)||1);
+ const mode=meta.clipMode||(bulkExact?"parts":(S.clips.mode==="fixed"?"seconds":"parts"));
+ const value=meta.clipValue!=null?Math.max(1,Number(meta.clipValue)||1)
+   :(mode==="seconds"?(Number(S.clips.fixedSeconds)||60)
+   :Math.max(1,Number(ov.clipCount||S.clips.perVideo)||1));
  const plan=clipPlan(duration,mode,value);
  const items=[];
- if(!bulkExact&&!S.clips.deleteOriginal)items.push({url,kind,quality,profileName,...meta});
+ if(!bulkExact&&!meta.forceClips&&!S.clips.deleteOriginal)items.push({url,kind,quality,profileName,...meta});
  plan.forEach((seg,i)=>{
    items.push({url,kind,quality,profileName,...meta,seq:i+1,
      title:(meta.title||"MS DOWNLOADER")+" — "+t("partWord")+" "+String(i+1).padStart(2,"0"),
@@ -4409,9 +4410,71 @@ PAGE_RENDER.clips=function(main){
   if(save)saveSettings();
   $("#cl-parts-wrap").style.display=m==="parts"?"":"none";
   $("#cl-seconds-wrap").style.display=m==="seconds"?"":"none"};
- $("#cl-mode-parts").onclick=()=>clMode("parts");
- $("#cl-mode-seconds").onclick=()=>clMode("seconds");
+ let clipsReady=[];
+ const clInvalidate=()=>{clipsReady=[];const b=$("#cl-download");if(b)b.disabled=true};
+ ["cl-links","cl-parts","cl-seconds","cl-folder"].forEach(id=>{
+  document.getElementById(id).addEventListener("input",clInvalidate)});
+ $("#cl-mode-parts").onclick=()=>{clMode("parts");clInvalidate()};
+ $("#cl-mode-seconds").onclick=()=>{clMode("seconds");clInvalidate()};
  clMode(mode,false);
+ const clFmt=sec=>{sec=Math.max(0,Math.round(Number(sec)||0));
+  const m=Math.floor(sec/60),r=sec%60;
+  return m>0?(m+":"+String(r).padStart(2,"0")):(r+" "+t("secondsWord"))};
+ $("#cl-check").onclick=async()=>{
+  clSave();
+  const links=splitLinks(val("cl-links"));
+  const planEl=$("#cl-plan"),dlBtn=$("#cl-download");
+  clipsReady=[];dlBtn.disabled=true;
+  if(!links.length){toast(t("clipsNeedLink"));
+   planEl.innerHTML='<p style="color:#f87171;font-weight:700">'+esc(t("clipsNeedLink"))+'</p>';return}
+  planEl.innerHTML='<p class="muted">'+esc(t("clipsChecking"))+'</p>';
+  const cmode=S.clips.mode==="fixed"?"seconds":"parts";
+  const cvalue=cmode==="seconds"?Math.max(1,Number(S.clips.fixedSeconds)||60)
+   :Math.max(1,Number(S.clips.perVideo)||1);
+  let html='<h3>✂ '+esc(t("clipsPreview"))+'</h3>',total=0;
+  const ready=[];
+  for(const u of links){
+   try{
+    const info=await api("/api/info?url="+encodeURIComponent(u));
+    const dur=Number(info.duration)||0;
+    if(!dur)throw new Error(t("clipsProbeFail"));
+    const plan=clipPlan(dur,cmode,cvalue);
+    if(!plan.length)throw new Error(t("clipsProbeFail"));
+    total+=plan.length;
+    ready.push({url:u,duration:dur,title:info.title||"",author:info.author,
+     description:info.description||"",thumbnail:info.thumbnail,
+     mode:cmode,value:cvalue,parts:plan.length});
+    html+='<div style="margin:10px 0;line-height:1.7"><b>'+esc(info.title||u)+'</b><br>'
+     +esc(t("videoDuration"))+': '+clFmt(dur)+' • '+esc(t("totalParts"))+': '+plan.length
+     +' • '+esc(t("eachPart"))+': '+plan.map(x=>clFmt(x.duration)).join(", ")
+     +(cmode==="parts"?'<br><span style="color:#4ade80;font-weight:700">'+esc(t("clipsAllEqual"))+'</span>':'')
+     +'</div>';
+   }catch(e){
+    html+='<div style="margin:10px 0;color:#f87171;font-weight:700">⚠ '+esc(u)+' — '
+     +esc(e&&e.message?e.message:t("clipsProbeFail"))+'</div>';
+   }
+  }
+  clipsReady=ready;
+  html+='<p style="font-weight:800">'+esc(t("totalParts"))+': '+total+'</p>';
+  if(ready.length)html+='<p style="color:#4ade80;font-weight:700">'+esc(t("clipsReady"))+'</p>';
+  planEl.innerHTML=html;
+  dlBtn.disabled=!ready.length;
+ };
+ $("#cl-download").onclick=async()=>{
+  if(!clipsReady.length){toast(t("clipsNeedLink"));return}
+  clSave();
+  const folder=val("cl-folder")||"Clips";
+  const btn=$("#cl-download");btn.disabled=true;
+  try{
+   for(const r of clipsReady){
+    await downloadWithClips(r.url,"video",S.quality,folder,
+     {forceClips:true,clipMode:r.mode,clipValue:r.value,duration:r.duration,
+      title:r.title,author:r.author,description:r.description,
+      thumbnail:r.thumbnail});
+   }
+  }finally{btn.disabled=false}
+  if(typeof renderQueue==="function")renderQueue();
+ };
 };
 
 /* Favorite profiles: jitni marzi pin karain, koi hadd nahi.
