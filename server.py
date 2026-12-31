@@ -3918,11 +3918,15 @@ def choose_streams(info, quality, prefer_decode=False):
                     -(f.get("tbr") or 1e9))
         return ((f.get("height") or 0), -(f.get("tbr") or 1e9))
     if (info.get("extractor_key") or "").lower() == "instagram" \
-            and (cap < 1440 or cap > 10000):
+            and (cap < 2160 or cap > 10000):
         # IG progressive formats (h264+aac, height unset, verified
         # 720x1280) stream directly; the taller VP9 dash split
         # forced a heavy decode/re-encode on Render and downloads
-        # failed/crawled. Explicit 1440+ picks keep the split.
+        # failed/crawled (v163: 1080/1920 caps also slipped into
+        # the split because progressive height is unset, so the
+        # 720p dash video looked "taller"). ORIGINAL/best and
+        # every cap below an explicit 2160+ upscale pick take the
+        # progressive file; explicit 2160+ picks keep the split.
         pool = [f for f in progressive
                 if not str(f.get("format_id") or "").startswith("dash-")]
         if pool:
@@ -5543,12 +5547,28 @@ class Handler(BaseHTTPRequestHandler):
                               resp.headers.get("Content-Range") or "")
             if match:
                 total = int(match.group(1))
+        # v163 (Instagram live stall "16.1 MB of 0.0 MB"): a CDN
+        # that IGNORES Range answers 200 with an exact
+        # Content-Length. That length was ignored, so the client
+        # got no total/Content-Length, and a later resume died
+        # with "resume not possible" near the end. Take the total
+        # from Content-Length and single-stream (skipping any
+        # resume offset in the body) instead of parallel ranges
+        # the CDN will not serve.
+        range_ignored = not partial_range
+        if range_ignored and not total:
+            try:
+                total = int(resp.headers.get("Content-Length")
+                            or 0) or None
+            except (TypeError, ValueError):
+                total = None
         if resume_from and total and resume_from >= total:
             resp.close()
             raise ValueError("resume not possible")
         # No-total proxy (Invidious): resume IS possible by bounded
         # Range; rejecting it made every client retry fail live.
-        if not total or total - resume_from < (512 << 10):
+        if range_ignored or not total \
+                or total - resume_from < (512 << 10):
             # Single stream, but with an auto-resume watchdog: if the
             # upstream stalls or drops, re-request the remaining
             # bytes by Range from the exact byte reached, within
@@ -5562,6 +5582,18 @@ class Handler(BaseHTTPRequestHandler):
                 current.fp.raw._sock.settimeout(8)
             except Exception:
                 pass
+            if range_ignored and resume_from:
+                # Body starts at byte 0: discard what the client
+                # already has, then stream the exact remainder.
+                skip = resume_from
+                while skip > 0:
+                    piece = current.read1(min(1 << 20, skip))
+                    if not piece:
+                        break
+                    skip -= len(piece)
+                if skip > 0:
+                    current.close()
+                    raise ConnectionError("resume not possible")
             first_chunk = current.read1(1 << 20)
             if not first_chunk:
                 current.close()
@@ -5596,6 +5628,7 @@ class Handler(BaseHTTPRequestHandler):
             expected = first_size if partial_range else None
             received = len(first_chunk)
             attempt = 0
+            last_progress = time.time()
             while True:
                 try:
                     try:
@@ -5611,6 +5644,8 @@ class Handler(BaseHTTPRequestHandler):
                             getattr(self, "_gate_ticket", None))
                         sent += len(data)
                         received += len(data)
+                        attempt = 0
+                        last_progress = time.time()
                     if total and resume_from + sent >= total:
                         current.close()
                         return
@@ -5626,7 +5661,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise
                 except Exception:
                     current.close()
-                    if attempt >= 60:
+                    # v163: 60 blind retries could hold a stalled
+                    # download for 10+ minutes. No new byte for
+                    # 60s = fail cleanly so the client retry /
+                    # alternate route runs instead of hanging.
+                    if attempt >= 60 \
+                            or time.time() - last_progress > 60:
                         raise
                     attempt += 1
                     time.sleep(min(1.0, 0.15 * attempt))
@@ -5638,14 +5678,40 @@ class Handler(BaseHTTPRequestHandler):
                     received = 0
                     try:
                         current = open_public(url, headers=ranged,
-                                              timeout=30)
+                                              timeout=15)
                     except urllib.error.HTTPError as http_err:
                         if http_err.code == 416 and sent:
                             return  # exact end reached
                         raise
                     if getattr(current, "status", 200) != 206:
-                        current.close()
-                        raise ValueError("resume not possible")
+                        # Range ignored on resume too: body starts
+                        # at 0, skip to the exact byte reached.
+                        try:
+                            clen = int(current.headers.get(
+                                "Content-Length") or 0) or None
+                        except (TypeError, ValueError):
+                            clen = None
+                        if clen:
+                            total = clen
+                        skip = start
+                        try:
+                            current.fp.raw._sock.settimeout(15)
+                        except Exception:
+                            pass
+                        while skip > 0:
+                            piece = current.read1(
+                                min(1 << 20, skip))
+                            if not piece:
+                                break
+                            skip -= len(piece)
+                        if skip > 0:
+                            current.close()
+                            if sent:
+                                return  # exact end reached
+                            raise ValueError("resume not possible")
+                        expected = None
+                        received = 0
+                        continue
                     match = re.search(
                         r"/(\d+)\s*$",
                         current.headers.get("Content-Range") or "")
@@ -5746,16 +5812,19 @@ class Handler(BaseHTTPRequestHandler):
                                     "X-CHK-Total-Exact": "1"})
         try:
             range_deadline = time.time() + 300
+            last_write = time.time()
             for index in range(len(ranges)):
                 with cond:
                     while index not in results:
-                        if time.time() > range_deadline:
+                        if time.time() > range_deadline \
+                                or time.time() - last_write > 90:
                             raise ConnectionError("range download stalled")
                         cond.wait(5)
                     data = results.pop(index)
                 if isinstance(data, Exception):
                     raise data
                 self.wfile.write(data)
+                last_write = time.time()
                 _download_gate.touch(getattr(self, "_gate_ticket", None))
                 if index:
                     slots.release()
@@ -6636,14 +6705,30 @@ class Handler(BaseHTTPRequestHandler):
             or is_youtube_url(str(info.get("webpage_url") or "")))
         _is_ig = "instagram" in str(
             info.get("extractor_key") or "").lower()
-        if enhance and _is_ig and not audio_fmt \
-                and not clip.get("duration") and not logo_data \
+        if _is_ig and not clip.get("duration") and not logo_data \
                 and not captions_burn and not filters \
-                and quality_req not in ("1440", "2160", "4320",
+                and output_format not in ("webm", "mkv") \
+                and quality_req not in ("2160", "4320",
                                         "8640", "17280"):
             # Progressive IG file is already h264+aac: stream it
             # directly instead of enhance re-encoding on Render.
-            enhance = False
+            # v163: even when a dash split was chosen (audio_fmt
+            # set), swap in the progressive file — the VP9+audio
+            # ffmpeg mux/re-encode tail-streamed with no total
+            # ("16.1 MB of 0.0 MB") and stalled near the end live.
+            if audio_fmt:
+                _prog = [f for f in (info.get("formats") or [])
+                         if f.get("url")
+                         and f.get("vcodec") not in (None, "none")
+                         and f.get("acodec") not in (None, "none")
+                         and not str(f.get("format_id") or "")
+                         .startswith("dash-")]
+                if _prog:
+                    video_fmt = max(
+                        _prog, key=lambda f: (f.get("tbr") or 0))
+                    audio_fmt = None
+            if not audio_fmt:
+                enhance = False
         if enhance and _is_yt and _dur > 600 \
                 and not clip.get("duration") and not logo_data \
                 and not captions_burn and not filters \
