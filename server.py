@@ -2623,7 +2623,8 @@ _INVIDIOUS = ["https://yt.chocolatemoo53.com",
               "https://invidious.privacyredirect.com",
               "https://inv.tux.pizza",
               "https://invidious.reallyaweso.me"]
-_PIPED = ["https://pipedapi.kavin.rocks",
+_PIPED = ["https://pipedapi.ducks.party",
+          "https://pipedapi.kavin.rocks",
           "https://api.piped.private.coffee",
           "https://pipedapi.leptons.xyz",
           "https://pipedapi.drgns.space"]
@@ -3428,6 +3429,10 @@ def extract_profile_links(url, limit=200):
 
 
 
+_clips_yt_cache = {}
+_clips_yt_lock = threading.Lock()
+
+
 def clips_info(url):
     """Clips Check only needs duration/title, fast. Full extraction
     (proven-bytes formats) is for downloading and can fail/slow on
@@ -3443,44 +3448,212 @@ def clips_info(url):
                 "caption_languages": []}
     if is_youtube_url(url):
         vid = youtube_video_id(url)
+        if not vid:
+            raise ValueError("This YouTube link could not be checked "
+                             "right now. Please try again in a moment.")
+        # v158: live Render check failed ~90s while local passed in
+        # 3s — of the old routes only ONE Invidious instance still
+        # answers at all and every old Piped instance is dead, so a
+        # datacenter-IP block on that single instance killed the
+        # whole check, then full extract_info burned ~75s more.
+        # Race many INDEPENDENT duration sources in parallel with
+        # short timeouts and a hard ~14s cap; any one duration
+        # passes the check. No slow full-extraction fallback here
+        # (downloading still uses the normal fallback chain).
+        now = time.time()
+        with _clips_yt_lock:
+            hit = _clips_yt_cache.get(vid)
+            if hit and now - hit[0] < 21600:
+                return dict(hit[1])
         results = queue.Queue()
+        def put(source, title, author, desc, thumb, duration):
+            try:
+                duration = float(duration)
+            except Exception:
+                return
+            if duration > 0:
+                print("[clips-yt] ok %s vid=%s dur=%s"
+                      % (source, vid, duration), flush=True)
+                results.put(shape(title, author, desc, thumb,
+                                  duration, "Youtube"))
+        def fail(source, err):
+            print("[clips-yt] %s vid=%s err=%s"
+                  % (source, vid, str(err)[:140]), flush=True)
         def inv(base):
             try:
                 d = _http_json("%s/api/v1/videos/%s" % (base, vid),
-                               timeout=10)
-                if d.get("lengthSeconds"):
-                    thumbs = d.get("videoThumbnails") or []
-                    results.put(shape(d.get("title"), d.get("author"),
-                                      d.get("description"),
-                                      thumbs[0].get("url") if thumbs else "",
-                                      float(d["lengthSeconds"]), "Youtube"))
-            except Exception:
-                pass
+                               timeout=6)
+                thumbs = d.get("videoThumbnails") or []
+                put("invidious:" + base, d.get("title"), d.get("author"),
+                    d.get("description"),
+                    thumbs[0].get("url") if thumbs else "",
+                    d.get("lengthSeconds"))
+            except Exception as err:  # noqa: BLE001
+                fail("invidious:" + base, err)
         def pip(base):
             try:
-                d = _http_json("%s/streams/%s" % (base, vid), timeout=10)
-                if d.get("duration"):
-                    results.put(shape(d.get("title"), d.get("uploader"),
-                                      d.get("description"),
-                                      d.get("thumbnailUrl"),
-                                      float(d["duration"]), "Youtube"))
-            except Exception:
-                pass
-        for b in _INVIDIOUS:
-            threading.Thread(target=inv, args=(b,), daemon=True).start()
-        for b in _PIPED:
-            threading.Thread(target=pip, args=(b,), daemon=True).start()
+                d = _http_json("%s/streams/%s" % (base, vid), timeout=6)
+                put("piped:" + base, d.get("title"), d.get("uploader"),
+                    d.get("description"), d.get("thumbnailUrl"),
+                    d.get("duration"))
+            except Exception as err:  # noqa: BLE001
+                fail("piped:" + base, err)
+        def innertube(name, version, client_id):
+            # Direct youtubei player: videoDetails.lengthSeconds is
+            # present even when playability is UNPLAYABLE/bot-checked
+            # and no formats are offered (verified 2026-12-31).
+            try:
+                payload = json.dumps({
+                    "context": {"client": {
+                        "clientName": name, "clientVersion": version,
+                        "hl": "en", "gl": "US"}},
+                    "videoId": vid}).encode()
+                req = urllib.request.Request(
+                    "https://www.youtube.com/youtubei/v1/player"
+                    "?prettyPrint=false", data=payload, headers={
+                        "Content-Type": "application/json",
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; "
+                                      "Win64; x64) AppleWebKit/537.36 "
+                                      "Chrome/131.0 Safari/537.36",
+                        "X-YouTube-Client-Name": str(client_id),
+                        "X-YouTube-Client-Version": version,
+                        "Origin": "https://www.youtube.com"})
+                with urllib.request.urlopen(req, timeout=6) as resp:
+                    d = json.loads(resp.read(2_000_000).decode(
+                        "utf-8", "replace"))
+                vd = d.get("videoDetails") or {}
+                thumbs = ((vd.get("thumbnail") or {})
+                          .get("thumbnails") or [])
+                put("innertube:" + name, vd.get("title"),
+                    vd.get("author"), vd.get("shortDescription"),
+                    thumbs[-1].get("url") if thumbs else "",
+                    vd.get("lengthSeconds"))
+                if not vd.get("lengthSeconds"):
+                    fail("innertube:" + name,
+                         (d.get("playabilityStatus") or {}).get("status"))
+            except Exception as err:  # noqa: BLE001
+                fail("innertube:" + name, err)
+        def watch(host):
+            # Watch page carries lengthSeconds/approxDurationMs in
+            # ytInitialPlayerResponse even on bot-check pages.
+            try:
+                req = urllib.request.Request(
+                    "https://%s/watch?v=%s&hl=en&gl=US" % (host, vid),
+                    headers={"User-Agent": "Mozilla/5.0 (Windows NT "
+                                           "10.0; Win64; x64) "
+                                           "AppleWebKit/537.36 "
+                                           "Chrome/131.0 Safari/537.36",
+                             "Accept-Language": "en-US"})
+                body = b""
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    while len(body) < 3_000_000:
+                        chunk = resp.read(262144)
+                        if not chunk:
+                            break
+                        body += chunk
+                        if b'"lengthSeconds"' in body:
+                            break
+                m = re.search(rb'"lengthSeconds":"(\d+)"', body)
+                if not m:
+                    m2 = re.search(rb'"approxDurationMs":"(\d+)"', body)
+                    if m2:
+                        put("watch:" + host, None, None, None, None,
+                            int(m2.group(1)) / 1000.0)
+                        return
+                    fail("watch:" + host, "no lengthSeconds")
+                    return
+                t = re.search(rb'<meta property="og:title" '
+                              rb'content="([^"]*)"', body)
+                put("watch:" + host,
+                    t.group(1).decode("utf-8", "replace") if t else None,
+                    None, None,
+                    "https://i.ytimg.com/vi/%s/hqdefault.jpg" % vid,
+                    int(m.group(1)))
+            except Exception as err:  # noqa: BLE001
+                fail("watch:" + host, err)
+        def lemnos():
+            # No-key YouTube Data API mirror: ISO8601 duration.
+            try:
+                d = _http_json(
+                    "https://yt.lemnoslife.com/videos"
+                    "?part=snippet,contentDetails&id=" + vid, timeout=7)
+                items = d.get("items") or []
+                if not items:
+                    fail("lemnos", "no items")
+                    return
+                iso = ((items[0].get("contentDetails") or {})
+                       .get("duration") or "")
+                m = re.match(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?",
+                             iso)
+                if not m:
+                    fail("lemnos", "bad duration " + iso)
+                    return
+                dur = (int(m.group(1) or 0) * 3600
+                       + int(m.group(2) or 0) * 60
+                       + int(m.group(3) or 0))
+                sn = items[0].get("snippet") or {}
+                put("lemnos", sn.get("title"), sn.get("channelTitle"),
+                    sn.get("description"),
+                    "https://i.ytimg.com/vi/%s/hqdefault.jpg" % vid, dur)
+            except Exception as err:  # noqa: BLE001
+                fail("lemnos", err)
+        def fresh_invidious():
+            # Instance list goes stale (most old ones are dead);
+            # discover current api=true instances and try any not
+            # already in the static list, inside the same deadline.
+            try:
+                data = _http_json("https://api.invidious.io/"
+                                  "instances.json", timeout=4)
+                for _name, info in data:
+                    uri = (info or {}).get("uri") or ""
+                    if ((info or {}).get("type") == "https"
+                            and (info or {}).get("api")
+                            and uri and uri not in _INVIDIOUS):
+                        threading.Thread(target=inv, args=(uri,),
+                                         daemon=True).start()
+            except Exception as err:  # noqa: BLE001
+                fail("invidious-discovery", err)
+        def ytdlp_flat():
+            # yt-dlp metadata only (android_embedded first, as in
+            # the download chain); daemon thread, race deadline
+            # caps how long the check waits for it.
+            if yt_dlp is None:
+                return
+            try:
+                opts = {"quiet": True, "no_warnings": True,
+                        "skip_download": True, "noplaylist": True,
+                        "socket_timeout": 5, "extractor_retries": 0,
+                        "extractor_args": {"youtube": {
+                            "player_client": ["android_embedded"]}}}
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(url, download=False)
+                put("yt-dlp", (info or {}).get("title"),
+                    (info or {}).get("uploader"),
+                    (info or {}).get("description"),
+                    (info or {}).get("thumbnail"),
+                    (info or {}).get("duration"))
+            except Exception as err:  # noqa: BLE001
+                fail("yt-dlp", err)
+        jobs = ([(inv, (b,)) for b in _INVIDIOUS]
+                + [(pip, (b,)) for b in _PIPED]
+                + [(innertube, ("WEB", "2.20241201.00.00", 1)),
+                   (innertube, ("MWEB", "2.20241201.00.00", 2)),
+                   (watch, ("www.youtube.com",)),
+                   (watch, ("m.youtube.com",)),
+                   (lemnos, ()), (fresh_invidious, ()),
+                   (ytdlp_flat, ())])
+        for fn, args in jobs:
+            threading.Thread(target=fn, args=args, daemon=True).start()
         try:
-            return results.get(timeout=15)
+            result = results.get(timeout=14)
         except queue.Empty:
-            pass
-        # Metadata routes down: full extraction is the last resort,
-        # but fail with a clear Clips message, not a silent hang.
-        try:
-            return public_info(extract_info(url))
-        except Exception:
             raise ValueError("This YouTube link could not be checked "
                              "right now. Please try again in a moment.")
+        with _clips_yt_lock:
+            _clips_yt_cache[vid] = (time.time(), dict(result))
+            while len(_clips_yt_cache) > 512:
+                _clips_yt_cache.pop(next(iter(_clips_yt_cache)))
+        return result
     if is_tiktok_url(url):
         try:
             data = tikwm_resolve(url)
