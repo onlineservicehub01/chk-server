@@ -2952,8 +2952,22 @@ def _x_info(url):
     m = re.search(r"/status(?:es)?/(\d+)", url or "")
     if not m:
         return None
-    data = _http_json("https://api.fxtwitter.com/status/" + m.group(1),
-                      timeout=12)
+    # FxTwitter sits behind Cloudflare: plain datacenter requests
+    # intermittently 403 / connection-close (verified 2026-12-31,
+    # NASA status), browser-TLS impersonation passes. Plain second.
+    data = None
+    if _curl_requests is not None:
+        try:
+            resp = _curl_requests.get(
+                "https://api.fxtwitter.com/status/" + m.group(1),
+                impersonate="chrome", timeout=15)
+            if resp.status_code == 200:
+                data = resp.json()
+        except Exception:
+            data = None
+    if data is None:
+        data = _http_json("https://api.fxtwitter.com/status/" + m.group(1),
+                          timeout=12)
     tweet = data.get("tweet") or {}
     media = (tweet.get("media") or {}).get("videos") or []
     if not media:
@@ -2996,12 +3010,19 @@ def _snapchat_info(url):
     requested video file. Public Spotlight only."""
     if _curl_requests is None:
         return None
-    resp = _curl_requests.get(url, impersonate="chrome", timeout=20)
-    if resp.status_code != 200:
+    # Spotlight page intermittently 404s the same public link, then
+    # 200s with og:video on retry (verified 2026-12-31). Two tries.
+    text = None
+    for _attempt in range(2):
+        resp = _curl_requests.get(url, impersonate="chrome", timeout=20)
+        if resp.status_code == 200 and "og:video" in resp.text:
+            text = resp.text
+            break
         print("[snapchat] status=%s url=%s" % (resp.status_code, url),
               flush=True)
+        text = resp.text if resp.status_code == 200 else None
+    if not text:
         return None
-    text = resp.text
     import html as _html
     m = re.search(r'property="og:video(?::secure_url)?" content="([^"]+)"',
                   text)
@@ -3026,6 +3047,54 @@ def _snapchat_info(url):
                              "Win64; x64) AppleWebKit/537.36 Chrome/131.0",
                              "Referer": "https://www.snapchat.com/"}}],
             "_chk_source": "snapchat-og"}
+
+
+def _facebook_info(url):
+    """Public Facebook video/reel page (browser-TLS impersonation)
+    carries browser_native_hd_url / browser_native_sd_url direct
+    progressive mp4s. yt-dlp guest extraction login-walls/SSL-fails
+    from server IPs. Public videos only."""
+    if _curl_requests is None:
+        return None
+    resp = _curl_requests.get(url, impersonate="chrome", timeout=25)
+    if resp.status_code != 200:
+        print("[facebook] status=%s url=%s" % (resp.status_code, url),
+              flush=True)
+        return None
+    text = resp.text
+    import html as _html
+    formats = []
+    for key, height in (("browser_native_hd_url", 720),
+                        ("browser_native_sd_url", 360),
+                        ("playable_url_quality_hd", 720),
+                        ("playable_url", 360)):
+        m = re.search(r'"%s":"([^"]+)"' % key, text)
+        if not m:
+            continue
+        vurl = _html.unescape(m.group(1).replace("\\/", "/")
+                              .replace("\\u0026", "&"))
+        if ".mp4" not in vurl or any(f["url"] == vurl for f in formats):
+            continue
+        formats.append({"format_id": "fb-%s" % height, "url": vurl,
+                        "ext": "mp4", "height": height,
+                        "vcodec": "avc1", "acodec": "mp4a.40.2",
+                        "http_headers": {
+                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; "
+                            "Win64; x64) AppleWebKit/537.36 Chrome/131.0",
+                            "Referer": "https://www.facebook.com/"}})
+    if not formats:
+        return None
+    title_m = re.search(r'property="og:title" content="([^"]*)"', text)
+    img_m = re.search(r'property="og:image" content="([^"]+)"', text)
+    dur_m = re.search(r'"duration_s":(\d+)', text)
+    return {"title": (_html.unescape(title_m.group(1))[:200]
+                      if title_m and title_m.group(1)
+                      else "Facebook Video"),
+            "uploader": "", "description": "",
+            "duration": int(dur_m.group(1)) if dur_m else None,
+            "thumbnail": _html.unescape(img_m.group(1)) if img_m else "",
+            "extractor_key": "Facebook", "formats": formats,
+            "_chk_source": "facebook-page"}
 
 
 def _telegram_info(url):
@@ -3066,6 +3135,10 @@ def _platform_fallback_info(url):
             return _x_info(url)
         if host.endswith("snapchat.com"):
             return _snapchat_info(url)
+        if host in ("facebook.com", "www.facebook.com",
+                    "m.facebook.com", "fb.watch", "www.fb.watch",
+                    "web.facebook.com"):
+            return _facebook_info(url)
         if host in ("t.me", "telegram.me", "www.telegram.me"):
             return _telegram_info(url)
     except Exception as err:  # noqa: BLE001
@@ -3937,10 +4010,20 @@ def choose_streams(info, quality, prefer_decode=False):
         # "download" format.
         pool = [f for f in progressive
                 if f.get("format_id") not in ("download", "wm")]
+        if not pool:
+            # Cap below every clean format (e.g. 720 vs 1024 source):
+            # take clean above-cap, never the watermarked download.
+            pool = [f for f in formats
+                    if f.get("vcodec") not in (None, "none")
+                    and f.get("acodec") not in (None, "none")
+                    and f.get("format_id") not in ("download", "wm")]
         if pool:
+            # h264 first, then height: the taller bytevc1/h265 CDN
+            # format 403s on byte fetch (verified 2026-12-31 Khaby
+            # best/1920), h264 1024 serves fine.
             return max(pool, key=lambda f: (
-                (f.get("height") or 0),
                 1 if str(f.get("vcodec") or "").startswith(("h264", "avc")) else 0,
+                (f.get("height") or 0),
                 f.get("tbr") or 0)), None
     if videos and audios:
         best_v = max(videos, key=vkey)
@@ -6729,6 +6812,21 @@ class Handler(BaseHTTPRequestHandler):
                     audio_fmt = None
             if not audio_fmt:
                 enhance = False
+        _extractor = str(info.get("extractor_key") or "").lower()
+        if _extractor in ("twitter", "facebook", "snapchatspotlight",
+                          "tiktok") \
+                and not clip.get("duration") and not logo_data \
+                and not captions_burn and not filters \
+                and output_format not in ("webm", "mkv") \
+                and quality_req not in ("2160", "4320",
+                                        "8640", "17280") \
+                and not audio_fmt \
+                and video_fmt.get("vcodec") not in (None, "none") \
+                and video_fmt.get("acodec") not in (None, "none"):
+            # Progressive h264+aac file already: stream directly.
+            # Enhance re-encode on Render free made these downloads
+            # crawl/stall (same failure as Instagram v162/v163).
+            enhance = False
         if enhance and _is_yt and _dur > 600 \
                 and not clip.get("duration") and not logo_data \
                 and not captions_burn and not filters \
