@@ -2540,6 +2540,11 @@ _extract_lock = threading.Lock()
 _inflight = {}
 
 
+def is_instagram_url(url):
+    host = (urlparse(url or "").hostname or "").lower()
+    return host == "instagram.com" or host.endswith(".instagram.com")
+
+
 def is_tiktok_url(url):
     host = (urlparse(url or "").hostname or "").lower()
     return host == "tiktok.com" or host.endswith(".tiktok.com")
@@ -3152,6 +3157,12 @@ def extract_info(url, force=False, impersonate=False):
             # could burn 125s before failing.
             attempts = [("android_embedded", 12), ("mediaconnect", 12),
                         (None, 10), ("android_vr", 8), ("tv", 8)]
+        elif is_instagram_url(url):
+            # Instagram login-walls plain datacenter requests
+            # ("empty media response" / require_login, verified
+            # 2026-12-31); browser-TLS impersonation passes for
+            # public posts. Impersonated first, plain second.
+            attempts = [(None, 25), (None, 25)]
         elif is_tiktok_url(url):
             # TikTok extraction must fail fast into the next route;
             # 45s + impersonate retry held gate slots at 0 MB and
@@ -3187,8 +3198,15 @@ def extract_info(url, force=False, impersonate=False):
             fallback_thread = threading.Thread(target=_fallback,
                                                daemon=True)
             fallback_thread.start()
-        for client, budget in attempts:
+        for attempt_no, (client, budget) in enumerate(attempts):
             opts = dict(base_opts)
+            if is_instagram_url(url) and attempt_no == 0 \
+                    and _curl_requests is not None:
+                try:
+                    opts["impersonate"] = \
+                        yt_dlp.networking.impersonate.ImpersonateTarget.from_str("chrome")
+                except Exception:
+                    pass
             if client:
                 opts["extractor_args"] = {
                     "youtube": {"player_client": [client]}}
@@ -3272,6 +3290,12 @@ def extract_info(url, force=False, impersonate=False):
     except Exception:
         if is_tiktok_url(url) and not impersonate and _curl_requests is not None:
             return extract_info(url, force=True, impersonate=True)
+        if is_instagram_url(url):
+            raise ValueError("This Instagram link could not be loaded. "
+                             "It may be private or login-required, or "
+                             "Instagram is blocking the server right now. "
+                             "Please try a public post/reel link again "
+                             "in a moment.")
         raise ValueError("This link could not be loaded. It may be private, "
                          "removed, or the platform is blocking the server.")
     finally:
@@ -3893,6 +3917,16 @@ def choose_streams(info, quality, prefer_decode=False):
                         ("avc", "h264")) else 0,
                     -(f.get("tbr") or 1e9))
         return ((f.get("height") or 0), -(f.get("tbr") or 1e9))
+    if (info.get("extractor_key") or "").lower() == "instagram" \
+            and (cap < 1440 or cap > 10000):
+        # IG progressive formats (h264+aac, height unset, verified
+        # 720x1280) stream directly; the taller VP9 dash split
+        # forced a heavy decode/re-encode on Render and downloads
+        # failed/crawled. Explicit 1440+ picks keep the split.
+        pool = [f for f in progressive
+                if not str(f.get("format_id") or "").startswith("dash-")]
+        if pool:
+            return max(pool, key=lambda f: (f.get("tbr") or 0)), None
     if (info.get("extractor_key") or "").lower() == "tiktok":
         # Progressive TikTok formats already include audio; prefer them
         # over split h265+audio muxing, and never pick the watermarked
@@ -6600,6 +6634,16 @@ class Handler(BaseHTTPRequestHandler):
             ("invidious", "piped"))
             or "youtube" in str(info.get("extractor_key") or "").lower()
             or is_youtube_url(str(info.get("webpage_url") or "")))
+        _is_ig = "instagram" in str(
+            info.get("extractor_key") or "").lower()
+        if enhance and _is_ig and not audio_fmt \
+                and not clip.get("duration") and not logo_data \
+                and not captions_burn and not filters \
+                and quality_req not in ("1440", "2160", "4320",
+                                        "8640", "17280"):
+            # Progressive IG file is already h264+aac: stream it
+            # directly instead of enhance re-encoding on Render.
+            enhance = False
         if enhance and _is_yt and _dur > 600 \
                 and not clip.get("duration") and not logo_data \
                 and not captions_burn and not filters \
