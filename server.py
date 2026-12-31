@@ -2092,6 +2092,15 @@ class FairDownloadGate:
 
 _ffmpeg_slots = threading.BoundedSemaphore(
     max(1, _env_int("CHK_FFMPEG_CONCURRENCY", 1)))
+# Clips speed (owner 2026-12-31, Doc jitna tez): clean-clip parts
+# are light (plain ultrafast cut, <=1280 height, 1 thread), so up
+# to 3 parts encode in parallel like Doc/Bulk downloads run 6 at
+# once, instead of queueing behind one ffmpeg slot. Weighted
+# units keep memory safe on 512MB: total 3 units, a clean clip
+# takes 1, every heavy job (enhance/logo/captions/audio) takes
+# all 3, so 3 clips OR 1 heavy job run, never both together.
+_FFMPEG_UNITS_TOTAL = max(1, _env_int("CHK_CLIP_PARALLEL", 3))
+_ffmpeg_units = threading.BoundedSemaphore(_FFMPEG_UNITS_TOTAL)
 _download_gate = FairDownloadGate(
     _env_int("CHK_DOWNLOAD_CONCURRENCY", 6),
     _env_int("CHK_DOWNLOAD_WAIT_SECONDS", 900))
@@ -5244,7 +5253,16 @@ class Handler(BaseHTTPRequestHandler):
         # last resort if both no-watermark URLs fail.
         hd = data.get("hdplay")
         play = data.get("play")
-        if quality in ("best", "1080", "2160", "4320", "8640", "17280"):
+        _clean_clip = bool((body.get("clip") or {}).get("no_watermark"))
+        if _clean_clip and quality not in ("1440", "2160", "4320",
+                                           "8640", "17280"):
+            # Clips speed: parts were capped at 1280 height anyway;
+            # cutting the standard 1024 file fetches fewer bytes
+            # and encodes ~1.6x fewer pixels than HD scaled down.
+            ordered = [(play, data.get("size"), 1024),
+                       (hd, data.get("hd_size"), 1920),
+                       (data.get("wmplay"), data.get("wm_size"), None)]
+        elif quality in ("best", "1080", "2160", "4320", "8640", "17280"):
             ordered = [(hd, data.get("hd_size"), 1920),
                        (play, data.get("size"), 1024),
                        (data.get("wmplay"), data.get("wm_size"), None)]
@@ -5329,7 +5347,23 @@ class Handler(BaseHTTPRequestHandler):
                 if getattr(self, "_response_started", False):
                     raise
                 if clip.get("duration"):
-                    # A clip must never silently become the full video.
+                    # A clip must never silently become the full
+                    # video; try the next candidate file as a clip.
+                    for alt_url, alt_size, alt_h in ordered[1:]:
+                        try:
+                            alt_fmt = {
+                                "url": alt_url, "ext": "mp4",
+                                "height": _height_for_size(
+                                    info, alt_size, alt_h),
+                                "http_headers": tiktok_headers(
+                                    page_url=url)}
+                            return self.stream_video(
+                                alt_fmt, None, title, body, info)
+                        except Exception:
+                            if getattr(self, "_response_started",
+                                       False):
+                                raise
+                            continue
                     raise
                 # Processed size/faults fix must not silently become
                 # the plain original (11.1MB TikTok, owner check):
@@ -5914,19 +5948,30 @@ class Handler(BaseHTTPRequestHandler):
             alive = {}
             def _check(key, chosen, pool):
                 alive[key] = _alive(chosen, pool)
-            check_threads = [threading.Thread(
-                target=_check, args=("v", video_fmt, video_pool),
-                daemon=True)]
-            if audio_fmt:
-                check_threads.append(threading.Thread(
-                    target=_check, args=("a", audio_fmt, audio_pool),
-                    daemon=True))
-            for th in check_threads:
-                th.start()
-            for th in check_threads:
-                th.join(10)
-            video_fmt, video_src = alive.get("v", (video_fmt, None))
-            if audio_fmt:
+            check_threads = []
+            if not clean_clip:
+                check_threads = [threading.Thread(
+                    target=_check, args=("v", video_fmt, video_pool),
+                    daemon=True)]
+                if audio_fmt:
+                    check_threads.append(threading.Thread(
+                        target=_check,
+                        args=("a", audio_fmt, audio_pool),
+                        daemon=True))
+                for th in check_threads:
+                    th.start()
+                for th in check_threads:
+                    th.join(10)
+            if clean_clip:
+                # Speed: probing up to 6 candidate formats (join up
+                # to 10s) before every part only delayed Clips.
+                # The chosen format goes straight to ffmpeg; a dead
+                # source fails fast (rw_timeout) and the caller
+                # tries the next candidate.
+                video_src = audio_src = None
+            else:
+                video_fmt, video_src = alive.get("v", (video_fmt, None))
+            if audio_fmt and not clean_clip:
                 audio_fmt, audio_src = alive.get("a", (audio_fmt, None))
                 if audio_src is None:
                     # No live audio-only format: progressive (video+
@@ -6107,10 +6152,13 @@ class Handler(BaseHTTPRequestHandler):
                 chain.append("format=yuv420p")
                 chain.append("setpts=PTS-STARTPTS")
             elif reencode and output_format != "webm":
-                if clean_clip and quality_req in ("best", "original", ""):
+                if clean_clip and quality_req in ("best", "original", "") \
+                        and (video_fmt.get("height") or 99999) > 1280:
                     # No quality was picked on the Clips page; cap the
                     # plain cut at 1280 height so parts finish on the
-                    # free server instead of crawling at 1920p.
+                    # free server instead of crawling at 1920p. When
+                    # the source is already <=1280 the scale filter
+                    # only wasted a full frame pass, so skip it.
                     chain.append("scale=-2:min(1280\\,ih)")
                 chain.append("format=yuv420p")
                 chain.append("setpts=PTS-STARTPTS")
@@ -6207,17 +6255,20 @@ class Handler(BaseHTTPRequestHandler):
                         # 0% server-busy). Ultrafast + crf25 qareeb
                         # quality, ~2x tez.
                         "-preset", "ultrafast",
-                        "-crf", "25" if enhance else "21",
+                        "-crf", "25" if enhance else
+                        ("23" if clean_clip else "21"),
                         "-x264-params", "cabac=0:ref=1:me=dia:subq=0:trellis=0:"
                         "aq-mode=0:mbtree=0:weightp=0:8x8dct=0:"
                         "threads=1:sliced-threads=0:rc-lookahead=0",
                         # No B-frames: first video PTS = 0 exactly
                         # like audio (lip sync, gallery/WhatsApp).
                         "-bf", "0",
-                        "-g", "60", "-keyint_min", "30",
+                        "-g", "250" if clean_clip else "60",
+                        "-keyint_min", "30",
                         "-sc_threshold", "0",
                         "-c:a", "aac", "-profile:a", "aac_low",
-                        "-b:a", "160k", "-ar", "48000", "-ac", "2",
+                        "-b:a", "128k" if clean_clip else "160k",
+                        "-ar", "48000", "-ac", "2",
                         "-avoid_negative_ts", "make_zero",
                         "-f", "mp4"]
                 ext, ctype = "mp4", "video/mp4"
@@ -6248,7 +6299,8 @@ class Handler(BaseHTTPRequestHandler):
             self.run_ffmpeg(cmd, safe_filename(title, ext), ctype,
                         height=out_height,
                         feeders=feeders,
-                        expected_duration=expected_duration)
+                        expected_duration=expected_duration,
+                        clean_clip=clean_clip)
         finally:
             for path in temp_files:
                 try:
@@ -6257,16 +6309,26 @@ class Handler(BaseHTTPRequestHandler):
                     pass
 
     def run_ffmpeg(self, cmd, filename, content_type, height=None,
-                   feeders=None, expected_duration=None):
-        if not _ffmpeg_slots.acquire(timeout=180):
-            raise ValueError("The server is busy. Please try again "
-                             "in a moment.")
+                   feeders=None, expected_duration=None,
+                   clean_clip=False):
+        units = 1 if clean_clip else _FFMPEG_UNITS_TOTAL
+        deadline = time.time() + 180
+        got = 0
+        while got < units:
+            if not _ffmpeg_units.acquire(
+                    timeout=max(0.1, deadline - time.time())):
+                for _ in range(got):
+                    _ffmpeg_units.release()
+                raise ValueError("The server is busy. Please try "
+                                 "again in a moment.")
+            got += 1
         try:
             return self._run_ffmpeg_locked(
                 cmd, filename, content_type, height, feeders=feeders,
                 expected_duration=expected_duration)
         finally:
-            _ffmpeg_slots.release()
+            for _ in range(got):
+                _ffmpeg_units.release()
 
     def _run_ffmpeg_locked(self, cmd, filename, content_type, height=None,
                            feeders=None, expected_duration=None):
