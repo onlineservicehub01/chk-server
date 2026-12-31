@@ -2105,6 +2105,74 @@ _download_gate = FairDownloadGate(
     _env_int("CHK_DOWNLOAD_CONCURRENCY", 6),
     _env_int("CHK_DOWNLOAD_WAIT_SECONDS", 900))
 
+# YouTube Clips client-fetch pipeline (v161): Render's IP is
+# bot-blocked by YouTube/Invidious/Piped, so the owner's browser
+# fetches the source bytes (companion local proxy, CORS *) and
+# uploads them here once; the server cuts every exact part with
+# the same clean-clip ffmpeg settings and serves parts back to
+# the queue items. Entries are per-session-email, temp-dir only,
+# and expire; source files are deleted as soon as cutting ends.
+_CLIPS_UPLOAD_MAX = max(10, _env_int("CHK_CLIPS_UPLOAD_MAX_MB", 200)) \
+    * 1024 * 1024
+_CLIPS_JOBS = {}
+_CLIPS_JOBS_LOCK = threading.Lock()
+_CLIPS_JOB_TTL = 1800
+
+
+def _clips_jobs_sweep():
+    now = time.time()
+    dead = []
+    with _CLIPS_JOBS_LOCK:
+        for jid, job in list(_CLIPS_JOBS.items()):
+            if job.get("expires", 0) < now:
+                dead.append(_CLIPS_JOBS.pop(jid))
+    for job in dead:
+        shutil.rmtree(job.get("dir") or "", ignore_errors=True)
+
+
+def _probe_media_file(path):
+    """(duration, height, has_audio) from ffprobe or ffmpeg -i."""
+    ffprobe = shutil.which("ffprobe")
+    if ffprobe:
+        try:
+            out = subprocess.run(
+                [ffprobe, "-v", "error", "-show_entries",
+                 "format=duration:stream=codec_type,height",
+                 "-of", "json", path],
+                capture_output=True, text=True, timeout=30)
+            data = json.loads(out.stdout or "{}")
+            dur = float((data.get("format") or {}).get("duration") or 0)
+            height = 0
+            has_audio = False
+            for st in data.get("streams") or []:
+                if st.get("codec_type") == "video":
+                    height = max(height, int(st.get("height") or 0))
+                elif st.get("codec_type") == "audio":
+                    has_audio = True
+            if dur > 0:
+                return dur, height, has_audio
+        except Exception:
+            pass
+    ffmpeg = ffmpeg_path()
+    if not ffmpeg:
+        return 0.0, 0, False
+    try:
+        out = subprocess.run([ffmpeg, "-i", path],
+                             capture_output=True, text=True, timeout=30)
+        text = (out.stderr or "") + (out.stdout or "")
+        dur = 0.0
+        m = re.search(r"Duration: (\d+):(\d+):([0-9.]+)", text)
+        if m:
+            dur = int(m.group(1)) * 3600 + int(m.group(2)) * 60 \
+                + float(m.group(3))
+        height = 0
+        m = re.search(r"Video:.*? (\d{2,5})x(\d{2,5})", text)
+        if m:
+            height = int(m.group(2))
+        return dur, height, "Audio:" in text
+    except Exception:
+        return 0.0, 0, False
+
 
 def rate_ok(bucket, ip):
     limit, window = RATE_LIMITS[bucket]
@@ -4033,7 +4101,11 @@ class Handler(BaseHTTPRequestHandler):
                          "https://www.googleapis.com https://docs.googleapis.com "
                          "https://sheets.googleapis.com "
                          "https://openidconnect.googleapis.com "
-                         "https://translate.googleapis.com https://www.youtube.com; "
+                         "https://translate.googleapis.com https://www.youtube.com "
+                         "https://yt.chocolatemoo53.com "
+                         "https://*.chocolatemoo53.com "
+                         "https://pipedapi.ducks.party "
+                         "https://piped-proxy.ducks.party; "
                          "frame-src https://accounts.google.com "
                          "https://docs.google.com https://drive.google.com "
                          "https://www.youtube.com "
@@ -4211,11 +4283,16 @@ class Handler(BaseHTTPRequestHandler):
         self._response_started = False
         self._raw_body = None
         try:
-            # Always consume the request body first so no leftover
-            # bytes can desync the next keep-alive request.
-            self._consume_body()
             parsed = urlparse(self.path)
             path = parsed.path
+            # Always consume the request body first so no leftover
+            # bytes can desync the next keep-alive request. The
+            # Clips upload is the one exception: its body (up to
+            # 200MB) is streamed to a temp file by its handler
+            # AFTER the session check, never buffered in RAM.
+            if not (path == "/api/clips-upload"
+                    and self.command == "POST"):
+                self._consume_body()
             if len(self.path) > 4096:
                 return self.send_json({"error": "Invalid request."}, 400)
             if path in STATIC_FILES and self.command in ("GET", "HEAD"):
@@ -4226,7 +4303,9 @@ class Handler(BaseHTTPRequestHandler):
                 # millions of clients polling for silent updates.
                 if path not in ("/api/health", "/api/version",
                                 "/api/google-config"):
-                    bucket = "download" if path == "/api/download" else (
+                    bucket = "download" if path in (
+                        "/api/download", "/api/clips-upload",
+                        "/api/clips-part", "/api/clips-status") else (
                         "auth" if path.startswith("/api/auth") else (
                             "admin" if path.startswith("/api/admin") else "api"))
                     if not rate_ok(bucket, self.client_ip()):
@@ -4443,6 +4522,24 @@ class Handler(BaseHTTPRequestHandler):
             if not payload:
                 return
             return self.download(self.read_json())
+        if path == "/api/clips-upload" and method == "POST":
+            payload, info = self.require_session()
+            if not payload:
+                # Body was not consumed; close so leftover upload
+                # bytes cannot desync the next request.
+                self.close_connection = True
+                return
+            return self.clips_upload(info)
+        if path == "/api/clips-status" and method == "GET":
+            payload, info = self.require_session()
+            if not payload:
+                return
+            return self.clips_status(info, query)
+        if path == "/api/clips-part" and method == "GET":
+            payload, info = self.require_session()
+            if not payload:
+                return
+            return self.clips_part(info, query)
         if path == "/api/plans" and method == "GET":
             payload, info = self.require_session(admin=True)
             if not payload:
@@ -4466,6 +4563,444 @@ class Handler(BaseHTTPRequestHandler):
                 return
             return self.admin_api(path, payload, info, query)
         return self.send_json({"error": "Not found."}, 404)
+
+    # ---------- YouTube Clips client-fetch pipeline (v161) ----------
+    def _clips_job_for(self, info, query):
+        _clips_jobs_sweep()
+        jid = (query.get("id") or [""])[0]
+        with _CLIPS_JOBS_LOCK:
+            job = _CLIPS_JOBS.get(jid)
+        if not job or job.get("email") != (info.get("email") or ""):
+            return None
+        return job
+
+    def clips_status(self, info, query):
+        job = self._clips_job_for(info, query)
+        if not job:
+            return self.send_json(
+                {"error": "This clips job has expired. Please try again."},
+                404)
+        return self.send_json({
+            "id": job["id"], "status": job["status"],
+            "height": job.get("height") or 0,
+            "parts": [{"index": p["index"], "status": p["status"],
+                       "size": p.get("size") or 0,
+                       "duration": p["duration"],
+                       "error": p.get("error") or ""}
+                      for p in job["parts"]]})
+
+    def clips_part(self, info, query):
+        job = self._clips_job_for(info, query)
+        if not job:
+            return self.send_json(
+                {"error": "This clips job has expired. Please try again."},
+                404)
+        try:
+            index = int((query.get("index") or ["-1"])[0])
+        except (TypeError, ValueError):
+            index = -1
+        part = next((p for p in job["parts"]
+                     if p["index"] == index), None)
+        if not part or part["status"] != "ready" \
+                or not os.path.isfile(part.get("path") or ""):
+            return self.send_json(
+                {"error": "This part is not ready yet."}, 404)
+        size = os.path.getsize(part["path"])
+        start, end = 0, size - 1
+        range_hdr = self.headers.get("Range") or ""
+        m = re.match(r"bytes=(\d*)-(\d*)$", range_hdr.strip())
+        status = 200
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1):
+                start = int(m.group(1))
+                end = int(m.group(2)) if m.group(2) else size - 1
+            else:
+                start = max(0, size - int(m.group(2)))
+            end = min(end, size - 1)
+            if start > end or start >= size:
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self.send_header("Content-Length", "0")
+                self.security_headers()
+                self.end_headers()
+                return
+            status = 206
+        length = end - start + 1
+        filename = safe_filename(
+            "%s — Part %02d" % (job.get("title") or "MS DOWNLOADER",
+                                index + 1), "mp4")
+        self._response_started = True
+        self.send_response(status)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Length", str(length))
+        self.send_header("Accept-Ranges", "bytes")
+        if status == 206:
+            self.send_header("Content-Range",
+                             "bytes %d-%d/%d" % (start, end, size))
+        self.send_header(
+            "Content-Disposition",
+            "attachment; filename*=UTF-8''" + quote(filename))
+        self.send_header("X-CHK-Total", str(size))
+        self.send_header("X-CHK-Total-Exact", "1")
+        self.send_header("X-CHK-Height", str(job.get("height") or 0))
+        self.security_headers()
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        with open(part["path"], "rb") as fh:
+            fh.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = fh.read(min(1 << 20, remaining))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                remaining -= len(chunk)
+
+    def clips_upload(self, info):
+        """Receive browser-fetched source, cut exact parts async.
+
+        Multipart fields: plan (JSON {title, ratio, parts:[{start,
+        duration}]}), video (file, required), audio (file,
+        optional). Streamed to a temp dir; total cap
+        _CLIPS_UPLOAD_MAX. Returns {id, totalParts} at once; the
+        client polls /api/clips-status and downloads each part
+        from /api/clips-part as it becomes ready.
+        """
+        _clips_jobs_sweep()
+        ctype = self.headers.get("Content-Type") or ""
+        m = re.search(r"boundary=([^;]+)", ctype)
+        if "multipart/form-data" not in ctype or not m:
+            self.close_connection = True
+            return self.send_json(
+                {"error": "Invalid clips upload. Please try again."}, 400)
+        boundary = m.group(1).strip().strip('"').encode()
+        try:
+            total_len = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            total_len = 0
+        if total_len <= 0 or total_len > _CLIPS_UPLOAD_MAX + 1_000_000:
+            self.close_connection = True
+            return self.send_json(
+                {"error": "This video is too large for Clips "
+                          "(%d MB limit). Please try a shorter video."
+                          % (_CLIPS_UPLOAD_MAX // (1024 * 1024))}, 413)
+        if not disk_has_room(int(total_len * 2.2 / (1024 * 1024)) + 64):
+            self.close_connection = True
+            return self.send_json(
+                {"error": "The server is busy. Please try again "
+                          "in a moment."}, 503)
+        job_dir = tempfile.mkdtemp(prefix="chk-clips-")
+        fields = {}
+        files = {}
+        try:
+            self._read_multipart(boundary, total_len, job_dir,
+                                 fields, files)
+        except ValueError as err:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            self.close_connection = True
+            return self.send_json({"error": str(err)}, 400)
+        except Exception:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            self.close_connection = True
+            return self.send_json(
+                {"error": "The upload did not finish. Please try again."},
+                400)
+        try:
+            plan = json.loads(fields.get("plan") or "{}")
+        except Exception:
+            plan = {}
+        parts_plan = plan.get("parts") if isinstance(plan, dict) else None
+        video_path = files.get("video")
+        if not video_path or not os.path.getsize(video_path) \
+                or not isinstance(parts_plan, list) \
+                or not (1 <= len(parts_plan) <= 500):
+            shutil.rmtree(job_dir, ignore_errors=True)
+            return self.send_json(
+                {"error": "Invalid clips plan. Please check the "
+                          "video again and try again."}, 400)
+        parts = []
+        for i, seg in enumerate(parts_plan):
+            try:
+                start = float(seg.get("start") or 0)
+                duration = float(seg.get("duration") or 0)
+            except (TypeError, ValueError, AttributeError):
+                start, duration = -1, 0
+            if start < 0 or duration <= 0 or duration > 86400 \
+                    or start > 86400 * 2:
+                shutil.rmtree(job_dir, ignore_errors=True)
+                return self.send_json(
+                    {"error": "Invalid clips plan. Please check the "
+                              "video again and try again."}, 400)
+            parts.append({"index": i, "start": start,
+                          "duration": duration, "status": "pending",
+                          "size": 0, "error": "",
+                          "path": os.path.join(
+                              job_dir, "part-%03d.mp4" % (i + 1))})
+        ratio = str(plan.get("ratio") or "")
+        if ratio not in ("9:16", "16:9", "1:1", "4:5"):
+            ratio = ""
+        job = {"id": uuid.uuid4().hex, "dir": job_dir,
+               "email": info.get("email") or "",
+               "title": str(plan.get("title") or "MS DOWNLOADER")[:120],
+               "ratio": ratio, "status": "cutting", "height": 0,
+               "parts": parts, "expires": time.time() + _CLIPS_JOB_TTL}
+        with _CLIPS_JOBS_LOCK:
+            _CLIPS_JOBS[job["id"]] = job
+        thread = threading.Thread(
+            target=self._clips_cut_job,
+            args=(job, video_path, files.get("audio")), daemon=True)
+        thread.start()
+        return self.send_json({"id": job["id"],
+                               "totalParts": len(parts)})
+
+    def _read_multipart(self, boundary, total_len, job_dir,
+                        fields, files):
+        """Stream-parse multipart/form-data into temp files.
+
+        Only the small plan field is kept in memory; video/audio
+        stream straight to disk. Raises ValueError with a clean
+        message on any malformed/oversized input.
+        """
+        delim = b"--" + boundary
+        buf = b""
+        remaining = total_len
+        received = 0
+
+        def fill():
+            nonlocal buf, remaining, received
+            if remaining <= 0:
+                return False
+            chunk = self.rfile.read(min(1 << 18, remaining))
+            if not chunk:
+                remaining = 0
+                return False
+            remaining -= len(chunk)
+            received += len(chunk)
+            if received > _CLIPS_UPLOAD_MAX + 1_000_000:
+                raise ValueError(
+                    "This video is too large for Clips (%d MB limit)."
+                    % (_CLIPS_UPLOAD_MAX // (1024 * 1024)))
+            buf += chunk
+            return True
+
+        # Skip preamble up to the first delimiter line.
+        while True:
+            idx = buf.find(delim)
+            if idx >= 0 and len(buf) >= idx + len(delim) + 2:
+                buf = buf[idx + len(delim):]
+                break
+            if not fill():
+                raise ValueError("Invalid clips upload.")
+            # Only trim a preamble with no delimiter in it; the
+            # first fill is 256KB and already holds the delimiter
+            # plus the first part — trimming that lost the upload.
+            if len(buf) > 65536 and delim not in buf:
+                buf = buf[-len(delim):]
+        while True:
+            if buf.startswith(b"--"):
+                break  # closing delimiter
+            if buf.startswith(b"\r\n"):
+                buf = buf[2:]
+            # Part headers.
+            while b"\r\n\r\n" not in buf:
+                if not fill():
+                    raise ValueError("Invalid clips upload.")
+                if len(buf) > 65536:
+                    raise ValueError("Invalid clips upload.")
+            header_blob, buf = buf.split(b"\r\n\r\n", 1)
+            headers = header_blob.decode("utf-8", "replace")
+            name_m = re.search(r'name="([^"]+)"', headers)
+            file_m = re.search(r'filename="([^"]*)"', headers)
+            name = name_m.group(1) if name_m else ""
+            is_file = bool(file_m and file_m.group(1))
+            sink = None
+            sink_path = None
+            field_chunks = []
+            if is_file and name in ("video", "audio") \
+                    and name not in files:
+                ext = os.path.splitext(file_m.group(1))[1].lower()
+                if ext not in (".mp4", ".webm", ".mkv", ".mov",
+                               ".m4a", ".mp3", ".ogg", ".opus"):
+                    ext = ".mp4" if name == "video" else ".m4a"
+                sink_path = os.path.join(job_dir, name + ext)
+                sink = open(sink_path, "wb")
+                files[name] = sink_path
+            marker = b"\r\n" + delim
+            try:
+                while True:
+                    idx = buf.find(marker)
+                    if idx >= 0:
+                        data, buf = buf[:idx], buf[idx + len(marker):]
+                        if sink:
+                            sink.write(data)
+                        elif name and not is_file:
+                            field_chunks.append(data)
+                        break
+                    # Flush all but a possible partial marker tail.
+                    keep = len(marker) + 2
+                    if len(buf) > keep:
+                        data, buf = buf[:-keep], buf[-keep:]
+                        if sink:
+                            sink.write(data)
+                        elif name and not is_file:
+                            field_chunks.append(data)
+                            if sum(len(c) for c in field_chunks) > 200_000:
+                                raise ValueError("Invalid clips upload.")
+                    if not fill():
+                        raise ValueError("The upload did not finish.")
+            finally:
+                if sink:
+                    sink.close()
+            if name and not is_file:
+                fields[name] = b"".join(field_chunks).decode(
+                    "utf-8", "replace")
+            # buf now starts after the delimiter: either "--" (end)
+            # or "\r\n" + next part; loop handles both. Make sure
+            # at least 2 bytes are available to decide.
+            while len(buf) < 2 and fill():
+                pass
+            if len(buf) < 2:
+                break
+
+    def _clips_cut_job(self, job, video_path, audio_path):
+        try:
+            src_dur, src_h, src_audio = _probe_media_file(video_path)
+            job["height"] = min(src_h, 1280) if src_h else 0
+            if src_dur <= 0:
+                raise ValueError(
+                    "This video could not be read. Please try again.")
+            ffmpeg = ffmpeg_path()
+            if not ffmpeg:
+                raise ValueError(
+                    "Cutting is not available right now. "
+                    "Please try again in a moment.")
+
+            def cut(part):
+                start = part["start"]
+                duration = part["duration"]
+                if start >= src_dur:
+                    raise ValueError(
+                        "This part is beyond the video length.")
+                duration = min(duration, src_dur - start)
+                cmd = [ffmpeg, "-v", "error", "-threads", "1",
+                       "-filter_threads", "1",
+                       "-filter_complex_threads", "1",
+                       "-fflags", "+genpts+discardcorrupt"]
+                if start:
+                    cmd += ["-ss", "%.3f" % start]
+                cmd += ["-i", video_path]
+                audio_index = None
+                if audio_path:
+                    if start:
+                        cmd += ["-ss", "%.3f" % start]
+                    cmd += ["-i", audio_path]
+                    audio_index = 1
+                cmd += ["-t", "%.3f" % duration]
+                chain = []
+                ratio = job.get("ratio") or ""
+                if ratio in ("9:16", "16:9", "1:1", "4:5"):
+                    rw, rh = (int(x) for x in ratio.split(":"))
+                    chain.append(
+                        "crop='min(iw,ih*%d/%d)':'min(ih,iw*%d/%d)'"
+                        % (rw, rh, rh, rw))
+                # Same clean-clip finish as stream_video: cap 1280
+                # height, yuv420p, PTS rebased, no watermark/logo/
+                # captions/enhance anywhere.
+                chain += ["scale=-2:min(1280\\,ih)", "format=yuv420p",
+                          "setpts=PTS-STARTPTS"]
+                cmd += ["-vf", ",".join(chain), "-map", "0:v:0"]
+                if audio_index is not None:
+                    cmd += ["-map", "%d:a:0" % audio_index]
+                elif src_audio:
+                    cmd += ["-map", "0:a:0"]
+                af = ["aresample=48000:async=1:first_pts=0",
+                      "atrim=0:%.3f" % duration,
+                      "asetpts=PTS-STARTPTS"]
+                cmd += ["-af", ",".join(af),
+                        "-c:v", "libx264", "-profile:v", "high",
+                        "-preset", "ultrafast", "-crf", "23",
+                        "-x264-params",
+                        "cabac=0:ref=1:me=dia:subq=0:trellis=0:"
+                        "aq-mode=0:mbtree=0:weightp=0:8x8dct=0:"
+                        "threads=1:sliced-threads=0:rc-lookahead=0",
+                        "-bf", "0", "-g", "250", "-keyint_min", "30",
+                        "-sc_threshold", "0",
+                        "-c:a", "aac", "-profile:a", "aac_low",
+                        "-b:a", "128k", "-ar", "48000", "-ac", "2",
+                        "-avoid_negative_ts", "make_zero",
+                        "-movflags", "+faststart",
+                        "-map_metadata", "-1", "-map_chapters", "-1",
+                        "-y", part["path"]]
+                # One weighted unit per part, like clean clips in
+                # stream_video: up to 3 parts cut in parallel, a
+                # heavy job still takes all units.
+                if not _ffmpeg_units.acquire(timeout=900):
+                    raise ValueError(
+                        "The server is busy. Please try again "
+                        "in a moment.")
+                try:
+                    timeout = max(180, min(900, int(duration * 20) + 120))
+                    proc = subprocess.run(
+                        cmd, capture_output=True, text=True,
+                        timeout=timeout)
+                finally:
+                    _ffmpeg_units.release()
+                if proc.returncode != 0 \
+                        or not os.path.isfile(part["path"]) \
+                        or os.path.getsize(part["path"]) <= 0:
+                    raise ValueError(
+                        "This part could not be cut. "
+                        "Please try again.")
+                out_dur, out_h, _ = _probe_media_file(part["path"])
+                tol = max(1.0, duration * 0.05 + 0.5)
+                if out_dur and abs(out_dur - duration) > tol:
+                    raise ValueError(
+                        "This part could not be cut exactly. "
+                        "Please try again.")
+                if out_h:
+                    job["height"] = out_h
+                part["size"] = os.path.getsize(part["path"])
+                part["status"] = "ready"
+
+            # Cut in parallel (ffmpeg units cap real concurrency);
+            # each part reports ready/failed on its own so one bad
+            # part never blocks the rest.
+            threads = []
+            for part in job["parts"]:
+                def run(p=part):
+                    try:
+                        cut(p)
+                    except Exception as err:
+                        p["status"] = "failed"
+                        p["error"] = str(err) or "Cut failed."
+                th = threading.Thread(target=run, daemon=True)
+                th.start()
+                threads.append(th)
+                if len(threads) >= 6:
+                    for t in threads:
+                        t.join()
+                    threads = []
+            for t in threads:
+                t.join()
+            ready = sum(1 for p in job["parts"]
+                        if p["status"] == "ready")
+            job["status"] = "done" if ready else "failed"
+        except Exception as err:
+            job["status"] = "failed"
+            for part in job["parts"]:
+                if part["status"] == "pending":
+                    part["status"] = "failed"
+                    part["error"] = str(err) or "Cut failed."
+        finally:
+            # Source bytes are never kept; parts expire with job.
+            for path in (video_path, audio_path):
+                if path:
+                    try:
+                        os.unlink(path)
+                    except OSError:
+                        pass
+            job["expires"] = time.time() + _CLIPS_JOB_TTL
 
     # ---------- auth endpoints ----------
     def finish_login(self, payload, token, info):

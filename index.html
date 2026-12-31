@@ -2050,6 +2050,7 @@ function serializeQueueItems(items){
    loaded:Number(i.loaded)||0,total:Number(i.total)||0,
    paused:!!i.paused,status:i.status,filename:i.filename||"",
    autoRetryCount:Number(i.autoRetryCount)||0,error:i.error||"",
+   ytClient:!!i.ytClient,ytGroup:i.ytGroup||"",
    force:!!i.force,batchTotal:i.batchTotal||0,duration:i.duration||0,
    bgId:i.bgId||"",background:!!i.background});
   if(out.length>=1000)break}
@@ -2615,7 +2616,13 @@ async function runDownload(item){
  try{
   if(S.general.skipDuplicates&&historyLog.some(h=>h.url===item.url&&h.kind===item.kind&&!item.clip&&!item.force)){
     item.status="skipped";item.note="duplicate";item.loaded=0;item.total=0;renderQueue();pumpQueue();return}
-  const parts=[];let res=null;
+  const parts=[];let res=null,clientBlob=null;
+  if(item.ytClient){
+   /* YouTube Clips: browser-fetch -> server-cut pipeline
+      (v161). Save/finalize below is the existing exact flow. */
+   clientBlob=await ytClientPartBlob(item);
+   if(item.canceled)throw new Error("canceled");
+  }else{
   /* Auto-resume watchdog: bytes aane ke baad ~3s stall par exact
      byte se Range resume. Headers se pehle (extraction/resolver)
      hard 60s — 3s par abort karne se extraction kabhi mukammal
@@ -2818,8 +2825,9 @@ async function runDownload(item){
     if(item.canceled)throw new Error("canceled");
    }
   }
+  }
   if(item.canceled)throw new Error("canceled");
-  const blob=new Blob(parts,{type:res.headers.get("Content-Type")||"application/octet-stream"});
+  const blob=clientBlob||new Blob(parts,{type:res.headers.get("Content-Type")||"application/octet-stream"});
   item.total=item.total||blob.size;
   item.pendingSave={blob,filename:item.filename,profileName:item.profileName,
     opts:{seq:item.seq,profileLinks:item.profileLinks,isClip:!!item.clip,
@@ -3197,8 +3205,11 @@ async function downloadWithClips(url,kind,quality,profileName,meta={}){
  const plan=clipPlan(duration,mode,value);
  const items=[];
  if(!bulkExact&&!meta.forceClips&&!S.clips.deleteOriginal)items.push({url,kind,quality,profileName,...meta});
+ const ytClient=!!(meta.forceClips&&ytVideoId(url));
+ const ytGroup=ytClient?url+"|"+(profileName||"")+"|"+mode+"|"+value+"|"+plan.length+"|"+Date.now():"";
  plan.forEach((seg,i)=>{
    items.push({url,kind,quality,profileName,...meta,seq:i+1,
+     ytClient,ytGroup,
      title:(meta.title||"MS DOWNLOADER")+" — "+t("partWord")+" "+String(i+1).padStart(2,"0"),
      clip:{start:seg.start,duration:seg.duration,no_watermark:true,
        ratio:S.clips.ratio==="original"?"":S.clips.ratio}})});
@@ -4481,6 +4492,376 @@ async function ytClientInfo(u){
   thumbnail:oe.thumbnail_url
    ||("https://i.ytimg.com/vi/"+vid+"/hqdefault.jpg")}}
 /* YT CLIPS CLIENT FALLBACK END */
+
+/* YT CLIPS CLIENT FETCH START */
+/* YouTube Clips parts (v161): Render's IP is bot-blocked by
+   YouTube/Invidious/Piped (403/LOGIN_REQUIRED), so server-side
+   part download fails 0/2 while the check passes. The owner's
+   own browser is not blocked: it fetches the source bytes from
+   the Invidious companion local proxy (verified CORS * + Range
+   on latest_version?local=true; raw googlevideo has NO CORS and
+   is only a last candidate), uploads the source ONCE to
+   /api/clips-upload, the server cuts every exact part with the
+   same clean-clip settings (no watermark/logo/captions), and
+   each queue item downloads its ready part and saves through
+   the existing saveBlob/folder flow. Only Clips-page YouTube
+   items (forceClips) take this path; TikTok/normal/Bulk/Doc
+   are untouched. */
+const YT_CLIPS_MAX_BYTES=200*1024*1024;
+function ytFmtHeight(f){
+ /* qualityLabel is the named height (720p Short = 720x1280);
+    resolution fallback uses the short side for the same cap. */
+ const q=String((f&&f.qualityLabel)||(f&&f.quality)||"");
+ const n=parseInt(q,10);
+ if(Number.isFinite(n)&&n>0)return n;
+ const m=String((f&&f.resolution)||"").match(/(\d+)x(\d+)/);
+ return m?Math.min(Number(m[1]),Number(m[2])):0}
+function ytPickFormats(meta,quality){
+ /* Pure picker (node-tested): avc1 video first (fast decode on
+    the free server), then vp9, av01 last; height capped by the
+    chosen quality (best/original = 1280, like clean clips);
+    drop to a lower height when the estimated size would pass
+    the upload cap. Audio: mp4a highest bitrate <=160k. */
+ const fmts=(meta&&meta.adaptiveFormats)||[];
+ const qNum=parseInt(quality,10);
+ const cap=Number.isFinite(qNum)&&qNum>0?Math.min(qNum,2160):1280;
+ const codecRank=f=>{const ty=String(f.type||"");
+  return ty.includes("avc1")?0:ty.includes("vp9")?1:
+   ty.includes("av01")?2:3};
+ const videos=fmts.filter(f=>String(f.type||"").startsWith("video/")
+   &&(f.itag||f.url))
+  .map(f=>({f,h:ytFmtHeight(f),rank:codecRank(f),
+   size:Number(f.clen)||0}))
+  .filter(x=>x.h>0)
+  .sort((a,b)=>a.rank-b.rank||b.h-a.h);
+ const audios=fmts.filter(f=>String(f.type||"").startsWith("audio/")
+   &&(f.itag||f.url))
+  .map(f=>({f,size:Number(f.clen)||0,
+   rank:String(f.type||"").includes("mp4a")?0:1,
+   br:Number(f.bitrate)||0}))
+  .sort((a,b)=>a.rank-b.rank||
+   (Math.min(b.br,160000)-Math.min(a.br,160000)));
+ const audio=audios[0]||null;
+ const audioSize=audio?audio.size:0;
+ const within=videos.filter(x=>x.h<=cap);
+ const pool=within.length?within:videos.slice(-1);
+ let chosen=pool.find(x=>!x.size||
+   x.size+audioSize<=YT_CLIPS_MAX_BYTES)||pool[pool.length-1]||null;
+ const ordered=[];
+ if(chosen)ordered.push(chosen);
+ for(const x of pool)if(x!==chosen&&x.h<=(chosen?chosen.h:cap))
+  ordered.push(x);
+ return {videos:ordered.map(x=>x.f),
+  audio:audio?audio.f:null,
+  height:chosen?chosen.h:0,
+  estBytes:(chosen?chosen.size:0)+audioSize}}
+async function ytFetchJson(url,timeoutMs,signal){
+ const ctl=new AbortController();
+ const timer=setTimeout(()=>ctl.abort(),timeoutMs||20000);
+ const onAbort=()=>ctl.abort();
+ if(signal){if(signal.aborted)ctl.abort();
+  else signal.addEventListener("abort",onAbort,{once:true})}
+ try{
+  const res=await fetch(url,{signal:ctl.signal});
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  return await res.json();
+ }finally{clearTimeout(timer);
+  if(signal)signal.removeEventListener("abort",onAbort)}}
+async function ytFetchBytes(url,opts){
+ /* Range-parallel fetch when the size is known (4 workers,
+    8MB chunks — Doc-like speed on the owner's connection),
+    plain streaming otherwise. Stall watchdog aborts a dead
+    candidate so the next one can try. */
+ const {size=0,onProgress,signal,stallMs=25000}=opts||{};
+ let lastByteAt=Date.now(),loaded=0;
+ const ctl=new AbortController();
+ const onAbort=()=>ctl.abort();
+ if(signal){if(signal.aborted)ctl.abort();
+  else signal.addEventListener("abort",onAbort,{once:true})}
+ const watchdog=setInterval(()=>{
+  if(Date.now()-lastByteAt>stallMs)ctl.abort()},1000);
+ const tick=n=>{loaded+=n;lastByteAt=Date.now();
+  if(onProgress)onProgress(loaded,size)};
+ try{
+  if(size>16*1024*1024){
+   const chunkSize=8*1024*1024;
+   const count=Math.ceil(size/chunkSize);
+   const chunks=new Array(count);
+   let next=0,failed=null;
+   const worker=async()=>{
+    while(next<count&&!failed){
+     const i=next++;
+     const start=i*chunkSize;
+     const end=Math.min(size,start+chunkSize)-1;
+     try{
+      const res=await fetch(url,{signal:ctl.signal,
+       headers:{Range:"bytes="+start+"-"+end}});
+      if(res.status!==206)throw new Error("range "+res.status);
+      const buf=await res.arrayBuffer();
+      if(buf.byteLength!==end-start+1)
+       throw new Error("short chunk");
+      chunks[i]=buf;tick(buf.byteLength);
+     }catch(e){failed=e;ctl.abort()}}};
+   await Promise.all([worker(),worker(),worker(),worker()]);
+   if(failed)throw failed;
+   return new Blob(chunks);
+  }
+  const res=await fetch(url,{signal:ctl.signal});
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  if(!res.body||!res.body.getReader)return await res.blob();
+  const reader=res.body.getReader();
+  const parts=[];
+  for(;;){
+   const{done,value}=await reader.read();
+   if(done)break;
+   parts.push(value);tick(value.length);
+   if(loaded>YT_CLIPS_MAX_BYTES)
+    throw new Error("too-large")}
+  return new Blob(parts);
+ }finally{clearInterval(watchdog);
+  if(signal)signal.removeEventListener("abort",onAbort)}}
+const ytClipJobs=new Map();
+function ytClipGroupItems(item){
+ return dlQueue.filter(i=>i.ytClient&&i.ytGroup===item.ytGroup
+  &&i.clip&&i.status!=="done"&&!i.canceled)
+  .sort((a,b)=>(a.seq||0)-(b.seq||0))}
+function ytClipNote(items,note,loaded,total){
+ for(const i of items){
+  if(i.canceled)continue;
+  i.retryNote=note;i.lastProgressAt=Date.now();
+  if(loaded!=null)i.loaded=loaded;
+  if(total!=null){i.total=total;i.totalExact=total>0}
+  renderQueueItem(i)}}
+async function ytClipPipeline(item,job){
+ const items=ytClipGroupItems(item);
+ const vid=ytVideoId(item.url);
+ if(!vid)throw new Error(t("clipsProbeFail"));
+ const plan=items.map(i=>({seq:i.seq||0,
+  start:Number(i.clip.start)||0,
+  duration:Number(i.clip.duration)||0}));
+ job.planSeqs=plan.map(p=>p.seq);
+ const signal=job.controller.signal;
+ const allCanceled=()=>items.every(i=>i.canceled)||
+  (item.gen!=null&&item.gen!==dlGeneration);
+ /* Cancel All / every part cancelled aborts the fetch+upload. */
+ job.cancelWatch=setInterval(()=>{
+  if(allCanceled()){try{job.controller.abort()}catch(e){}}},500);
+ /* Candidate pairs: [videoUrl, videoSize, audioUrl, audioSize,
+    label]. Companion local proxy first (CORS * verified),
+    then metadata local URLs, lower itags, Piped progressive,
+    direct googlevideo last (no CORS — expected to fail fast). */
+ const candidates=[];
+ let meta=null;
+ try{
+  ytClipNote(items,"Fetching video in your browser…",0,0);
+  meta=await ytFetchJson(
+   "https://yt.chocolatemoo53.com/api/v1/videos/"+vid+"?local=true",
+   20000,signal);
+ }catch(e){if(allCanceled())throw new Error("canceled")}
+ if(meta){
+  const picked=ytPickFormats(meta,item.quality||S.quality);
+  job.height=picked.height;
+  const latest=itag=>"https://yt.chocolatemoo53.com/latest_version?id="
+   +vid+"&itag="+itag+"&local=true";
+  picked.videos.slice(0,3).forEach((v,idx)=>{
+   if(v.itag)candidates.push({
+    videoUrl:latest(v.itag),videoSize:Number(v.clen)||0,
+    audioUrl:picked.audio&&picked.audio.itag
+     ?latest(picked.audio.itag):"",
+    audioSize:picked.audio?Number(picked.audio.clen)||0:0,
+    label:"invidious-"+v.itag});
+   if(idx===0&&v.url)candidates.push({
+    videoUrl:v.url,videoSize:Number(v.clen)||0,
+    audioUrl:picked.audio?picked.audio.url||"":"",
+    audioSize:picked.audio?Number(picked.audio.clen)||0:0,
+    label:"invidious-local-url"})});
+  for(const f of (meta.formatStreams||[]).slice(0,2)){
+   if(f.itag)candidates.push({videoUrl:latest(f.itag),
+    videoSize:Number(f.clen)||0,audioUrl:"",audioSize:0,
+    label:"invidious-progressive-"+f.itag})}
+ }
+ try{
+  const piped=await ytFetchJson(
+   "https://pipedapi.ducks.party/streams/"+vid,20000,signal);
+  const prog=(piped.videoStreams||[]).find(f=>!f.videoOnly&&f.url);
+  if(prog)candidates.push({videoUrl:prog.url,
+   videoSize:Number(prog.contentLength)>0
+    ?Number(prog.contentLength):0,
+   audioUrl:"",audioSize:0,label:"piped-progressive"});
+  const vOnly=(piped.videoStreams||[])
+   .filter(f=>f.videoOnly&&f.url)
+   .sort((a,b)=>(ytFmtHeight(b)-ytFmtHeight(a)))[0];
+  const aOnly=(piped.audioStreams||[]).filter(f=>f.url)[0];
+  if(vOnly)candidates.push({videoUrl:vOnly.url,
+   videoSize:Number(vOnly.contentLength)>0
+    ?Number(vOnly.contentLength):0,
+   audioUrl:aOnly?aOnly.url:"",audioSize:0,
+   label:"piped-adaptive"});
+ }catch(e){if(allCanceled())throw new Error("canceled")}
+ if(!candidates.length)
+  throw new Error("YouTube video could not be fetched in your "
+   +"browser right now. Please try again in a moment.");
+ let videoBlob=null,audioBlob=null,lastErr=null;
+ for(const cand of candidates.slice(0,5)){
+  if(allCanceled())throw new Error("canceled");
+  const est=(cand.videoSize||0)+(cand.audioSize||0);
+  if(est>YT_CLIPS_MAX_BYTES){lastErr=new Error("too-large");continue}
+  try{
+   let fetched=0;
+   const progress=n=>{fetched=n;
+    ytClipNote(items,"Fetching video in your browser… "
+     +(est?Math.min(100,Math.round(n/est*100))+"%":""),
+     Math.min(n,est||n),est)};
+   videoBlob=await ytFetchBytes(cand.videoUrl,
+    {size:cand.videoSize,signal,
+     onProgress:n=>progress(n)});
+   if(videoBlob.size<1024)throw new Error("empty video");
+   if(cand.audioUrl){
+    const base=videoBlob.size;
+    audioBlob=await ytFetchBytes(cand.audioUrl,
+     {size:cand.audioSize,signal,
+      onProgress:n=>progress(base+n)});
+    if(audioBlob.size<512)audioBlob=null;
+   }
+   if(videoBlob.size+(audioBlob?audioBlob.size:0)
+      >YT_CLIPS_MAX_BYTES)throw new Error("too-large");
+   break;
+  }catch(e){
+   if(allCanceled()||(signal.aborted&&allCanceled()))
+    throw new Error("canceled");
+   lastErr=e;videoBlob=null;audioBlob=null;
+  }
+ }
+ if(!videoBlob){
+  if(lastErr&&lastErr.message==="too-large")
+   throw new Error("This video is too large for Clips (200 MB "
+    +"limit). Please try a shorter video.");
+  throw new Error("YouTube video could not be fetched in your "
+   +"browser (the source blocked the fetch). Please try again "
+   +"in a moment.");}
+ /* Upload once with progress (XHR: fetch has no upload
+    progress), then poll cutting status. */
+ const form=new FormData();
+ form.append("plan",JSON.stringify({
+  title:(item.title||"MS DOWNLOADER").replace(/\s+—\s+Part\s+\d+$/,""),
+  ratio:item.clip.ratio||"",
+  parts:plan.map(p=>({start:p.start,duration:p.duration}))}));
+ form.append("video",videoBlob,"video.mp4");
+ if(audioBlob)form.append("audio",audioBlob,"audio.m4a");
+ const uploadTotal=videoBlob.size+(audioBlob?audioBlob.size:0);
+ const jobId=await new Promise((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();
+  job.xhr=xhr;
+  xhr.open("POST","/api/clips-upload");
+  if(session&&session.token)
+   xhr.setRequestHeader("Authorization","Bearer "+session.token);
+  xhr.upload.onprogress=e=>{
+   if(e.lengthComputable)
+    ytClipNote(items,"Uploading to MS DOWNLOADER… "
+     +Math.round(e.loaded/e.total*100)+"%",
+     e.loaded,uploadTotal)};
+  xhr.onload=()=>{
+   let data=null;
+   try{data=JSON.parse(xhr.responseText||"{}")}catch(e){}
+   if(xhr.status>=200&&xhr.status<300&&data&&data.id)
+    resolve(data.id);
+   else reject(new Error((data&&data.error)
+    ||"Upload failed. Please try again."))};
+  xhr.onerror=()=>reject(new Error(
+   "Upload failed. Please check your internet and try again."));
+  xhr.onabort=()=>reject(new Error("canceled"));
+  const onAbort=()=>{try{xhr.abort()}catch(e){}};
+  if(signal.aborted)onAbort();
+  else signal.addEventListener("abort",onAbort,{once:true});
+  xhr.send(form);
+ });
+ job.serverId=jobId;
+ ytClipNote(items,"Cutting parts on the server…",0,0);
+ return jobId;
+}
+async function ytClientPartBlob(item){
+ const key=item.ytGroup||item.url;
+ let job=ytClipJobs.get(key);
+ if(!job||job.dead){
+  job={controller:new AbortController(),dead:false,
+   planSeqs:null,serverId:null,height:0};
+  job.promise=ytClipPipeline(item,job)
+   .catch(e=>{job.dead=true;throw e})
+   .finally(()=>{if(job.cancelWatch)clearInterval(job.cancelWatch)});
+  ytClipJobs.set(key,job);
+ }
+ const jobId=await job.promise;
+ const index=(job.planSeqs||[]).indexOf(item.seq||0);
+ if(index<0)throw new Error(t("clipsProbeFail"));
+ /* Poll until this part is ready (parts cut in parallel;
+    earlier parts can save while later ones still cut). */
+ for(;;){
+  if(item.canceled)throw new Error("canceled");
+  while(item.paused&&!item.canceled)
+   await new Promise(r=>setTimeout(r,250));
+  if(item.canceled)throw new Error("canceled");
+  let status=null;
+  try{status=await api("/api/clips-status?id="
+   +encodeURIComponent(jobId),{noRetry:true})}
+  catch(e){
+   if(e&&e.status===404)throw e;
+   await new Promise(r=>setTimeout(r,2500));continue}
+  const part=(status.parts||[])[index];
+  if(!part)throw new Error(t("clipsProbeFail"));
+  if(part.status==="failed")
+   throw new Error(part.error||t("wrongTry"));
+  const ready=(status.parts||[])
+   .filter(p=>p.status==="ready").length;
+  item.retryNote="Cutting parts on the server… "+ready+"/"
+   +(status.parts||[]).length;
+  item.lastProgressAt=Date.now();
+  if(status.height)item.actualHeight=status.height;
+  renderQueueItem(item);
+  if(part.status==="ready")break;
+  await new Promise(r=>setTimeout(r,1500));
+ }
+ const res=await fetch("/api/clips-part?id="
+  +encodeURIComponent(jobId)+"&index="+index,{
+  headers:session&&session.token
+   ?{Authorization:"Bearer "+session.token}:{},
+  signal:item.controller?item.controller.signal:undefined});
+ if(!res.ok){
+  let msg=t("wrongTry");
+  try{msg=(await res.json()).error||msg}catch(e){}
+  throw new Error(msg)}
+ const disp=res.headers.get("Content-Disposition")||"";
+ const m=disp.match(/filename\*=UTF-8''([^;]+)/);
+ if(m)item.filename=decodeURIComponent(m[1]);
+ item.actualHeight=Number(res.headers.get("X-CHK-Height")||0)
+  ||item.actualHeight||job.height||0;
+ const total=Number(res.headers.get("Content-Length")||0);
+ item.total=total;item.totalExact=total>0;item.loaded=0;
+ item.phase="streaming";item.retryNote="";
+ const reader=res.body.getReader();item.reader=reader;
+ const parts=[];let lastT=Date.now(),lastLoaded=0;
+ for(;;){
+  while(item.paused&&!item.canceled){
+   item.lastProgressAt=Date.now();
+   await new Promise(r=>setTimeout(r,200))}
+  if(item.canceled){try{await reader.cancel()}catch(e){}
+   throw new Error("canceled")}
+  const{done,value}=await reader.read();
+  if(done)break;
+  parts.push(value);item.loaded+=value.length;
+  item.lastProgressAt=Date.now();
+  const now=Date.now();
+  if(now-lastT>750){
+   item.speed=(item.loaded-lastLoaded)/((now-lastT)/1000);
+   lastT=now;lastLoaded=item.loaded;
+   if(!document.hidden)renderQueueItem(item)}
+ }
+ const blob=new Blob(parts,{type:"video/mp4"});
+ if(total&&blob.size!==total)throw new Error("stalled");
+ item.total=blob.size;item.totalExact=true;
+ return blob;
+}
+/* YT CLIPS CLIENT FETCH END */
+
 
 let clipsProbe=[];
 PAGE_RENDER.clips=function(main){
@@ -7617,6 +7998,7 @@ function bgNotifyEnabledOf(settings){
   settings.background.notifications===false)}
 function bgEligible(item,settings,supported){
  if(!item||item.canceled||item.paused)return false;
+ if(item.ytClient)return false; /* browser-fetch pipeline, foreground */
  if(!supported||!bgEnabledOf(settings))return false;
  if(item.bgNoRetry)return false;
  /* Partial foreground bytes background mein transfer nahi ho
