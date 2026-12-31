@@ -2994,6 +2994,35 @@ def _x_info(url):
                             "vcodec": "avc1", "acodec": "mp4a.40.2"})
     if not formats:
         return None
+    # Exact filesize per variant (1-byte Range probe, parallel):
+    # tbr x duration overestimates X files ~3x (NASA 720p est.
+    # 55MB, real 17.9MB), so the client showed no/!wrong total
+    # and a near-end stall looked like "17.1 MB of 0.0 MB" live
+    # 2026-12-31. Exact total = exact Content-Length downstream.
+    def _probe_size(fmt):
+        try:
+            resp = open_public(fmt["url"],
+                               headers={"Range": "bytes=0-0"},
+                               timeout=8)
+            try:
+                match = re.search(r"/(\d+)\s*$",
+                                  resp.headers.get("Content-Range")
+                                  or "")
+                if match:
+                    fmt["filesize"] = int(match.group(1))
+                elif resp.headers.get("Content-Length"):
+                    fmt["filesize"] = int(
+                        resp.headers["Content-Length"])
+            finally:
+                resp.close()
+        except Exception:
+            pass
+    _threads = [threading.Thread(target=_probe_size, args=(f,),
+                                 daemon=True) for f in formats]
+    for _th in _threads:
+        _th.start()
+    for _th in _threads:
+        _th.join(9)
     author = tweet.get("author") or {}
     return {"title": (tweet.get("text") or "X Video")[:200],
             "uploader": author.get("name") or author.get("screen_name") or "",
@@ -4004,6 +4033,24 @@ def choose_streams(info, quality, prefer_decode=False):
                 if not str(f.get("format_id") or "").startswith("dash-")]
         if pool:
             return max(pool, key=lambda f: (f.get("tbr") or 0)), None
+    if (info.get("extractor_key") or "").lower() in ("twitter", "x"):
+        # X variants are progressive h264+aac mp4s. ORIGINAL/best
+        # caps at 1080 (X's own top variant class; bigger picks
+        # only add stall risk on Render), explicit caps respected,
+        # never a split/mux. Live 2026-12-31 NASA ORIGINAL stalled
+        # 17.1MB of 0.0MB near the end of the 720p file.
+        pool = [f for f in progressive
+                if (f.get("height") or 0) <= min(cap, 1080)] \
+            or [f for f in progressive
+                if (f.get("height") or 0) <= cap]
+        if not pool:
+            pool = progressive
+            if pool:
+                return min(pool, key=lambda f: (
+                    (f.get("height") or 0) or 99999,
+                    -(f.get("tbr") or 0))), None
+        if pool:
+            return max(pool, key=vkey), None
     if (info.get("extractor_key") or "").lower() == "tiktok":
         # Progressive TikTok formats already include audio; prefer them
         # over split h265+audio muxing, and never pick the watermarked
@@ -5588,7 +5635,8 @@ class Handler(BaseHTTPRequestHandler):
         return sent
 
     def stream_url(self, url, headers, filename, content_type,
-                   height=None, known_length=None, resume_from=0):
+                   height=None, known_length=None, resume_from=0,
+                   single_stream=False):
         """Stream a media URL at full speed.
 
         Many platform CDNs throttle a single connection, so for files
@@ -5598,7 +5646,7 @@ class Handler(BaseHTTPRequestHandler):
         cancel/disconnect stops the workers). If the CDN ignores
         Range, it falls back to a plain single stream."""
         range_size = 2 << 20
-        first_size = 256 << 10
+        first_size = (4 << 20) if single_stream else (256 << 10)
         resume_from = max(0, int(resume_from or 0))
         first_headers = dict(headers or {})
         first_headers["Range"] = "bytes=%d-%d" % (
@@ -5650,8 +5698,15 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("resume not possible")
         # No-total proxy (Invidious): resume IS possible by bounded
         # Range; rejecting it made every client retry fail live.
-        if range_ignored or not total \
+        if single_stream or range_ignored or not total \
                 or total - resume_from < (512 << 10):
+            # single_stream (X/Twitter v165): parallel 2MB ranges
+            # to video.twimg.com stalled near the end live
+            # (17.1MB of 0.0MB, 9+ min, no error) while a single
+            # connection serves the same file in seconds with an
+            # exact Content-Length. Bounded 4MB resume ranges +
+            # the 60s no-progress watchdog below give clean
+            # fail/resume instead of a silent hang.
             # Single stream, but with an auto-resume watchdog: if the
             # upstream stalls or drops, re-request the remaining
             # bytes by Range from the exact byte reached, within
@@ -5755,9 +5810,10 @@ class Handler(BaseHTTPRequestHandler):
                     time.sleep(min(1.0, 0.15 * attempt))
                     ranged = dict(headers or {})
                     start = resume_from + sent
+                    _chunk = (4 << 20) if single_stream else first_size
                     ranged["Range"] = "bytes=%d-%d" % (
-                        start, start + first_size - 1)
-                    expected = first_size
+                        start, start + _chunk - 1)
+                    expected = _chunk
                     received = 0
                     try:
                         current = open_public(url, headers=ranged,
@@ -6813,6 +6869,27 @@ class Handler(BaseHTTPRequestHandler):
             if not audio_fmt:
                 enhance = False
         _extractor = str(info.get("extractor_key") or "").lower()
+        _is_x = _extractor in ("twitter", "x")
+        if _is_x and not clip.get("duration") and not logo_data \
+                and not captions_burn and not filters \
+                and output_format not in ("webm", "mkv") \
+                and quality_req not in ("2160", "4320",
+                                        "8640", "17280"):
+            # Same completion rule as Instagram v163: progressive
+            # X file streams directly, enhance re-encode off, and
+            # a split pick swaps to the progressive variant.
+            if audio_fmt:
+                _prog = [f for f in (info.get("formats") or [])
+                         if f.get("url")
+                         and f.get("vcodec") not in (None, "none")
+                         and f.get("acodec") not in (None, "none")
+                         and (f.get("height") or 0) <= 1080]
+                if _prog:
+                    video_fmt = max(_prog, key=lambda f: (
+                        (f.get("height") or 0), f.get("tbr") or 0))
+                    audio_fmt = None
+            if not audio_fmt:
+                enhance = False
         if _extractor in ("twitter", "facebook", "snapchatspotlight",
                           "tiktok") \
                 and not clip.get("duration") and not logo_data \
@@ -6873,7 +6950,8 @@ class Handler(BaseHTTPRequestHandler):
                                     safe_filename(title, ext), "video/mp4",
                                     height=fmt.get("height"),
                                     known_length=est or None,
-                                    resume_from=body.get("resume_from") or 0)
+                                    resume_from=body.get("resume_from") or 0,
+                                    single_stream=_is_x)
                 except Exception as err:  # try next format
                     if getattr(self, "_response_started", False):
                         raise
