@@ -4378,6 +4378,110 @@ PAGE_RENDER.brand=function(main){
   document.getElementById(id).addEventListener("change",bSave)});
  $("#b-save").onclick=()=>{bSave();toast(t("savedOk"))};
 };
+
+/* YT CLIPS CLIENT FALLBACK START */
+/* YouTube Clips check rescue (v160): Render's datacenter IP is
+   bot-blocked by YouTube AND by the surviving Invidious/Piped
+   instances (403), so the server check can fail for every YouTube
+   link while TikTok etc. pass. The owner's own browser is not
+   blocked: a hidden YouTube IFrame player cued (never played)
+   reports duration + title, oEmbed adds author/thumbnail.
+   Used ONLY by the Clips page check when the server check fails;
+   the Parts Plan, Download queue and every other page are
+   untouched. Embed-disabled/private/age-gated/live videos fail
+   gracefully and the original server error is shown. */
+function ytVideoId(u){
+ try{
+  const canon=canonicalYoutubeUrl(u);
+  const x=new URL(canon);
+  const host=x.hostname.toLowerCase();
+  if(!(host==="youtube.com"||host.endsWith(".youtube.com")
+    ||host==="youtu.be"||host.endsWith(".youtu.be")
+    ||host==="youtube-nocookie.com"
+    ||host.endsWith(".youtube-nocookie.com")))return "";
+  const vid=x.searchParams.get("v")||"";
+  return /^[A-Za-z0-9_-]{6,20}$/.test(vid)?vid:"";
+ }catch(e){return ""}}
+let ytIframeApiPromise=null;
+function loadYtIframeApi(){
+ if(window.YT&&window.YT.Player)return Promise.resolve(window.YT);
+ if(ytIframeApiPromise)return ytIframeApiPromise;
+ ytIframeApiPromise=new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>{ytIframeApiPromise=null;
+   reject(new Error("yt-api-timeout"))},12000);
+  const prev=window.onYouTubeIframeAPIReady;
+  window.onYouTubeIframeAPIReady=()=>{
+   clearTimeout(timer);
+   if(typeof prev==="function"){try{prev()}catch(e){}}
+   resolve(window.YT)};
+  const tag=document.createElement("script");
+  tag.src="https://www.youtube.com/iframe_api";
+  tag.onerror=()=>{clearTimeout(timer);ytIframeApiPromise=null;
+   reject(new Error("yt-api-blocked"))};
+  document.head.appendChild(tag)});
+ return ytIframeApiPromise}
+async function ytClientInfo(u){
+ const vid=ytVideoId(u);
+ if(!vid)throw new Error("not-youtube");
+ const oembedP=(async()=>{
+  try{
+   const ctl=new AbortController();
+   const timer=setTimeout(()=>ctl.abort(),6000);
+   try{
+    const res=await fetch("https://www.youtube.com/oembed?url="
+     +encodeURIComponent("https://www.youtube.com/watch?v="+vid)
+     +"&format=json",{signal:ctl.signal});
+    if(!res.ok)return {};
+    return await res.json();
+   }finally{clearTimeout(timer)}
+  }catch(e){return {}}})();
+ const YT=await loadYtIframeApi();
+ const meta=await new Promise((resolve,reject)=>{
+  const holder=document.createElement("div");
+  holder.style.cssText="position:fixed;left:-9999px;top:0;width:1px;"
+   +"height:1px;overflow:hidden;opacity:0;pointer-events:none";
+  const mount=document.createElement("div");
+  holder.appendChild(mount);
+  document.body.appendChild(holder);
+  let player=null,done=false;
+  const cleanup=()=>{try{if(player&&player.destroy)player.destroy()}
+   catch(e){} try{holder.remove()}catch(e){}};
+  const finish=(fn,val)=>{if(done)return;done=true;
+   clearTimeout(timer);clearInterval(poll);cleanup();fn(val)};
+  const timer=setTimeout(
+   ()=>finish(reject,new Error("yt-player-timeout")),18000);
+  const check=()=>{
+   try{
+    if(!player||!player.getDuration)return;
+    const dur=Number(player.getDuration())||0;
+    if(dur>0&&isFinite(dur)){
+     const data=(player.getVideoData&&player.getVideoData())||{};
+     finish(resolve,{duration:dur,title:data.title||"",
+      author:data.author||""})}
+   }catch(e){}};
+  const poll=setInterval(check,300);
+  try{
+   player=new YT.Player(mount,{
+    width:"1",height:"1",videoId:vid,
+    host:"https://www.youtube-nocookie.com",
+    playerVars:{autoplay:0,controls:0,rel:0,playsinline:1},
+    events:{
+     onReady:e=>{try{e.target.mute()}catch(err){}
+      try{e.target.cueVideoById(vid)}catch(err){} check()},
+     onStateChange:check,
+     onError:e=>finish(reject,
+      new Error("yt-player-error-"+(e&&e.data)))}});
+  }catch(e){finish(reject,e)}
+ });
+ const oe=await oembedP;
+ return {duration:meta.duration,
+  title:meta.title||oe.title||"",
+  author:meta.author||oe.author_name||"",
+  description:"",
+  thumbnail:oe.thumbnail_url
+   ||("https://i.ytimg.com/vi/"+vid+"/hqdefault.jpg")}}
+/* YT CLIPS CLIENT FALLBACK END */
+
 let clipsProbe=[];
 PAGE_RENDER.clips=function(main){
  const c=S.clips;
@@ -4435,7 +4539,19 @@ PAGE_RENDER.clips=function(main){
   const ready=[];
   for(const u of links){
    try{
-    const info=await api("/api/info?clips=1&url="+encodeURIComponent(u));
+    let info=null,serverErr=null;
+    try{
+     info=await api("/api/info?clips=1&url="+encodeURIComponent(u));
+     if(!(Number(info.duration)>0))throw new Error(t("clipsProbeFail"));
+    }catch(e){
+     serverErr=e;
+     /* Server check failed: YouTube links get one client-side
+        rescue in the owner's own browser (v160). Anything else,
+        or a rescue failure, shows the original server error. */
+     if(!ytVideoId(u))throw e;
+     try{info=await ytClientInfo(u)}
+     catch(e2){throw serverErr}
+    }
     const dur=Number(info.duration)||0;
     if(!dur)throw new Error(t("clipsProbeFail"));
     const plan=clipPlan(dur,cmode,cvalue);
